@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Add persisted startup-section and default music-volume preferences.
+- Replace the Settings placeholder with controls for application preferences and local database information.
+- Add preference validation, safe fallback defaults and targeted reset behaviour.
+
 ## 0.6.0 - Cinema engine
 
 - Add movie-folder registration and background scanning for common local video extensions.
