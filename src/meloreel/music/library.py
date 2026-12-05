@@ -67,6 +67,8 @@ class TrackListItem:
     genre_tooltip: str | None = None
     album_artist: str | None = None
     release_year: int | None = None
+    disc_number: int | None = None
+    track_number: int | None = None
 
 
 class MusicLibraryService:
@@ -166,6 +168,8 @@ class MusicLibraryService:
                         if track.album and track.album.release_year is not None
                         else track.release_year
                     ),
+                    disc_number=track.disc_number,
+                    track_number=track.track_number,
                     genre_tooltip="\n".join(
                         f"{link.genre.name}: {link.source}"
                         + (f" (relative model score: {link.confidence:.2f})" if link.confidence is not None else "")
