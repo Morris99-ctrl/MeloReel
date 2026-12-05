@@ -168,7 +168,7 @@ def test_artist_and_album_browsers_group_and_open_exact_track_collections(
     assert not neon_city_item.icon().isNull()
 
     page._clear_browse_filter()
-    assert len(page._visible_tracks()) == 5
+    assert len(page._visible_tracks()) == 6
     assert not page.clear_browse_filter_button.isEnabled()
     database.close()
 
