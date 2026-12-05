@@ -244,10 +244,11 @@ class MusicLibraryPage(QWidget):
         self.tracks_table.verticalHeader().setVisible(False)
         tracks_header = self.tracks_table.horizontalHeader()
         tracks_header.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
-        for column in range(1, 6):
+        for column, width in ((1, 170), (2, 170), (3, 145), (4, 88), (5, 90)):
             tracks_header.setSectionResizeMode(
-                column, QHeaderView.ResizeMode.ResizeToContents
+                column, QHeaderView.ResizeMode.Interactive
             )
+            tracks_header.resizeSection(column, width)
         tracks_layout.addWidget(self.tracks_table)
         self._tracks_tab_index = self.browse_tabs.addTab(tracks_frame, "Tracks")
 
@@ -282,8 +283,10 @@ class MusicLibraryPage(QWidget):
         albums_header.setSectionResizeMode(0, QHeaderView.ResizeMode.Interactive)
         albums_header.resizeSection(0, 300)
         albums_header.setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
-        albums_header.setSectionResizeMode(2, QHeaderView.ResizeMode.ResizeToContents)
-        albums_header.setSectionResizeMode(3, QHeaderView.ResizeMode.ResizeToContents)
+        albums_header.setSectionResizeMode(2, QHeaderView.ResizeMode.Fixed)
+        albums_header.resizeSection(2, 88)
+        albums_header.setSectionResizeMode(3, QHeaderView.ResizeMode.Fixed)
+        albums_header.resizeSection(3, 78)
         albums_layout.addWidget(self.albums_table)
         self._albums_tab_index = self.browse_tabs.addTab(albums_frame, "Albums")
 
@@ -315,8 +318,10 @@ class MusicLibraryPage(QWidget):
         self.artists_table.verticalHeader().setVisible(False)
         artists_header = self.artists_table.horizontalHeader()
         artists_header.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
-        artists_header.setSectionResizeMode(1, QHeaderView.ResizeMode.ResizeToContents)
-        artists_header.setSectionResizeMode(2, QHeaderView.ResizeMode.ResizeToContents)
+        artists_header.setSectionResizeMode(1, QHeaderView.ResizeMode.Fixed)
+        artists_header.resizeSection(1, 96)
+        artists_header.setSectionResizeMode(2, QHeaderView.ResizeMode.Fixed)
+        artists_header.resizeSection(2, 96)
         artists_layout.addWidget(self.artists_table)
         self._artists_tab_index = self.browse_tabs.addTab(artists_frame, "Artists")
 
