@@ -10,6 +10,7 @@ The library scanner registers folders, extracts embedded metadata, normalises ex
 
 - [x] Project packaging and dependency configuration
 - [x] PySide6 desktop application shell
+- [x] Persisted startup-section and default music-volume preferences
 - [x] Local SQLite database and application logging
 - [x] Automated unit and UI tests
 - [x] Music folder registration and background scanning
@@ -150,16 +151,20 @@ By default, MeloReel stores its data under:
 
 For development and tests, override the data directory with `MELOREEL_DATA_DIR` before starting the application.
 
+## Application settings
+
+Open **Settings** to choose the section MeloReel opens on launch and set the default music playback volume. Volume changes apply immediately after saving; the startup section is used the next time the application starts. The page also shows the active database path and file size. Preferences are stored in the existing local SQLite settings table. See [docs/SETTINGS.md](docs/SETTINGS.md) for details.
+
 ## Architecture
 
 ```text
 src/meloreel/
-    core/       Configuration and logging
+    core/       Configuration, logging and persisted preferences
     database/   SQLite engine and SQLAlchemy models
     music/      Scanner, metadata, artwork, genre classifier/model manager, queue, playback and playlists
     analytics/  Listening session recorder and monthly reporting service
     cinema/     Movie scanner, NFO metadata, local posters, video playback, subtitles and watch history
-    ui/         PySide6 windows, music/cinema pages, analytics dashboard and persistent audio playback bar
+    ui/         PySide6 windows, music/cinema/settings pages, analytics dashboard and persistent audio playback bar
     main.py     Application entry point
 ```
 
@@ -181,6 +186,7 @@ Scanning is performed outside the Qt UI thread using Qt's worker/thread-pool fac
 12. Genre AI is optional. Its model is downloaded once and then loaded locally; no audio is uploaded for classification.
 13. Cinema scanning only reads local video and sidecar metadata; it never changes original media files. Remote movie metadata is not fetched in this release.
 14. Watch-time accounting uses player-position progress, ignores seeks and pauses, and checkpoints resume state locally.
+15. Application preferences are stored as validated key/value entries; unsupported or invalid values fall back to safe defaults.
 
 ## Database migrations and backups
 

@@ -8,6 +8,9 @@
 - Add regression tests for fresh databases, legacy data preservation, schema drift and backups.
 - Add a Windows Python 3.14 GitHub Actions test workflow.
 - Record that the current Cinema schema is provisional and future architecture changes require separate migrations.
+- Add persisted startup-section and default music-volume preferences.
+- Replace the Settings placeholder with controls for application preferences and local database information.
+- Add preference validation, safe fallback defaults and targeted reset behaviour.
 
 
 ## 0.6.0 - Cinema engine
