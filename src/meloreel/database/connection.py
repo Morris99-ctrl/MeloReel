@@ -174,13 +174,19 @@ class Database:
         try:
             with self.engine.connect() as source_connection:
                 raw_source = source_connection.connection.driver_connection
-                with sqlite3.connect(str(temporary)) as target_connection:
+                target_connection = sqlite3.connect(str(temporary))
+                try:
                     raw_source.backup(target_connection)
                     check = target_connection.execute("PRAGMA quick_check").fetchone()
                     if check is None or check[0] != "ok":
                         raise RuntimeError(
                             f"SQLite backup integrity check failed: {check!r}"
                         )
+                finally:
+                    # sqlite3.Connection's context manager commits or rolls
+                    # back but does not close its file handle. Windows needs
+                    # the target handle closed before the atomic rename.
+                    target_connection.close()
             temporary.replace(target)
         finally:
             temporary.unlink(missing_ok=True)
