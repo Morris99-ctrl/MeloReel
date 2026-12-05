@@ -24,6 +24,7 @@ class PlaybackQueue(Generic[T]):
         self._order: list[int] = []
         self._order_position = -1
         self.shuffle_enabled = False
+        self._shuffle_current_queue = False
         self.repeat_mode = RepeatMode.OFF
 
     @property
@@ -50,12 +51,23 @@ class PlaybackQueue(Generic[T]):
         """Tracks in the actual playback order, including the shuffle order."""
         return tuple(self._tracks[index] for index in self._order)
 
-    def set_tracks(self, tracks: list[T], start_index: int = 0) -> T | None:
+    def set_tracks(
+        self,
+        tracks: list[T],
+        start_index: int = 0,
+        *,
+        shuffle: bool | None = None,
+    ) -> T | None:
+        """Replace the queue, optionally overriding shuffle for this queue only."""
+
         if tracks and not 0 <= start_index < len(tracks):
             raise IndexError("start_index is outside the playback queue")
         self._tracks = list(tracks)
         self._order = list(range(len(self._tracks)))
-        if self.shuffle_enabled and len(self._order) > 1:
+        self._shuffle_current_queue = (
+            self.shuffle_enabled if shuffle is None else bool(shuffle)
+        )
+        if self._shuffle_current_queue and len(self._order) > 1:
             selected = self._order.pop(start_index)
             self._random.shuffle(self._order)
             self._order.insert(0, selected)
@@ -76,6 +88,7 @@ class PlaybackQueue(Generic[T]):
             return
         current = self.current_index
         self.shuffle_enabled = enabled
+        self._shuffle_current_queue = enabled
         if current is None:
             self._order = list(range(len(self._tracks)))
             self._order_position = -1
@@ -107,7 +120,7 @@ class PlaybackQueue(Generic[T]):
             self._order_position += 1
             return self.current_track
         if self.repeat_mode is RepeatMode.ALL and self._tracks:
-            if self.shuffle_enabled:
+            if self._shuffle_current_queue:
                 self._order = list(range(len(self._tracks)))
                 self._random.shuffle(self._order)
             else:
