@@ -10,6 +10,7 @@ The library scanner registers folders, extracts embedded metadata, normalises ex
 
 - [x] Project packaging and dependency configuration
 - [x] PySide6 desktop application shell
+- [x] Persisted startup-section and default music-volume preferences
 - [x] Local SQLite database and application logging
 - [x] Automated unit and UI tests
 - [x] Music folder registration and background scanning
@@ -150,16 +151,20 @@ By default, MeloReel stores its data under:
 
 For development and tests, override the data directory with `MELOREEL_DATA_DIR` before starting the application.
 
+## Application settings
+
+Open **Settings** to choose the section MeloReel opens on launch and set the default music playback volume. Volume changes apply immediately after saving; the startup section is used the next time the application starts. The page also shows the active database path and file size. Preferences are stored in the existing local SQLite settings table. See [docs/SETTINGS.md](docs/SETTINGS.md) for details.
+
 ## Architecture
 
 ```text
 src/meloreel/
-    core/       Configuration and logging
+    core/       Configuration, logging and persisted preferences
     database/   SQLite engine and SQLAlchemy models
     music/      Scanner, metadata, artwork, genre classifier/model manager, queue, playback and playlists
     analytics/  Listening session recorder and monthly reporting service
     cinema/     Movie scanner, NFO metadata, local posters, video playback, subtitles and watch history
-    ui/         PySide6 windows, music/cinema pages, analytics dashboard and persistent audio playback bar
+    ui/         PySide6 windows, music/cinema/settings pages, analytics dashboard and persistent audio playback bar
     main.py     Application entry point
 ```
 
@@ -176,16 +181,9 @@ Scanning is performed outside the Qt UI thread using Qt's worker/thread-pool fac
 7. Playback ordering, shuffle and repeat logic are kept independent from Qt Multimedia so they can be tested without an audio device.
 8. Listening analytics count plausible media-playhead progress, not Play button presses or paused wall-clock time. Seek discontinuities are ignored and sessions are checkpointed to SQLite.
 9. Playback uses Qt Multimedia's `QMediaPlayer` and `QAudioOutput`. Actual codec availability depends on the Qt media backend and its deployed runtime libraries; test the formats in your own collection before distributing a packaged build.
-10. Database schema changes are versioned with Alembic. Existing pre-Alembic databases are backed up and validated before the current schema baseline is adopted.
+10. Playlist, playlist-track, listening-session, movie and movie-watch-session tables are created automatically for existing databases on startup. A formal Alembic migration chain will be introduced before more complex schema evolution.
 11. Embedded genre tags are authoritative. ML predictions are stored separately with source, model ID, relative score and classification time; the first AI release only targets tracks without embedded genre tags.
 12. Genre AI is optional. Its model is downloaded once and then loaded locally; no audio is uploaded for classification.
 13. Cinema scanning only reads local video and sidecar metadata; it never changes original media files. Remote movie metadata is not fetched in this release.
 14. Watch-time accounting uses player-position progress, ignores seeks and pauses, and checkpoints resume state locally.
-
-## Database migrations and backups
-
-MeloReel applies versioned Alembic migrations during startup. Existing databases from earlier releases are backed up before the legacy schema is checked and adopted. Backups are written to a `backups` directory beside the active database. A database with unrecognised schema differences is not stamped as current.
-
-The first migration records the database tables implemented in version 0.6.0. This is a compatibility baseline, not a declaration that the Cinema architecture is complete. Future Cinema design changes must be introduced as focused migrations after the architecture is agreed.
-
-See [docs/migrations README](src/meloreel/database/migrations/README.md) for developer commands, legacy adoption behaviour and rollback precautions.
+15. Application preferences are stored as validated key/value entries; unsupported or invalid values fall back to safe defaults.
