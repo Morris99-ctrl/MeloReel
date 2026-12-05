@@ -5,7 +5,7 @@ from __future__ import annotations
 import logging
 from pathlib import Path
 
-from PySide6.QtCore import Qt, QThreadPool
+from PySide6.QtCore import QSize, Qt, QThreadPool
 from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import (
     QComboBox,
@@ -20,6 +20,7 @@ from PySide6.QtWidgets import (
     QPushButton,
     QTableWidget,
     QTableWidgetItem,
+    QTabWidget,
     QVBoxLayout,
     QWidget,
 )
@@ -52,6 +53,7 @@ class MusicLibraryPage(QWidget):
         self.playback_controller = playback_controller or PlaybackController(self)
         self._tracks_by_id: dict[int, TrackListItem] = {}
         self._all_tracks: list[TrackListItem] = []
+        self._browse_filter: tuple[str, ...] | None = None
         self.thread_pool = QThreadPool(self)
         self._active_worker: ScanWorker | None = None
         self._active_model_worker: GenreModelInstallWorker | None = None
@@ -187,15 +189,23 @@ class MusicLibraryPage(QWidget):
 
         self.track_count_label = QLabel("Showing 0 of 0 tracks")
         self.track_count_label.setObjectName("musicTrackCountLabel")
+        self.clear_browse_filter_button = QPushButton("Clear artist / album")
+        self.clear_browse_filter_button.setObjectName("clearMusicBrowseFilterButton")
+        self.clear_browse_filter_button.setEnabled(False)
+        self.clear_browse_filter_button.clicked.connect(self._clear_browse_filter)
         filter_toolbar.addWidget(self.search_edit, 1)
         filter_toolbar.addWidget(self.genre_filter_combo)
+        filter_toolbar.addWidget(self.clear_browse_filter_button)
         filter_toolbar.addWidget(self.track_count_label)
         layout.addLayout(filter_toolbar)
 
-        table_frame = QFrame()
-        table_frame.setObjectName("musicTableFrame")
-        table_layout = QVBoxLayout(table_frame)
-        table_layout.setContentsMargins(12, 12, 12, 12)
+        self.browse_tabs = QTabWidget()
+        self.browse_tabs.setObjectName("musicBrowseTabs")
+
+        tracks_frame = QFrame()
+        tracks_frame.setObjectName("musicTableFrame")
+        tracks_layout = QVBoxLayout(tracks_frame)
+        tracks_layout.setContentsMargins(12, 12, 12, 12)
         self.tracks_table = QTableWidget(0, 6)
         self.tracks_table.setObjectName("tracksTable")
         self.tracks_table.setHorizontalHeaderLabels(
@@ -209,8 +219,47 @@ class MusicLibraryPage(QWidget):
         self.tracks_table.cellDoubleClicked.connect(self._play_row)
         self.tracks_table.verticalHeader().setVisible(False)
         self.tracks_table.horizontalHeader().setStretchLastSection(True)
-        table_layout.addWidget(self.tracks_table)
-        layout.addWidget(table_frame, 1)
+        tracks_layout.addWidget(self.tracks_table)
+        self._tracks_tab_index = self.browse_tabs.addTab(tracks_frame, "Tracks")
+
+        albums_frame = QFrame()
+        albums_frame.setObjectName("musicTableFrame")
+        albums_layout = QVBoxLayout(albums_frame)
+        albums_layout.setContentsMargins(12, 12, 12, 12)
+        self.albums_table = QTableWidget(0, 4)
+        self.albums_table.setObjectName("musicAlbumsTable")
+        self.albums_table.setHorizontalHeaderLabels(["Album", "Album Artist", "Year", "Tracks"])
+        self.albums_table.setAlternatingRowColors(True)
+        self.albums_table.setSortingEnabled(True)
+        self.albums_table.setIconSize(QSize(48, 48))
+        self.albums_table.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
+        self.albums_table.setSelectionMode(QTableWidget.SelectionMode.SingleSelection)
+        self.albums_table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
+        self.albums_table.cellDoubleClicked.connect(self._browse_album_row)
+        self.albums_table.verticalHeader().setVisible(False)
+        self.albums_table.horizontalHeader().setStretchLastSection(True)
+        albums_layout.addWidget(self.albums_table)
+        self._albums_tab_index = self.browse_tabs.addTab(albums_frame, "Albums")
+
+        artists_frame = QFrame()
+        artists_frame.setObjectName("musicTableFrame")
+        artists_layout = QVBoxLayout(artists_frame)
+        artists_layout.setContentsMargins(12, 12, 12, 12)
+        self.artists_table = QTableWidget(0, 3)
+        self.artists_table.setObjectName("musicArtistsTable")
+        self.artists_table.setHorizontalHeaderLabels(["Artist", "Albums", "Tracks"])
+        self.artists_table.setAlternatingRowColors(True)
+        self.artists_table.setSortingEnabled(True)
+        self.artists_table.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
+        self.artists_table.setSelectionMode(QTableWidget.SelectionMode.SingleSelection)
+        self.artists_table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
+        self.artists_table.cellDoubleClicked.connect(self._browse_artist_row)
+        self.artists_table.verticalHeader().setVisible(False)
+        self.artists_table.horizontalHeader().setStretchLastSection(True)
+        artists_layout.addWidget(self.artists_table)
+        self._artists_tab_index = self.browse_tabs.addTab(artists_frame, "Artists")
+
+        layout.addWidget(self.browse_tabs, 1)
 
     def _apply_styles(self) -> None:
         self.setStyleSheet(
@@ -227,6 +276,9 @@ class MusicLibraryPage(QWidget):
             QLineEdit:focus, QComboBox:focus { border-color: #63D6B0; }
             QPushButton:disabled { color: #687383; background: #191F28; }
             QFrame#musicTableFrame { background: #191F28; border: 1px solid #2A3340; border-radius: 10px; }
+            QTabWidget#musicBrowseTabs::pane { border: 1px solid #2A3340; border-radius: 8px; top: -1px; }
+            QTabBar::tab { background: #191F28; color: #A5AFBC; padding: 9px 18px; margin-right: 4px; border-top-left-radius: 6px; border-top-right-radius: 6px; }
+            QTabBar::tab:selected { background: #26323F; color: #63D6B0; }
             QPushButton#playSelectedButton { background: #63D6B0; color: #101318; font-weight: 700; border-color: #63D6B0; }
             QPushButton#playSelectedButton:hover { background: #83E6C4; }
             QTableWidget { background: #141920; alternate-background-color: #191F28; gridline-color: #2A3340; border: none; }
@@ -407,6 +459,8 @@ class MusicLibraryPage(QWidget):
 
         self._all_tracks = list(tracks)
         self._tracks_by_id = {track.id: track for track in self._all_tracks}
+        self._browse_filter = None
+        self.clear_browse_filter_button.setEnabled(False)
 
         selected_genre = self.genre_filter_combo.currentData()
         self.genre_filter_combo.blockSignals(True)
@@ -431,11 +485,11 @@ class MusicLibraryPage(QWidget):
         self._apply_track_filters()
 
     def _apply_track_filters(self, *_args) -> None:
-        """Filter the selected folder's in-memory snapshot without querying SQLite."""
+        """Apply search and genre filters, then any exact artist or album scope."""
 
         query = self.search_edit.text().strip().casefold()
         selected_genre = self.genre_filter_combo.currentData()
-        filtered: list[TrackListItem] = []
+        matching: list[TrackListItem] = []
 
         for track in self._all_tracks:
             track_genres = [
@@ -453,15 +507,39 @@ class MusicLibraryPage(QWidget):
                     track.title,
                     track.artist,
                     track.album,
+                    track.album_artist or "",
                     track.genres,
                     track.path,
                     track.mime_type or "",
                     track.codec or "",
+                    str(track.release_year or ""),
                 )
             ).casefold()
             if query and query not in searchable_text:
                 continue
-            filtered.append(track)
+            matching.append(track)
+
+        # Artist and album browsers reflect the search and genre controls, but remain
+        # available while an exact artist or album is open in the Tracks tab.
+        self._populate_collection_views(matching)
+
+        filtered = matching
+        if self._browse_filter:
+            scope = self._browse_filter
+            if scope[0] == "artist":
+                artist_key = scope[1]
+                filtered = [
+                    track for track in matching
+                    if track.artist.casefold() == artist_key
+                ]
+            elif scope[0] == "album":
+                album_artist_key, album_key = scope[1], scope[2]
+                filtered = [
+                    track for track in matching
+                    if (track.album_artist or track.artist or "Unknown Artist").casefold()
+                    == album_artist_key
+                    and track.album.casefold() == album_key
+                ]
 
         header = self.tracks_table.horizontalHeader()
         sort_column = max(header.sortIndicatorSection(), 0)
@@ -489,9 +567,138 @@ class MusicLibraryPage(QWidget):
 
         self.tracks_table.setSortingEnabled(True)
         self.tracks_table.sortItems(sort_column, sort_order)
-        self.track_count_label.setText(
-            f"Showing {len(filtered):,} of {len(self._all_tracks):,} tracks"
+
+        count_text = f"Showing {len(filtered):,} of {len(self._all_tracks):,} tracks"
+        if self._browse_filter:
+            if self._browse_filter[0] == "artist":
+                artist = next(
+                    (
+                        track.artist for track in matching
+                        if track.artist.casefold() == self._browse_filter[1]
+                    ),
+                    self._browse_filter[1],
+                )
+                count_text += f" · Artist: {artist}"
+            else:
+                album = next(
+                    (
+                        track.album for track in matching
+                        if track.album.casefold() == self._browse_filter[2]
+                    ),
+                    self._browse_filter[2],
+                )
+                count_text += f" · Album: {album}"
+        self.track_count_label.setText(count_text)
+        self.clear_browse_filter_button.setEnabled(self._browse_filter is not None)
+
+    def _populate_collection_views(self, tracks: list[TrackListItem]) -> None:
+        """Build searchable artist and album summaries from the in-memory snapshot."""
+
+        artist_groups: dict[str, list[TrackListItem]] = {}
+        artist_labels: dict[str, str] = {}
+        album_groups: dict[tuple[str, str], list[TrackListItem]] = {}
+        album_labels: dict[tuple[str, str], tuple[str, str]] = {}
+        album_years: dict[tuple[str, str], int | None] = {}
+        album_artwork: dict[tuple[str, str], str | None] = {}
+
+        for track in tracks:
+            artist_name = track.artist.strip() or "Unknown Artist"
+            artist_key = artist_name.casefold()
+            artist_labels.setdefault(artist_key, artist_name)
+            artist_groups.setdefault(artist_key, []).append(track)
+
+            album_artist = (track.album_artist or track.artist or "Unknown Artist").strip()
+            album_title = track.album.strip() or "Unknown Album"
+            album_key = (album_artist.casefold(), album_title.casefold())
+            album_labels.setdefault(album_key, (album_title, album_artist))
+            album_groups.setdefault(album_key, []).append(track)
+
+            year = track.release_year
+            if album_key not in album_years or album_years[album_key] is None:
+                album_years[album_key] = year
+            if album_key not in album_artwork or album_artwork[album_key] is None:
+                album_artwork[album_key] = track.artwork_path
+
+        artist_sort_column = max(self.artists_table.horizontalHeader().sortIndicatorSection(), 0)
+        artist_sort_order = self.artists_table.horizontalHeader().sortIndicatorOrder()
+        self.artists_table.setSortingEnabled(False)
+        self.artists_table.setRowCount(len(artist_groups))
+        for row, key in enumerate(sorted(artist_groups, key=lambda item: artist_labels[item].casefold())):
+            group = artist_groups[key]
+            album_keys = {
+                (
+                    (track.album_artist or track.artist or "Unknown Artist").casefold(),
+                    track.album.casefold(),
+                )
+                for track in group
+            }
+            name_item = QTableWidgetItem(artist_labels[key])
+            name_item.setData(Qt.ItemDataRole.UserRole, key)
+            albums_item = QTableWidgetItem(str(len(album_keys)))
+            albums_item.setData(Qt.ItemDataRole.DisplayRole, len(album_keys))
+            tracks_item = QTableWidgetItem(str(len(group)))
+            tracks_item.setData(Qt.ItemDataRole.DisplayRole, len(group))
+            for column, item in enumerate((name_item, albums_item, tracks_item)):
+                self.artists_table.setItem(row, column, item)
+        self.artists_table.setSortingEnabled(True)
+        self.artists_table.sortItems(artist_sort_column, artist_sort_order)
+        self.browse_tabs.setTabText(self._artists_tab_index, f"Artists ({len(artist_groups):,})")
+
+        album_sort_column = max(self.albums_table.horizontalHeader().sortIndicatorSection(), 0)
+        album_sort_order = self.albums_table.horizontalHeader().sortIndicatorOrder()
+        self.albums_table.setSortingEnabled(False)
+        self.albums_table.setRowCount(len(album_groups))
+        ordered_album_keys = sorted(
+            album_groups,
+            key=lambda item: (album_labels[item][0].casefold(), album_labels[item][1].casefold()),
         )
+        for row, key in enumerate(ordered_album_keys):
+            album_title, album_artist = album_labels[key]
+            album_item = QTableWidgetItem(album_title)
+            album_item.setData(Qt.ItemDataRole.UserRole, key)
+            artwork = album_artwork.get(key)
+            if artwork and Path(artwork).is_file():
+                album_item.setIcon(QIcon(artwork))
+            artist_item = QTableWidgetItem(album_artist)
+            year = album_years.get(key)
+            year_item = QTableWidgetItem(str(year) if year is not None else "—")
+            year_item.setData(Qt.ItemDataRole.UserRole, year if year is not None else 0)
+            count_item = QTableWidgetItem(str(len(album_groups[key])))
+            count_item.setData(Qt.ItemDataRole.DisplayRole, len(album_groups[key]))
+            for column, item in enumerate((album_item, artist_item, year_item, count_item)):
+                self.albums_table.setItem(row, column, item)
+            self.albums_table.setRowHeight(row, 60)
+        self.albums_table.setSortingEnabled(True)
+        self.albums_table.sortItems(album_sort_column, album_sort_order)
+        self.browse_tabs.setTabText(self._albums_tab_index, f"Albums ({len(album_groups):,})")
+
+    def _browse_artist_row(self, row: int, _column: int) -> None:
+        item = self.artists_table.item(row, 0)
+        if item is None:
+            return
+        artist_key = item.data(Qt.ItemDataRole.UserRole)
+        if not artist_key:
+            return
+        self._browse_filter = ("artist", str(artist_key))
+        self.browse_tabs.setCurrentIndex(self._tracks_tab_index)
+        self._apply_track_filters()
+
+    def _browse_album_row(self, row: int, _column: int) -> None:
+        item = self.albums_table.item(row, 0)
+        if item is None:
+            return
+        album_key = item.data(Qt.ItemDataRole.UserRole)
+        if not album_key or len(album_key) != 2:
+            return
+        self._browse_filter = ("album", str(album_key[0]), str(album_key[1]))
+        self.browse_tabs.setCurrentIndex(self._tracks_tab_index)
+        self._apply_track_filters()
+
+    def _clear_browse_filter(self) -> None:
+        if self._browse_filter is None:
+            return
+        self._browse_filter = None
+        self._apply_track_filters()
 
     def _visible_tracks(self) -> list[TrackListItem]:
         """Return tracks in the current visual table order, respecting user sorting."""
