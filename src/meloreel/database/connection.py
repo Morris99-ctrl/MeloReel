@@ -10,6 +10,7 @@ from pathlib import Path
 from uuid import uuid4
 
 from alembic import command
+from alembic.autogenerate import compare_metadata
 from alembic.config import Config
 from alembic.migration import MigrationContext
 from sqlalchemy import Engine, create_engine, event, inspect
@@ -256,6 +257,18 @@ class Database:
             if missing_columns:
                 failures.append(
                     f"{table.name} is missing columns: {', '.join(missing_columns)}"
+                )
+
+        if not failures:
+            with self.engine.connect() as connection:
+                differences = compare_metadata(
+                    MigrationContext.configure(connection),
+                    Base.metadata,
+                )
+            if differences:
+                failures.append(
+                    "schema metadata differs from the current ORM models: "
+                    + "; ".join(str(item) for item in differences[:8])
                 )
 
         if failures:
