@@ -2,6 +2,7 @@ from pathlib import Path
 
 import pytest
 from PySide6.QtGui import QPixmap
+from PySide6.QtWidgets import QHeaderView
 
 from meloreel.database.connection import Database
 from meloreel.music.library import TrackListItem
@@ -153,6 +154,18 @@ def test_artist_and_album_browsers_group_and_open_exact_track_collections(
     assert page.browse_tabs.tabText(page._artists_tab_index) == "Artists (3)"
     assert page.albums_table.iconSize().width() == 64
     assert page.albums_table.rowHeight(0) == 76
+    assert (
+        page.tracks_table.horizontalHeader().sectionResizeMode(0)
+        == QHeaderView.ResizeMode.Stretch
+    )
+    assert (
+        page.albums_table.horizontalHeader().sectionResizeMode(1)
+        == QHeaderView.ResizeMode.Stretch
+    )
+    assert (
+        page.artists_table.horizontalHeader().sectionResizeMode(0)
+        == QHeaderView.ResizeMode.Stretch
+    )
     assert page.tracks_hint_label.text().startswith("Double click a track")
     assert page.albums_hint_label.text().startswith("Double click an album")
     assert page.artists_hint_label.text().startswith("Double click an artist")
@@ -165,6 +178,7 @@ def test_artist_and_album_browsers_group_and_open_exact_track_collections(
     assert page.browse_tabs.currentIndex() == page._tracks_tab_index
     assert sorted(track.id for track in page._visible_tracks()) == [1, 2, 3]
     assert "Artist: Aurora" in page.track_count_label.text()
+    assert page.browse_tabs.tabText(page._tracks_tab_index) == "Tracks (3)"
     assert page.clear_browse_filter_button.isEnabled()
 
     page._clear_browse_filter()
@@ -175,6 +189,7 @@ def test_artist_and_album_browsers_group_and_open_exact_track_collections(
     page._browse_album_row(neon_city_row, 0)
     assert sorted(track.id for track in page._visible_tracks()) == [1, 2, 6]
     assert "Album: Neon City" in page.track_count_label.text()
+    assert page.browse_tabs.tabText(page._tracks_tab_index) == "Tracks (3)"
     neon_city_item = page.albums_table.item(neon_city_row, 0)
     assert not neon_city_item.icon().isNull()
 
