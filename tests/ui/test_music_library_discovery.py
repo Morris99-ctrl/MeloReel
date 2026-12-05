@@ -145,6 +145,17 @@ def test_artist_and_album_browsers_group_and_open_exact_track_collections(
     assert page.browse_tabs.count() == 3
     assert page.artists_table.rowCount() == 3
     assert page.albums_table.rowCount() == 4
+    assert page.collection_summary_label.text() == (
+        "6 tracks  ·  3 artists  ·  4 albums  ·  4 genres"
+    )
+    assert page.browse_tabs.tabText(page._tracks_tab_index) == "Tracks (6)"
+    assert page.browse_tabs.tabText(page._albums_tab_index) == "Albums (4)"
+    assert page.browse_tabs.tabText(page._artists_tab_index) == "Artists (3)"
+    assert page.albums_table.iconSize().width() == 64
+    assert page.albums_table.rowHeight(0) == 76
+    assert page.tracks_hint_label.text().startswith("Double click a track")
+    assert page.albums_hint_label.text().startswith("Double click an album")
+    assert page.artists_hint_label.text().startswith("Double click an artist")
 
     aurora_row = next(
         row for row in range(page.artists_table.rowCount())
@@ -205,4 +216,57 @@ def test_search_and_genre_filters_update_artist_and_album_browsers(
     assert page.artists_table.item(0, 0).text() == "Aurora"
     assert page.albums_table.rowCount() == 1
     assert page.albums_table.item(0, 0).text() == "Neon City"
+    database.close()
+
+
+
+@pytest.mark.ui
+def test_music_browsers_show_helpful_empty_states_and_filtered_tab_counts(
+    qtbot,
+    tmp_path: Path,
+) -> None:
+    database = Database.from_path(tmp_path / "meloreel.db")
+    database.initialize()
+    page = MusicLibraryPage(database, tmp_path / "artwork")
+    qtbot.addWidget(page)
+
+    assert page.collection_summary_label.text() == (
+        "0 tracks  ·  0 artists  ·  0 albums  ·  0 genres"
+    )
+    assert not page.tracks_empty_label.isHidden()
+    assert not page.albums_empty_label.isHidden()
+    assert not page.artists_empty_label.isHidden()
+    assert "Add a music folder" in page.tracks_empty_label.text()
+    assert "first music scan" in page.albums_empty_label.text()
+
+    page._populate_tracks(
+        [
+            _track(1, "Midnight Drive", "Aurora", "Neon City", "Electronic"),
+            _track(2, "Quiet River", "Harbor", "Ambient Works", "Ambient"),
+        ]
+    )
+    assert page.browse_tabs.tabText(page._tracks_tab_index) == "Tracks (2)"
+    assert page.browse_tabs.tabText(page._albums_tab_index) == "Albums (2)"
+    assert page.browse_tabs.tabText(page._artists_tab_index) == "Artists (2)"
+    assert page.tracks_empty_label.isHidden()
+    assert page.albums_empty_label.isHidden()
+    assert page.artists_empty_label.isHidden()
+
+    page.search_edit.setText("no matching song")
+    assert page.tracks_table.rowCount() == 0
+    assert page.albums_table.rowCount() == 0
+    assert page.artists_table.rowCount() == 0
+    assert page.browse_tabs.tabText(page._tracks_tab_index) == "Tracks (0)"
+    assert page.browse_tabs.tabText(page._albums_tab_index) == "Albums (0)"
+    assert page.browse_tabs.tabText(page._artists_tab_index) == "Artists (0)"
+    assert not page.tracks_empty_label.isHidden()
+    assert not page.albums_empty_label.isHidden()
+    assert not page.artists_empty_label.isHidden()
+    assert page.tracks_empty_label.text() == "No tracks match the current filters."
+
+    page.search_edit.clear()
+    assert page.tracks_table.rowCount() == 2
+    assert page.collection_summary_label.text() == (
+        "2 tracks  ·  2 artists  ·  2 albums  ·  2 genres"
+    )
     database.close()
