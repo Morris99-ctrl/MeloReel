@@ -308,10 +308,18 @@ class RecordingPlaybackController:
     def __init__(self) -> None:
         self.played_tracks: list[TrackListItem] = []
         self.start_index: int | None = None
+        self.preserve_order = False
 
-    def play_queue(self, tracks: list[TrackListItem], start_index: int = 0) -> None:
+    def play_queue(
+        self,
+        tracks: list[TrackListItem],
+        start_index: int = 0,
+        *,
+        preserve_order: bool = False,
+    ) -> None:
         self.played_tracks = list(tracks)
         self.start_index = start_index
+        self.preserve_order = preserve_order
 
 
 @pytest.mark.ui
@@ -367,6 +375,7 @@ def test_album_actions_play_and_add_full_album_in_disc_track_order(
     page.play_album_button.click()
     assert [track.id for track in playback.played_tracks] == [11, 10, 12, 13]
     assert playback.start_index == 0
+    assert playback.preserve_order is True
     assert playback.played_tracks[0].title == "Alpha"
 
     page.add_album_to_playlist_button.click()
