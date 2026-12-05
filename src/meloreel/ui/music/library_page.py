@@ -875,7 +875,7 @@ class MusicLibraryPage(QWidget):
         tracks = self._selected_album_tracks()
         if not tracks:
             return
-        self.playback_controller.play_queue(tracks, 0)
+        self.playback_controller.play_queue(tracks, 0, preserve_order=True)
         self.status_label.setText(f"Playing album: {tracks[0].album}")
 
     def _add_selected_album_to_playlist(self) -> None:
