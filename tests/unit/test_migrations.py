@@ -4,6 +4,7 @@ import sqlite3
 from pathlib import Path
 
 import pytest
+from alembic.autogenerate import compare_metadata
 from alembic.migration import MigrationContext
 from sqlalchemy import inspect, select
 
@@ -34,6 +35,12 @@ def test_fresh_database_is_created_from_the_alembic_baseline(tmp_path: Path) -> 
         tables = set(inspect(database.engine).get_table_names())
         assert set(Base.metadata.tables) <= tables
         assert _current_revision(database) == "0001_initial_schema"
+        with database.engine.connect() as connection:
+            differences = compare_metadata(
+                MigrationContext.configure(connection),
+                Base.metadata,
+            )
+        assert differences == []
 
         # Startup is idempotent after the database has entered Alembic management.
         database.initialize()
