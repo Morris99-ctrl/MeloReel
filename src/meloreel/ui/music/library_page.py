@@ -530,15 +530,15 @@ class MusicLibraryPage(QWidget):
                 artist_key = scope[1]
                 filtered = [
                     track for track in matching
-                    if track.artist.casefold() == artist_key
+                    if track.artist.strip().casefold() == artist_key
                 ]
             elif scope[0] == "album":
                 album_artist_key, album_key = scope[1], scope[2]
                 filtered = [
                     track for track in matching
-                    if (track.album_artist or track.artist or "Unknown Artist").casefold()
+                    if (track.album_artist or track.artist or "Unknown Artist").strip().casefold()
                     == album_artist_key
-                    and track.album.casefold() == album_key
+                    and (track.album.strip() or "Unknown Album").casefold() == album_key
                 ]
 
         header = self.tracks_table.horizontalHeader()
@@ -574,7 +574,7 @@ class MusicLibraryPage(QWidget):
                 artist = next(
                     (
                         track.artist for track in matching
-                        if track.artist.casefold() == self._browse_filter[1]
+                        if track.artist.strip().casefold() == self._browse_filter[1]
                     ),
                     self._browse_filter[1],
                 )
@@ -583,7 +583,7 @@ class MusicLibraryPage(QWidget):
                 album = next(
                     (
                         track.album for track in matching
-                        if track.album.casefold() == self._browse_filter[2]
+                        if (track.album.strip() or "Unknown Album").casefold() == self._browse_filter[2]
                     ),
                     self._browse_filter[2],
                 )
@@ -627,8 +627,8 @@ class MusicLibraryPage(QWidget):
             group = artist_groups[key]
             album_keys = {
                 (
-                    (track.album_artist or track.artist or "Unknown Artist").casefold(),
-                    track.album.casefold(),
+                    (track.album_artist or track.artist or "Unknown Artist").strip().casefold(),
+                    (track.album.strip() or "Unknown Album").casefold(),
                 )
                 for track in group
             }
