@@ -166,6 +166,18 @@ def test_artist_and_album_browsers_group_and_open_exact_track_collections(
         page.artists_table.horizontalHeader().sectionResizeMode(0)
         == QHeaderView.ResizeMode.Stretch
     )
+    assert (
+        page.tracks_table.horizontalHeader().sectionResizeMode(1)
+        == QHeaderView.ResizeMode.Interactive
+    )
+    assert (
+        page.albums_table.horizontalHeader().sectionResizeMode(2)
+        == QHeaderView.ResizeMode.Fixed
+    )
+    assert (
+        page.artists_table.horizontalHeader().sectionResizeMode(1)
+        == QHeaderView.ResizeMode.Fixed
+    )
     assert page.tracks_hint_label.text().startswith("Double click a track")
     assert page.albums_hint_label.text().startswith("Double click an album")
     assert page.artists_hint_label.text().startswith("Double click an artist")
