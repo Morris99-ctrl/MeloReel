@@ -694,6 +694,9 @@ class MusicLibraryPage(QWidget):
                 )
                 count_text += f" · Album: {album}"
         self.track_count_label.setText(count_text)
+        self.browse_tabs.setTabText(
+            self._tracks_tab_index, f"Tracks ({len(filtered):,})"
+        )
         self.clear_browse_filter_button.setEnabled(self._browse_filter is not None)
 
     def _populate_collection_views(self, tracks: list[TrackListItem]) -> None:
@@ -754,9 +757,6 @@ class MusicLibraryPage(QWidget):
             "No artists match the current search and genre filters."
             if self._all_tracks
             else "Artists will appear here after your first music scan."
-        )
-        self.browse_tabs.setTabText(
-            self._tracks_tab_index, f"Tracks ({len(tracks):,})"
         )
 
         album_sort_column = max(self.albums_table.horizontalHeader().sortIndicatorSection(), 0)
