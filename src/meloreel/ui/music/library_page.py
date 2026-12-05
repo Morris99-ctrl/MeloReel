@@ -11,6 +11,7 @@ from PySide6.QtWidgets import (
     QComboBox,
     QFileDialog,
     QFrame,
+    QHeaderView,
     QHBoxLayout,
     QLabel,
     QLineEdit,
@@ -83,7 +84,18 @@ class MusicLibraryPage(QWidget):
         layout.addWidget(eyebrow)
         layout.addWidget(title)
         layout.addWidget(subtitle)
-        layout.addSpacing(5)
+
+        summary_frame = QFrame()
+        summary_frame.setObjectName("musicCollectionSummaryFrame")
+        summary_layout = QHBoxLayout(summary_frame)
+        summary_layout.setContentsMargins(14, 9, 14, 9)
+        self.collection_summary_label = QLabel(
+            "0 tracks  ·  0 artists  ·  0 albums  ·  0 genres"
+        )
+        self.collection_summary_label.setObjectName("musicCollectionSummaryLabel")
+        summary_layout.addWidget(self.collection_summary_label)
+        layout.addWidget(summary_frame)
+        layout.addSpacing(2)
 
         toolbar = QHBoxLayout()
         toolbar.setSpacing(10)
@@ -206,19 +218,36 @@ class MusicLibraryPage(QWidget):
         tracks_frame.setObjectName("musicTableFrame")
         tracks_layout = QVBoxLayout(tracks_frame)
         tracks_layout.setContentsMargins(12, 12, 12, 12)
+        self.tracks_hint_label = QLabel(
+            "Double click a track to play it. Select multiple rows to build a playlist."
+        )
+        self.tracks_hint_label.setObjectName("musicBrowseHintLabel")
+        tracks_layout.addWidget(self.tracks_hint_label)
+        self.tracks_empty_label = QLabel()
+        self.tracks_empty_label.setObjectName("musicEmptyStateLabel")
+        self.tracks_empty_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.tracks_empty_label.hide()
+        tracks_layout.addWidget(self.tracks_empty_label)
         self.tracks_table = QTableWidget(0, 6)
         self.tracks_table.setObjectName("tracksTable")
         self.tracks_table.setHorizontalHeaderLabels(
             ["Track", "Artist", "Album", "Genre", "Duration", "Format"]
         )
         self.tracks_table.setAlternatingRowColors(True)
+        self.tracks_table.setShowGrid(False)
+        self.tracks_table.setWordWrap(False)
         self.tracks_table.setSortingEnabled(True)
         self.tracks_table.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
         self.tracks_table.setSelectionMode(QTableWidget.SelectionMode.ExtendedSelection)
         self.tracks_table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
         self.tracks_table.cellDoubleClicked.connect(self._play_row)
         self.tracks_table.verticalHeader().setVisible(False)
-        self.tracks_table.horizontalHeader().setStretchLastSection(True)
+        tracks_header = self.tracks_table.horizontalHeader()
+        tracks_header.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
+        for column in range(1, 6):
+            tracks_header.setSectionResizeMode(
+                column, QHeaderView.ResizeMode.ResizeToContents
+            )
         tracks_layout.addWidget(self.tracks_table)
         self._tracks_tab_index = self.browse_tabs.addTab(tracks_frame, "Tracks")
 
@@ -226,18 +255,35 @@ class MusicLibraryPage(QWidget):
         albums_frame.setObjectName("musicTableFrame")
         albums_layout = QVBoxLayout(albums_frame)
         albums_layout.setContentsMargins(12, 12, 12, 12)
+        self.albums_hint_label = QLabel(
+            "Double click an album to see its tracks. Cover art is read from your local cache."
+        )
+        self.albums_hint_label.setObjectName("musicBrowseHintLabel")
+        albums_layout.addWidget(self.albums_hint_label)
+        self.albums_empty_label = QLabel()
+        self.albums_empty_label.setObjectName("musicEmptyStateLabel")
+        self.albums_empty_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.albums_empty_label.hide()
+        albums_layout.addWidget(self.albums_empty_label)
         self.albums_table = QTableWidget(0, 4)
         self.albums_table.setObjectName("musicAlbumsTable")
         self.albums_table.setHorizontalHeaderLabels(["Album", "Album Artist", "Year", "Tracks"])
         self.albums_table.setAlternatingRowColors(True)
         self.albums_table.setSortingEnabled(True)
-        self.albums_table.setIconSize(QSize(48, 48))
+        self.albums_table.setIconSize(QSize(64, 64))
+        self.albums_table.setShowGrid(False)
+        self.albums_table.setWordWrap(False)
         self.albums_table.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
         self.albums_table.setSelectionMode(QTableWidget.SelectionMode.SingleSelection)
         self.albums_table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
         self.albums_table.cellDoubleClicked.connect(self._browse_album_row)
         self.albums_table.verticalHeader().setVisible(False)
-        self.albums_table.horizontalHeader().setStretchLastSection(True)
+        albums_header = self.albums_table.horizontalHeader()
+        albums_header.setSectionResizeMode(0, QHeaderView.ResizeMode.Interactive)
+        albums_header.resizeSection(0, 300)
+        albums_header.setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
+        albums_header.setSectionResizeMode(2, QHeaderView.ResizeMode.ResizeToContents)
+        albums_header.setSectionResizeMode(3, QHeaderView.ResizeMode.ResizeToContents)
         albums_layout.addWidget(self.albums_table)
         self._albums_tab_index = self.browse_tabs.addTab(albums_frame, "Albums")
 
@@ -245,17 +291,32 @@ class MusicLibraryPage(QWidget):
         artists_frame.setObjectName("musicTableFrame")
         artists_layout = QVBoxLayout(artists_frame)
         artists_layout.setContentsMargins(12, 12, 12, 12)
+        self.artists_hint_label = QLabel(
+            "Double click an artist to browse their tracks. Album counts use album artist metadata."
+        )
+        self.artists_hint_label.setObjectName("musicBrowseHintLabel")
+        artists_layout.addWidget(self.artists_hint_label)
+        self.artists_empty_label = QLabel()
+        self.artists_empty_label.setObjectName("musicEmptyStateLabel")
+        self.artists_empty_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.artists_empty_label.hide()
+        artists_layout.addWidget(self.artists_empty_label)
         self.artists_table = QTableWidget(0, 3)
         self.artists_table.setObjectName("musicArtistsTable")
         self.artists_table.setHorizontalHeaderLabels(["Artist", "Albums", "Tracks"])
         self.artists_table.setAlternatingRowColors(True)
+        self.artists_table.setShowGrid(False)
+        self.artists_table.setWordWrap(False)
         self.artists_table.setSortingEnabled(True)
         self.artists_table.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
         self.artists_table.setSelectionMode(QTableWidget.SelectionMode.SingleSelection)
         self.artists_table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
         self.artists_table.cellDoubleClicked.connect(self._browse_artist_row)
         self.artists_table.verticalHeader().setVisible(False)
-        self.artists_table.horizontalHeader().setStretchLastSection(True)
+        artists_header = self.artists_table.horizontalHeader()
+        artists_header.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
+        artists_header.setSectionResizeMode(1, QHeaderView.ResizeMode.ResizeToContents)
+        artists_header.setSectionResizeMode(2, QHeaderView.ResizeMode.ResizeToContents)
         artists_layout.addWidget(self.artists_table)
         self._artists_tab_index = self.browse_tabs.addTab(artists_frame, "Artists")
 
@@ -275,6 +336,10 @@ class MusicLibraryPage(QWidget):
             QPushButton:hover { background: #293746; border-color: #63D6B0; }
             QLineEdit:focus, QComboBox:focus { border-color: #63D6B0; }
             QPushButton:disabled { color: #687383; background: #191F28; }
+            QFrame#musicCollectionSummaryFrame { background: #19232B; border: 1px solid #2D403F; border-radius: 8px; }
+            QLabel#musicCollectionSummaryLabel { color: #7EDDBB; font-size: 12px; font-weight: 600; }
+            QLabel#musicBrowseHintLabel { color: #8491A1; font-size: 11px; padding: 2px 4px 7px 4px; }
+            QLabel#musicEmptyStateLabel { color: #9AA6B5; font-size: 13px; padding: 24px 12px; }
             QFrame#musicTableFrame { background: #191F28; border: 1px solid #2A3340; border-radius: 10px; }
             QTabWidget#musicBrowseTabs::pane { border: 1px solid #2A3340; border-radius: 8px; top: -1px; }
             QTabBar::tab { background: #191F28; color: #A5AFBC; padding: 9px 18px; margin-right: 4px; border-top-left-radius: 6px; border-top-right-radius: 6px; }
@@ -284,6 +349,8 @@ class MusicLibraryPage(QWidget):
             QTableWidget { background: #141920; alternate-background-color: #191F28; gridline-color: #2A3340; border: none; }
             QHeaderView::section { background: #202833; color: #AEB7C4; padding: 9px; border: none; }
             QTableWidget::item { padding: 7px; }
+            QTableWidget::item:hover { background: #26323F; }
+            QTableWidget::item:selected { background: #245344; color: #FFFFFF; }
             QProgressBar { background: #202833; border: 1px solid #34404F; border-radius: 5px; text-align: center; color: #FFFFFF; }
             QProgressBar::chunk { background: #48B995; border-radius: 4px; }
             """
@@ -459,6 +526,7 @@ class MusicLibraryPage(QWidget):
 
         self._all_tracks = list(tracks)
         self._tracks_by_id = {track.id: track for track in self._all_tracks}
+        self._update_collection_summary()
         self._browse_filter = None
         self.clear_browse_filter_button.setEnabled(False)
 
@@ -483,6 +551,34 @@ class MusicLibraryPage(QWidget):
         self.genre_filter_combo.blockSignals(False)
 
         self._apply_track_filters()
+
+    def _update_collection_summary(self) -> None:
+        """Show the scope of the selected library folder independently of filters."""
+
+        artists = {
+            (track.artist.strip() or "Unknown Artist").casefold()
+            for track in self._all_tracks
+        }
+        albums = {
+            (
+                (track.album_artist or track.artist or "Unknown Artist").strip().casefold(),
+                (track.album.strip() or "Unknown Album").casefold(),
+            )
+            for track in self._all_tracks
+        }
+        genres = {
+            genre.strip().casefold()
+            for track in self._all_tracks
+            for genre in track.genres.split(",")
+            if genre.strip()
+        }
+        self.collection_summary_label.setText(
+            f"{len(self._all_tracks):,} tracks  ·  {len(artists):,} artists  ·  "
+            f"{len(albums):,} albums  ·  {len(genres):,} genres"
+        )
+        self.collection_summary_label.setToolTip(
+            "Counts reflect the selected music folder before search and genre filters."
+        )
 
     def _apply_track_filters(self, *_args) -> None:
         """Apply search and genre filters, then any exact artist or album scope."""
@@ -567,6 +663,15 @@ class MusicLibraryPage(QWidget):
 
         self.tracks_table.setSortingEnabled(True)
         self.tracks_table.sortItems(sort_column, sort_order)
+        if filtered:
+            self.tracks_empty_label.hide()
+        else:
+            self.tracks_empty_label.setText(
+                "No tracks match the current filters."
+                if self._all_tracks
+                else "No tracks indexed yet. Add a music folder and scan it to begin."
+            )
+            self.tracks_empty_label.show()
 
         count_text = f"Showing {len(filtered):,} of {len(self._all_tracks):,} tracks"
         if self._browse_filter:
@@ -640,9 +745,19 @@ class MusicLibraryPage(QWidget):
             tracks_item.setData(Qt.ItemDataRole.DisplayRole, len(group))
             for column, item in enumerate((name_item, albums_item, tracks_item)):
                 self.artists_table.setItem(row, column, item)
+            self.artists_table.setRowHeight(row, 48)
         self.artists_table.setSortingEnabled(True)
         self.artists_table.sortItems(artist_sort_column, artist_sort_order)
         self.browse_tabs.setTabText(self._artists_tab_index, f"Artists ({len(artist_groups):,})")
+        self.artists_empty_label.setVisible(not artist_groups)
+        self.artists_empty_label.setText(
+            "No artists match the current search and genre filters."
+            if self._all_tracks
+            else "Artists will appear here after your first music scan."
+        )
+        self.browse_tabs.setTabText(
+            self._tracks_tab_index, f"Tracks ({len(tracks):,})"
+        )
 
         album_sort_column = max(self.albums_table.horizontalHeader().sortIndicatorSection(), 0)
         album_sort_order = self.albums_table.horizontalHeader().sortIndicatorOrder()
@@ -667,10 +782,16 @@ class MusicLibraryPage(QWidget):
             count_item.setData(Qt.ItemDataRole.DisplayRole, len(album_groups[key]))
             for column, item in enumerate((album_item, artist_item, year_item, count_item)):
                 self.albums_table.setItem(row, column, item)
-            self.albums_table.setRowHeight(row, 60)
+            self.albums_table.setRowHeight(row, 76)
         self.albums_table.setSortingEnabled(True)
         self.albums_table.sortItems(album_sort_column, album_sort_order)
         self.browse_tabs.setTabText(self._albums_tab_index, f"Albums ({len(album_groups):,})")
+        self.albums_empty_label.setVisible(not album_groups)
+        self.albums_empty_label.setText(
+            "No albums match the current search and genre filters."
+            if self._all_tracks
+            else "Albums will appear here after your first music scan."
+        )
 
     def _browse_artist_row(self, row: int, _column: int) -> None:
         item = self.artists_table.item(row, 0)
