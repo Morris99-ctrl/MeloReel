@@ -29,11 +29,8 @@ def default_database_path() -> Path:
 
 def sqlite_snapshot(source: Path, destination: Path) -> None:
     """Create and validate a consistent SQLite snapshot, including committed WAL data."""
-    source_connection = sqlite3.connect(
-        f"file:{source.as_posix()}?mode=ro",
-        uri=True,
-        timeout=30,
-    )
+    source_connection = sqlite3.connect(str(source), timeout=30)
+    source_connection.execute("PRAGMA query_only = ON")
     destination_connection = sqlite3.connect(str(destination), timeout=30)
     try:
         source_connection.backup(destination_connection)
