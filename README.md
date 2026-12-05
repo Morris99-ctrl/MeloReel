@@ -94,7 +94,7 @@ Open **Home** for available track, artist, album, movie and playlist counts, reg
 1. Open the **Music** section.
 2. Select **Add Music Folder** and choose a folder containing your audio files.
 3. MeloReel scans supported files in a background worker.
-4. The catalogue shows title, artist, album, embedded genre tags, duration and format.
+4. The catalogue shows title, artist, album, embedded genre tags, duration and format. Use the search field to match titles, artists, albums, genres, codecs or file paths, then narrow the results with the genre filter. Track sorting applies to the filtered results, and playback follows the visible track list.
 5. Select **Scan Selected** to refresh that library later.
 6. Select one or more tracks and choose **Play Selected**, or double-click a track. MeloReel plays forward through the visible library queue.
 7. Use the bottom player to pause/resume, skip, seek, adjust volume, shuffle, change repeat mode or inspect the queue.
