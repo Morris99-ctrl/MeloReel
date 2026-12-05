@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+- Add a versioned Alembic baseline for the current 0.6.0 database schema.
+- Back up file-backed SQLite databases before adopting the pre-Alembic schema.
+- Validate legacy tables and columns before stamping the baseline.
+- Add regression tests for fresh databases, legacy data preservation, schema drift and backups.
+- Add a Windows Python 3.14 GitHub Actions test workflow.
+- Record that the current Cinema schema is provisional and future architecture changes require separate migrations.
+
+
 ## 0.6.0 - Cinema engine
 
 - Add movie-folder registration and background scanning for common local video extensions.
