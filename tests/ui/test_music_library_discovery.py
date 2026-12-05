@@ -19,6 +19,8 @@ def _track(
     album_artist: str | None = None,
     release_year: int | None = None,
     artwork_path: str | None = None,
+    disc_number: int | None = None,
+    track_number: int | None = None,
 ) -> TrackListItem:
     return TrackListItem(
         id=track_id,
@@ -33,6 +35,8 @@ def _track(
         codec="mp3",
         album_artist=album_artist or artist,
         release_year=release_year,
+        disc_number=disc_number,
+        track_number=track_number,
     )
 
 
@@ -296,4 +300,121 @@ def test_music_browsers_show_helpful_empty_states_and_filtered_tab_counts(
     assert page.collection_summary_label.text() == (
         "2 tracks  ·  2 artists  ·  2 albums  ·  2 genres"
     )
+    database.close()
+
+
+
+class RecordingPlaybackController:
+    def __init__(self) -> None:
+        self.played_tracks: list[TrackListItem] = []
+        self.start_index: int | None = None
+
+    def play_queue(self, tracks: list[TrackListItem], start_index: int = 0) -> None:
+        self.played_tracks = list(tracks)
+        self.start_index = start_index
+
+
+@pytest.mark.ui
+def test_album_actions_play_and_add_full_album_in_disc_track_order(
+    qtbot,
+    tmp_path: Path,
+) -> None:
+    database = Database.from_path(tmp_path / "meloreel.db")
+    database.initialize()
+    playback = RecordingPlaybackController()
+    page = MusicLibraryPage(
+        database,
+        tmp_path / "artwork",
+        playback_controller=playback,
+    )
+    qtbot.addWidget(page)
+
+    page._populate_tracks(
+        [
+            _track(
+                10, "Zeta", "Aurora", "Neon City", "Electronic",
+                disc_number=1, track_number=2,
+            ),
+            _track(
+                11, "Alpha", "Aurora", "Neon City", "Ambient",
+                disc_number=1, track_number=1,
+            ),
+            _track(
+                12, "Second Disc", "Aurora", "Neon City", "Electronic",
+                disc_number=2, track_number=1,
+            ),
+            _track(
+                13, "Unnumbered", "Aurora", "Neon City", "Ambient",
+                disc_number=2, track_number=None,
+            ),
+            _track(20, "Other Album", "Aurora", "Other Album", "Rock"),
+        ]
+    )
+
+    playlist_id = page.playlist_service.create_playlist("Album Order")
+    page._refresh_playlists()
+    page.playlist_combo.setCurrentIndex(page.playlist_combo.findData(playlist_id))
+
+    # The search makes only one track visible, but album actions must still use
+    # the complete selected album rather than the narrowed result set.
+    page.search_edit.setText("Zeta")
+    assert page.albums_table.rowCount() == 1
+    page.albums_table.selectRow(0)
+
+    assert page.play_album_button.isEnabled()
+    assert page.add_album_to_playlist_button.isEnabled()
+
+    page.play_album_button.click()
+    assert [track.id for track in playback.played_tracks] == [11, 10, 12, 13]
+    assert playback.start_index == 0
+    assert playback.played_tracks[0].title == "Alpha"
+
+    page.add_album_to_playlist_button.click()
+    playlist_tracks = page.playlist_service.list_tracks(playlist_id)
+    assert [track.id for track in playlist_tracks] == [11, 10, 12, 13]
+    assert [track.track_number for track in playlist_tracks] == [1, 2, 1, None]
+    assert [track.disc_number for track in playlist_tracks] == [1, 1, 2, 2]
+    assert "Added 4 track(s)" in page.status_label.text()
+
+    # Adding the same album again is safe and does not create duplicates.
+    page.add_album_to_playlist_button.click()
+    assert [track.id for track in page.playlist_service.list_tracks(playlist_id)] == [
+        11, 10, 12, 13
+    ]
+    assert "already in the selected playlist" in page.status_label.text()
+    database.close()
+
+
+@pytest.mark.ui
+def test_album_actions_require_a_selected_album_and_playlist(
+    qtbot,
+    tmp_path: Path,
+) -> None:
+    database = Database.from_path(tmp_path / "meloreel.db")
+    database.initialize()
+    page = MusicLibraryPage(database, tmp_path / "artwork")
+    qtbot.addWidget(page)
+
+    assert not page.play_album_button.isEnabled()
+    assert not page.add_album_to_playlist_button.isEnabled()
+
+    page._populate_tracks(
+        [_track(1, "Night Drive", "Aurora", "Neon City", "Electronic")]
+    )
+    assert not page.play_album_button.isEnabled()
+    assert not page.add_album_to_playlist_button.isEnabled()
+
+    page.albums_table.selectRow(0)
+    assert page.play_album_button.isEnabled()
+    assert not page.add_album_to_playlist_button.isEnabled()
+
+    playlist_id = page.playlist_service.create_playlist("Road Trip")
+    page._refresh_playlists()
+    page.playlist_combo.setCurrentIndex(page.playlist_combo.findData(playlist_id))
+    assert page.add_album_to_playlist_button.isEnabled()
+
+    page.search_edit.setText("does not exist")
+    assert page.albums_table.rowCount() == 0
+    assert not page.play_album_button.isEnabled()
+    assert not page.add_album_to_playlist_button.isEnabled()
     database.close()
