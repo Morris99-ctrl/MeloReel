@@ -13,6 +13,7 @@ from PySide6.QtWidgets import (
     QFrame,
     QHBoxLayout,
     QLabel,
+    QLineEdit,
     QMessageBox,
     QProgressBar,
     QInputDialog,
@@ -50,6 +51,7 @@ class MusicLibraryPage(QWidget):
         self.playlist_service = PlaylistService(database)
         self.playback_controller = playback_controller or PlaybackController(self)
         self._tracks_by_id: dict[int, TrackListItem] = {}
+        self._all_tracks: list[TrackListItem] = []
         self.thread_pool = QThreadPool(self)
         self._active_worker: ScanWorker | None = None
         self._active_model_worker: GenreModelInstallWorker | None = None
@@ -167,6 +169,29 @@ class MusicLibraryPage(QWidget):
         self.status_label.setObjectName("musicStatusLabel")
         layout.addWidget(self.status_label)
 
+        filter_toolbar = QHBoxLayout()
+        filter_toolbar.setSpacing(10)
+        self.search_edit = QLineEdit()
+        self.search_edit.setObjectName("musicSearchEdit")
+        self.search_edit.setPlaceholderText(
+            "Search tracks, artists, albums, genres or file paths…"
+        )
+        self.search_edit.setClearButtonEnabled(True)
+        self.search_edit.textChanged.connect(self._apply_track_filters)
+
+        self.genre_filter_combo = QComboBox()
+        self.genre_filter_combo.setObjectName("musicGenreFilterCombo")
+        self.genre_filter_combo.setMinimumWidth(170)
+        self.genre_filter_combo.addItem("All genres", None)
+        self.genre_filter_combo.currentIndexChanged.connect(self._apply_track_filters)
+
+        self.track_count_label = QLabel("Showing 0 of 0 tracks")
+        self.track_count_label.setObjectName("musicTrackCountLabel")
+        filter_toolbar.addWidget(self.search_edit, 1)
+        filter_toolbar.addWidget(self.genre_filter_combo)
+        filter_toolbar.addWidget(self.track_count_label)
+        layout.addLayout(filter_toolbar)
+
         table_frame = QFrame()
         table_frame.setObjectName("musicTableFrame")
         table_layout = QVBoxLayout(table_frame)
@@ -193,12 +218,13 @@ class MusicLibraryPage(QWidget):
             QWidget { background: #101318; color: #F2F4F7; }
             QLabel#eyebrow { color: #8D98A8; font-size: 9px; font-weight: 700; letter-spacing: 1.2px; }
             QLabel#pageTitle { color: #FFFFFF; font-size: 30px; font-weight: 700; }
-            QLabel#pageSubtitle, QLabel#musicStatusLabel, QLabel#genreAiNote { color: #A5AFBC; font-size: 12px; }
-            QComboBox, QPushButton {
+            QLabel#pageSubtitle, QLabel#musicStatusLabel, QLabel#genreAiNote, QLabel#musicTrackCountLabel { color: #A5AFBC; font-size: 12px; }
+            QComboBox, QLineEdit, QPushButton {
                 background: #202833; border: 1px solid #34404F; border-radius: 7px;
                 color: #F2F4F7; padding: 9px 12px; min-height: 20px;
             }
             QPushButton:hover { background: #293746; border-color: #63D6B0; }
+            QLineEdit:focus, QComboBox:focus { border-color: #63D6B0; }
             QPushButton:disabled { color: #687383; background: #191F28; }
             QFrame#musicTableFrame { background: #191F28; border: 1px solid #2A3340; border-radius: 10px; }
             QPushButton#playSelectedButton { background: #63D6B0; color: #101318; font-weight: 700; border-color: #63D6B0; }
@@ -377,10 +403,72 @@ class MusicLibraryPage(QWidget):
         self._populate_tracks(items)
 
     def _populate_tracks(self, tracks: list[TrackListItem]) -> None:
-        self._tracks_by_id = {track.id: track for track in tracks}
+        """Replace the current folder snapshot and rebuild available genre filters."""
+
+        self._all_tracks = list(tracks)
+        self._tracks_by_id = {track.id: track for track in self._all_tracks}
+
+        selected_genre = self.genre_filter_combo.currentData()
+        self.genre_filter_combo.blockSignals(True)
+        self.genre_filter_combo.clear()
+        self.genre_filter_combo.addItem("All genres", None)
+        self.genre_filter_combo.addItem("Unclassified", "__unclassified__")
+        genres = sorted(
+            {
+                genre.strip()
+                for track in self._all_tracks
+                for genre in track.genres.split(",")
+                if genre.strip()
+            },
+            key=str.casefold,
+        )
+        for genre in genres:
+            self.genre_filter_combo.addItem(genre, genre)
+        selected_index = self.genre_filter_combo.findData(selected_genre)
+        self.genre_filter_combo.setCurrentIndex(max(selected_index, 0))
+        self.genre_filter_combo.blockSignals(False)
+
+        self._apply_track_filters()
+
+    def _apply_track_filters(self, *_args) -> None:
+        """Filter the selected folder's in-memory snapshot without querying SQLite."""
+
+        query = self.search_edit.text().strip().casefold()
+        selected_genre = self.genre_filter_combo.currentData()
+        filtered: list[TrackListItem] = []
+
+        for track in self._all_tracks:
+            track_genres = [
+                genre.strip()
+                for genre in track.genres.split(",")
+                if genre.strip()
+            ]
+            if selected_genre == "__unclassified__" and track_genres:
+                continue
+            if selected_genre not in (None, "__unclassified__") and selected_genre not in track_genres:
+                continue
+
+            searchable_text = " ".join(
+                (
+                    track.title,
+                    track.artist,
+                    track.album,
+                    track.genres,
+                    track.path,
+                    track.mime_type or "",
+                    track.codec or "",
+                )
+            ).casefold()
+            if query and query not in searchable_text:
+                continue
+            filtered.append(track)
+
+        header = self.tracks_table.horizontalHeader()
+        sort_column = max(header.sortIndicatorSection(), 0)
+        sort_order = header.sortIndicatorOrder()
         self.tracks_table.setSortingEnabled(False)
-        self.tracks_table.setRowCount(len(tracks))
-        for row, track in enumerate(tracks):
+        self.tracks_table.setRowCount(len(filtered))
+        for row, track in enumerate(filtered):
             title_item = QTableWidgetItem(track.title)
             title_item.setToolTip(track.path)
             title_item.setData(Qt.ItemDataRole.UserRole, track.id)
@@ -398,8 +486,12 @@ class MusicLibraryPage(QWidget):
                 cells[3].setToolTip(track.genre_tooltip)
             for column, item in enumerate(cells):
                 self.tracks_table.setItem(row, column, item)
+
         self.tracks_table.setSortingEnabled(True)
-        self.status_label.setText(f"{len(tracks):,} tracks in this music folder.")
+        self.tracks_table.sortItems(sort_column, sort_order)
+        self.track_count_label.setText(
+            f"Showing {len(filtered):,} of {len(self._all_tracks):,} tracks"
+        )
 
     def _visible_tracks(self) -> list[TrackListItem]:
         """Return tracks in the current visual table order, respecting user sorting."""
