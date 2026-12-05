@@ -21,6 +21,7 @@ dependencies = [
 dev = [
     "pytest==9.2.0",
     "pytest-qt==4.5.0",
+    "tzdata>=2024.1",
 ]
 genre-ai = [
     "torch==2.14.0",
