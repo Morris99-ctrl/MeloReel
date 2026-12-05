@@ -54,12 +54,27 @@ class PlaybackController(QObject):
     def volume_percent(self) -> int:
         return self._volume_percent
 
-    def play_queue(self, tracks: list, start_index: int = 0) -> None:
-        """Replace the active queue and start the requested track."""
+    def play_queue(
+        self,
+        tracks: list,
+        start_index: int = 0,
+        *,
+        preserve_order: bool = False,
+    ) -> None:
+        """Replace the queue and start the requested track.
+
+        Preserve order for this queue without changing the shuffle preference
+        used when a later queue is created.
+        """
+
         if not tracks:
             self.clear_queue()
             return
-        self.queue.set_tracks(tracks, start_index)
+        self.queue.set_tracks(
+            tracks,
+            start_index,
+            shuffle=False if preserve_order else None,
+        )
         self._emit_queue_changed()
         self._load_current(autoplay=True)
 
