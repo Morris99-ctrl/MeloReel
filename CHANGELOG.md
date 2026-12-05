@@ -11,6 +11,9 @@
 - Add persisted startup-section and default music-volume preferences.
 - Replace the Settings placeholder with controls for application preferences and local database information.
 - Add preference validation, safe fallback defaults and targeted reset behaviour.
+- Replace the Home placeholder with live collection counts, recently added media and recent listening activity.
+- Add read-only dashboard queries, manual and navigation refresh, empty states and quick navigation actions.
+- Add unit and UI coverage for dashboard counts, ordering, availability filters and refresh behaviour.
 
 
 ## 0.6.0 - Cinema engine
