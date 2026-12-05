@@ -104,4 +104,4 @@ def test_queue_can_preserve_album_order_without_changing_shuffle_preference() ->
     queue.set_tracks(["A", "B", "C", "D"])
     assert queue.shuffle_enabled is True
     assert queue.current_track == "A"
-    assert queue.ordered_tracks[0] == "A"
+    assert queue.ordered_tracks == ("A", "D", "B", "C")
