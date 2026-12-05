@@ -16,6 +16,24 @@ A database created by a pre-Alembic MeloReel release is handled as a legacy adop
 
 A database with unrecognised structural differences is not stamped. Startup raises an actionable error and leaves the pre-migration backup available. Never delete that backup until the database has been inspected and the application has been verified.
 
+## Rehearse an upgrade using an existing database copy
+
+Close MeloReel, activate the project's virtual environment, and install the current branch in editable mode if it is not already installed:
+
+    python -m pip install -e ".[dev]"
+
+Run the rehearsal from the repository root:
+
+    python scripts/rehearse_database_migration.py
+
+The default source is %LOCALAPPDATA%\\MeloReel\\meloreel.db. To use another source path:
+
+    python scripts/rehearse_database_migration.py --database "D:\\path\\to\\meloreel.db"
+
+The script opens the source with SQLite query-only mode and uses SQLite's online backup API to create a separate rehearsal copy. It applies migrations only to that copy, compares row counts for all tables that existed before migration, and runs SQLite integrity and foreign-key checks. The copied database and a JSON report are retained under the source database's migration-rehearsals directory.
+
+A successful rehearsal does not migrate the real database. It only demonstrates that the current source snapshot can be adopted by the branch. Do not manually replace your real database with the rehearsal copy.
+
 ## Creating a future revision
 
 Create a new revision from the repository root:
