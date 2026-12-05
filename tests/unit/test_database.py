@@ -3,7 +3,7 @@ from pathlib import Path
 from sqlalchemy import inspect, select
 
 from meloreel.database.connection import Database
-from meloreel.database.models import AppSetting, LibraryLocation
+from meloreel.database.models import AppSetting, Base, LibraryLocation
 
 
 def test_initialize_creates_foundation_tables(tmp_path: Path) -> None:
@@ -63,7 +63,8 @@ def test_library_location_can_be_saved(tmp_path: Path) -> None:
 def test_existing_database_schema_gains_metadata_version_column(tmp_path: Path) -> None:
     database = Database.from_path(tmp_path / "meloreel.db")
     try:
-        database.initialize()
+        # Build a pre-Alembic database with the legacy schema shape.
+        Base.metadata.create_all(database.engine)
         with database.engine.begin() as connection:
             connection.exec_driver_sql("ALTER TABLE tracks DROP COLUMN metadata_version")
 
@@ -88,7 +89,8 @@ def test_initialize_creates_listening_analytics_table(tmp_path: Path) -> None:
 def test_initialize_adds_genre_classification_columns_to_existing_database(tmp_path: Path) -> None:
     database = Database.from_path(tmp_path / "meloreel.db")
     try:
-        database.initialize()
+        # Simulate a legacy database before Alembic has stamped the baseline.
+        Base.metadata.create_all(database.engine)
         with database.engine.begin() as connection:
             for column in (
                 "genre_classification_status", "genre_model_id",
