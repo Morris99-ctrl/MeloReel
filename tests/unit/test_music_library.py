@@ -72,6 +72,8 @@ def test_scan_indexes_audio_metadata_and_genres_without_changing_source(tmp_path
         assert tracks[0].title == "Night Drive"
         assert tracks[0].artist == "Example Artist"
         assert tracks[0].album == "After Hours"
+        assert tracks[0].album_artist == "Example Artist"
+        assert tracks[0].release_year == 2024
         assert tracks[0].genres == "Hip-Hop, R&B"
 
         with database.session() as session:
