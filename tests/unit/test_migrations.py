@@ -129,11 +129,6 @@ def test_legacy_database_is_backed_up_and_adopted_without_losing_user_data(
             saved_movie = session.scalar(
                 select(Movie).where(Movie.title == "Example Movie")
             )
-            saved_watch_session = session.scalar(
-                select(MovieWatchSession).where(
-                    MovieWatchSession.movie_id == saved_movie.id
-                )
-            )
 
             assert setting is not None and setting.value == "dark"
             assert saved_track is not None
@@ -141,6 +136,11 @@ def test_legacy_database_is_backed_up_and_adopted_without_losing_user_data(
             assert saved_movie is not None
             assert saved_movie.user_rating == 8.5
             assert saved_movie.is_watchlisted is True
+            saved_watch_session = session.scalar(
+                select(MovieWatchSession).where(
+                    MovieWatchSession.movie_id == saved_movie.id
+                )
+            )
             assert saved_watch_session is not None
     finally:
         database.close()
