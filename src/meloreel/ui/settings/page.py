@@ -22,7 +22,6 @@ from meloreel.core.preferences import (
     AppPreferences,
     AppPreferencesService,
     DEFAULT_START_PAGE,
-    DEFAULT_VOLUME_PERCENT,
     START_PAGES,
 )
 
@@ -138,7 +137,7 @@ class SettingsPage(QWidget):
         self.database_size_label = QLabel(self._database_size_text())
         self.database_size_label.setObjectName("databaseSizeLabel")
         details.addRow("Database location", self.database_path_label)
-        details.addRow("Database size", self.database_size_label)
+        details.addRow("Database file size", self.database_size_label)
         storage_layout.addWidget(storage_heading)
         storage_layout.addWidget(storage_description)
         storage_layout.addLayout(details)
