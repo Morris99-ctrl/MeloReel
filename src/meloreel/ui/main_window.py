@@ -18,23 +18,25 @@ from PySide6.QtWidgets import (
 )
 
 from meloreel.analytics.tracker import PlaybackAnalyticsTracker
+from meloreel.core.preferences import AppPreferences, AppPreferencesService
 from meloreel.database.connection import Database
 from meloreel.music.playback import PlaybackController
 from meloreel.ui.analytics.page import AnalyticsPage
 from meloreel.ui.cinema.page import CinemaLibraryPage
 from meloreel.ui.music.library_page import MusicLibraryPage
 from meloreel.ui.music.player_bar import PlaybackBar
+from meloreel.ui.settings.page import SettingsPage
 
 
 class MainWindow(QMainWindow):
-    """Initial desktop shell with the primary application sections."""
+    """Main desktop shell with persisted application preferences."""
 
     NAVIGATION_ITEMS = (
         ("Home", "Overview"),
         ("Music", "Browse, play and organise your music."),
         ("Cinema", "Browse, play and manage your movie collection."),
         ("Analytics", "Explore your listening history and personal favourites."),
-        ("Settings", "Application preferences will live here."),
+        ("Settings", "Configure startup and playback preferences."),
     )
 
     def __init__(
@@ -48,8 +50,11 @@ class MainWindow(QMainWindow):
         self.database = database or Database.from_path(database_path)
         self._owns_database = database is None
         self.database.initialize()
+        self.preferences_service = AppPreferencesService(self.database)
+        self.preferences = self.preferences_service.load()
         self.artwork_directory = artwork_directory or database_path.parent / "artwork"
         self.playback_controller = PlaybackController(self)
+        self.playback_controller.set_volume(self.preferences.default_volume_percent)
         self.listening_tracker = PlaybackAnalyticsTracker(
             self.database, self.playback_controller, self
         )
@@ -57,6 +62,7 @@ class MainWindow(QMainWindow):
         self.music_page: MusicLibraryPage | None = None
         self.analytics_page: AnalyticsPage | None = None
         self.cinema_page: CinemaLibraryPage | None = None
+        self.settings_page: SettingsPage | None = None
         self.navigation_buttons: dict[str, QPushButton] = {}
 
         self.setWindowTitle("MeloReel")
@@ -64,7 +70,7 @@ class MainWindow(QMainWindow):
         self.resize(1240, 780)
         self._build_interface()
         self._apply_styles()
-        self._show_page("Home")
+        self._show_page(self.preferences.start_page)
         self.statusBar().showMessage(f"Local database ready  •  {database_path}")
 
     def _build_interface(self) -> None:
@@ -150,6 +156,15 @@ class MainWindow(QMainWindow):
                 self.page_stack.addWidget(self.analytics_page)
                 continue
 
+            if name == "Settings":
+                self.settings_page = SettingsPage(
+                    self.preferences_service,
+                    self.database_path,
+                )
+                self.settings_page.preferences_saved.connect(self._on_preferences_saved)
+                self.page_stack.addWidget(self.settings_page)
+                continue
+
             page = QWidget()
             page.setObjectName("contentPage")
             layout = QVBoxLayout(page)
@@ -158,13 +173,9 @@ class MainWindow(QMainWindow):
 
             eyebrow = QLabel("MELOREEL  /  YOUR SPACE")
             eyebrow.setObjectName("eyebrow")
-            title = QLabel("Welcome home" if name == "Home" else name)
+            title = QLabel("Welcome home")
             title.setObjectName("pageTitle")
-            subtitle = QLabel(
-                "Your entertainment. Your collection. Your universe."
-                if name == "Home"
-                else description
-            )
+            subtitle = QLabel("Your entertainment. Your collection. Your universe.")
             subtitle.setObjectName("pageSubtitle")
             subtitle.setWordWrap(True)
 
@@ -172,19 +183,7 @@ class MainWindow(QMainWindow):
             layout.addWidget(title)
             layout.addWidget(subtitle)
             layout.addSpacing(18)
-
-            if name == "Home":
-                self._add_dashboard_cards(layout)
-            else:
-                placeholder = QFrame()
-                placeholder.setObjectName("placeholderCard")
-                placeholder_layout = QVBoxLayout(placeholder)
-                placeholder_layout.setContentsMargins(24, 24, 24, 24)
-                message = QLabel("This section is part of the MeloReel roadmap.")
-                message.setObjectName("placeholderText")
-                placeholder_layout.addWidget(message)
-                layout.addWidget(placeholder)
-
+            self._add_dashboard_cards(layout)
             layout.addStretch(1)
             self.page_stack.addWidget(page)
 
@@ -247,6 +246,10 @@ class MainWindow(QMainWindow):
             self.analytics_page.refresh()
         for name, button in self.navigation_buttons.items():
             button.setChecked(name == page_name)
+
+    def _on_preferences_saved(self, preferences: AppPreferences) -> None:
+        self.preferences = preferences
+        self.playback_controller.set_volume(preferences.default_volume_percent)
 
     def _on_music_playback_state_changed(self, state: str) -> None:
         if state == "playing" and self.cinema_page is not None:
