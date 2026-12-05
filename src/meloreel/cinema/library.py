@@ -1,0 +1,301 @@
+"""Offline movie-folder scanning and local movie-catalogue operations."""
+
+from __future__ import annotations
+
+import json
+import logging
+import os
+from dataclasses import dataclass
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Callable
+
+from sqlalchemy import func, or_, select
+
+from meloreel.cinema.metadata import (
+    METADATA_PIPELINE_VERSION,
+    MovieArtworkStore,
+    MovieMetadataExtractor,
+)
+from meloreel.database.connection import Database
+from meloreel.database.models import LibraryLocation, Movie
+
+logger = logging.getLogger("meloreel.cinema.library")
+
+
+@dataclass(frozen=True, slots=True)
+class MovieScanProgress:
+    current: int
+    total: int
+    path: Path
+
+
+@dataclass(frozen=True, slots=True)
+class MovieScanResult:
+    location_id: int
+    files_found: int
+    files_added: int
+    files_updated: int
+    files_unchanged: int
+    files_failed: int
+    errors: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True, slots=True)
+class MovieListItem:
+    id: int
+    title: str
+    year: int | None
+    runtime_seconds: float | None
+    genres: tuple[str, ...]
+    path: str
+    poster_path: str | None
+    overview: str | None
+    last_position_seconds: float
+    is_watched: bool
+    is_watchlisted: bool
+    user_rating: float | None
+    is_available: bool
+
+
+class MovieLibraryService:
+    """Manage movie locations and index video files without modifying originals."""
+
+    def __init__(
+        self,
+        database: Database,
+        artwork_directory: Path,
+        *,
+        metadata_extractor: MovieMetadataExtractor | None = None,
+    ) -> None:
+        self.database = database
+        self.metadata_extractor = metadata_extractor or MovieMetadataExtractor()
+        self.artwork_store = MovieArtworkStore(artwork_directory)
+
+    def add_location(self, directory: Path) -> int:
+        root = directory.expanduser().resolve()
+        if not root.is_dir():
+            raise ValueError(f"Movie library folder does not exist: {root}")
+        with self.database.session() as session:
+            existing = session.scalar(select(LibraryLocation).where(LibraryLocation.path == str(root)))
+            if existing is not None:
+                if existing.media_type != "movie":
+                    raise ValueError(
+                        "This folder is already registered as a music library. "
+                        "Use a separate folder for the movie library."
+                    )
+                existing.is_enabled = True
+                return existing.id
+            location = LibraryLocation(path=str(root), media_type="movie", is_enabled=True)
+            session.add(location)
+            session.flush()
+            return location.id
+
+    def list_locations(self) -> list[tuple[int, str]]:
+        with self.database.session() as session:
+            locations = session.scalars(
+                select(LibraryLocation)
+                .where(LibraryLocation.media_type == "movie", LibraryLocation.is_enabled.is_(True))
+                .order_by(func.lower(LibraryLocation.path))
+            ).all()
+            return [(item.id, item.path) for item in locations]
+
+    def list_movies(
+        self,
+        *,
+        location_id: int | None = None,
+        filter_mode: str = "all",
+        search: str = "",
+    ) -> list[MovieListItem]:
+        with self.database.session() as session:
+            statement = select(Movie).where(Movie.is_available.is_(True))
+            if location_id is not None:
+                statement = statement.where(Movie.library_location_id == location_id)
+            if filter_mode == "watchlist":
+                statement = statement.where(Movie.is_watchlisted.is_(True))
+            elif filter_mode == "watched":
+                statement = statement.where(Movie.is_watched.is_(True))
+            elif filter_mode == "unwatched":
+                statement = statement.where(Movie.is_watched.is_(False))
+            query = search.strip()
+            if query:
+                pattern = f"%{query}%"
+                statement = statement.where(or_(Movie.title.ilike(pattern), Movie.overview.ilike(pattern)))
+            movies = session.scalars(statement.order_by(Movie.title.collate("NOCASE"))).all()
+            return [_to_list_item(movie) for movie in movies]
+
+    def get_movie(self, movie_id: int) -> MovieListItem | None:
+        with self.database.session() as session:
+            movie = session.get(Movie, movie_id)
+            return _to_list_item(movie) if movie is not None else None
+
+    def scan_location(
+        self,
+        location_id: int,
+        *,
+        progress: Callable[[MovieScanProgress], None] | None = None,
+    ) -> MovieScanResult:
+        with self.database.session() as session:
+            location = session.get(LibraryLocation, location_id)
+            if location is None or location.media_type != "movie":
+                raise ValueError(f"Movie library location {location_id} does not exist.")
+            root = Path(location.path)
+            if not root.is_dir():
+                raise ValueError(f"Movie library folder is unavailable: {root}")
+
+            files, discovery_errors = self._discover_files(root)
+            seen_paths: set[str] = set()
+            errors = list(discovery_errors)
+            added = updated = unchanged = failed = 0
+            total = len(files)
+
+            for index, path in enumerate(files, start=1):
+                path_text = str(path)
+                seen_paths.add(path_text)
+                try:
+                    stat = path.stat()
+                    signature = self.metadata_extractor.sidecar_signature(path)
+                    existing = session.scalar(select(Movie).where(Movie.path == path_text))
+                    unchanged_on_disk = (
+                        existing is not None
+                        and existing.file_size == stat.st_size
+                        and existing.modified_at_ns == stat.st_mtime_ns
+                        and existing.metadata_version == METADATA_PIPELINE_VERSION
+                        and existing.metadata_signature == signature
+                    )
+                    if unchanged_on_disk:
+                        existing.is_available = True
+                        unchanged += 1
+                    else:
+                        metadata = self.metadata_extractor.extract(path)
+                        poster_path = self.artwork_store.save(metadata.poster_source)
+                        if existing is None:
+                            movie = Movie(
+                                library_location_id=location_id,
+                                path=path_text,
+                                file_size=stat.st_size,
+                                modified_at_ns=stat.st_mtime_ns,
+                                metadata_version=METADATA_PIPELINE_VERSION,
+                                metadata_signature=signature,
+                                title=metadata.title,
+                                year=metadata.year,
+                                overview=metadata.overview,
+                                runtime_seconds=metadata.runtime_seconds,
+                                genres_json=json.dumps(list(metadata.genres), ensure_ascii=False),
+                                external_id=metadata.external_id,
+                                poster_path=str(poster_path) if poster_path else None,
+                            )
+                            session.add(movie)
+                            added += 1
+                        else:
+                            # Update catalogue metadata but preserve all personal viewing state.
+                            existing.file_size = stat.st_size
+                            existing.modified_at_ns = stat.st_mtime_ns
+                            existing.metadata_version = METADATA_PIPELINE_VERSION
+                            existing.metadata_signature = signature
+                            existing.title = metadata.title
+                            existing.year = metadata.year
+                            existing.overview = metadata.overview
+                            existing.runtime_seconds = metadata.runtime_seconds
+                            existing.genres_json = json.dumps(list(metadata.genres), ensure_ascii=False)
+                            existing.external_id = metadata.external_id
+                            if poster_path is not None:
+                                existing.poster_path = str(poster_path)
+                            existing.is_available = True
+                            updated += 1
+                except Exception as exc:  # One corrupt NFO/poster must not abort the entire scan.
+                    failed += 1
+                    message = f"{path}: {type(exc).__name__}: {exc}"
+                    errors.append(message)
+                    logger.warning("Could not index movie file %s: %s", path, exc)
+
+                if progress is not None:
+                    progress(MovieScanProgress(index, total, path))
+
+            if not discovery_errors:
+                for movie in session.scalars(
+                    select(Movie).where(Movie.library_location_id == location_id)
+                ):
+                    if movie.path not in seen_paths:
+                        movie.is_available = False
+
+            location.last_scanned_at = datetime.now(UTC)
+            return MovieScanResult(
+                location_id=location_id,
+                files_found=total,
+                files_added=added,
+                files_updated=updated,
+                files_unchanged=unchanged,
+                files_failed=failed,
+                errors=tuple(errors),
+            )
+
+    def set_watchlisted(self, movie_id: int, enabled: bool) -> None:
+        with self.database.session() as session:
+            movie = session.get(Movie, movie_id)
+            if movie is None:
+                raise ValueError(f"Movie {movie_id} does not exist.")
+            movie.is_watchlisted = bool(enabled)
+
+    def set_rating(self, movie_id: int, rating: float | None) -> None:
+        if rating is not None and not 0 <= float(rating) <= 10:
+            raise ValueError("Movie ratings must be between 0 and 10.")
+        with self.database.session() as session:
+            movie = session.get(Movie, movie_id)
+            if movie is None:
+                raise ValueError(f"Movie {movie_id} does not exist.")
+            movie.user_rating = float(rating) if rating is not None else None
+
+    def mark_watched(self, movie_id: int, watched: bool = True) -> None:
+        with self.database.session() as session:
+            movie = session.get(Movie, movie_id)
+            if movie is None:
+                raise ValueError(f"Movie {movie_id} does not exist.")
+            movie.is_watched = bool(watched)
+            if watched:
+                movie.last_position_seconds = 0.0
+                movie.last_watched_at = datetime.now(UTC)
+
+    def _discover_files(self, root: Path) -> tuple[list[Path], list[str]]:
+        supported = self.metadata_extractor.supported_extensions
+        found: list[Path] = []
+        errors: list[str] = []
+
+        def on_walk_error(error: OSError) -> None:
+            errors.append(str(error))
+            logger.warning("Could not read part of movie library: %s", error)
+
+        for current_root, directory_names, file_names in os.walk(root, onerror=on_walk_error, followlinks=False):
+            directory_names[:] = [
+                name for name in directory_names
+                if not (Path(current_root) / name).is_symlink()
+            ]
+            for filename in file_names:
+                candidate = Path(current_root) / filename
+                if candidate.suffix.casefold() in supported and not candidate.is_symlink():
+                    found.append(candidate.resolve())
+        found.sort(key=lambda item: str(item).casefold())
+        return found, errors
+
+
+def _to_list_item(movie: Movie) -> MovieListItem:
+    try:
+        raw_genres = json.loads(movie.genres_json or "[]")
+        genres = tuple(str(item) for item in raw_genres if str(item).strip())
+    except (TypeError, ValueError, json.JSONDecodeError):
+        genres = ()
+    return MovieListItem(
+        id=movie.id,
+        title=movie.title,
+        year=movie.year,
+        runtime_seconds=movie.runtime_seconds,
+        genres=genres,
+        path=movie.path,
+        poster_path=movie.poster_path,
+        overview=movie.overview,
+        last_position_seconds=movie.last_position_seconds or 0.0,
+        is_watched=movie.is_watched,
+        is_watchlisted=movie.is_watchlisted,
+        user_rating=movie.user_rating,
+        is_available=movie.is_available,
+    )

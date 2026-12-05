@@ -1,0 +1,297 @@
+"""Monthly listening dashboard."""
+
+from __future__ import annotations
+
+import calendar
+from datetime import datetime
+
+from PySide6.QtCore import Qt
+from PySide6.QtWidgets import (
+    QFrame,
+    QHBoxLayout,
+    QLabel,
+    QProgressBar,
+    QPushButton,
+    QScrollArea,
+    QTableWidget,
+    QTableWidgetItem,
+    QVBoxLayout,
+    QWidget,
+)
+
+from meloreel.analytics.service import ListeningAnalyticsService, MonthlyListeningReport
+from meloreel.database.connection import Database
+
+
+class AnalyticsPage(QWidget):
+    """Show listening time, qualified plays and monthly listening rankings."""
+
+    def __init__(self, database: Database, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self.setObjectName("analyticsPage")
+        self.service = ListeningAnalyticsService(database)
+        now = datetime.now().astimezone()
+        self.year = now.year
+        self.month = now.month
+        self._build_interface()
+        self._apply_styles()
+        self.refresh()
+
+    def _build_interface(self) -> None:
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(0, 0, 0, 0)
+        outer.setSpacing(0)
+
+        scroll = QScrollArea(self)
+        scroll.setObjectName("analyticsScroll")
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QFrame.Shape.NoFrame)
+        content = QWidget()
+        layout = QVBoxLayout(content)
+        layout.setContentsMargins(42, 34, 42, 34)
+        layout.setSpacing(18)
+
+        header = QHBoxLayout()
+        heading = QVBoxLayout()
+        eyebrow = QLabel("MELOREEL  /  INSIGHTS")
+        eyebrow.setObjectName("analyticsEyebrow")
+        title = QLabel("Your listening, understood")
+        title.setObjectName("analyticsTitle")
+        subtitle = QLabel("Real listening time, favourite tracks and monthly patterns.")
+        subtitle.setObjectName("analyticsSubtitle")
+        heading.addWidget(eyebrow)
+        heading.addWidget(title)
+        heading.addWidget(subtitle)
+        header.addLayout(heading, 1)
+
+        month_controls = QHBoxLayout()
+        self.previous_month_button = QPushButton("‹")
+        self.previous_month_button.setObjectName("previousMonthButton")
+        self.previous_month_button.setToolTip("Previous month")
+        self.previous_month_button.clicked.connect(self.show_previous_month)
+        self.month_label = QLabel()
+        self.month_label.setObjectName("analyticsMonthLabel")
+        self.month_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.next_month_button = QPushButton("›")
+        self.next_month_button.setObjectName("nextMonthButton")
+        self.next_month_button.setToolTip("Next month")
+        self.next_month_button.clicked.connect(self.show_next_month)
+        month_controls.addWidget(self.previous_month_button)
+        month_controls.addWidget(self.month_label)
+        month_controls.addWidget(self.next_month_button)
+        header.addLayout(month_controls)
+        layout.addLayout(header)
+
+        metrics = QHBoxLayout()
+        metrics.setSpacing(12)
+        self.metric_values: dict[str, QLabel] = {}
+        for key, label in (
+            ("listening", "LISTENING TIME"),
+            ("plays", "QUALIFIED PLAYS"),
+            ("tracks", "UNIQUE TRACKS"),
+            ("artists", "ARTISTS HEARD"),
+        ):
+            card = QFrame()
+            card.setObjectName("analyticsMetricCard")
+            card_layout = QVBoxLayout(card)
+            card_layout.setContentsMargins(17, 15, 17, 15)
+            caption = QLabel(label)
+            caption.setObjectName("analyticsMetricCaption")
+            value = QLabel("0")
+            value.setObjectName("analyticsMetricValue")
+            value.setMinimumHeight(34)
+            self.metric_values[key] = value
+            card_layout.addWidget(caption)
+            card_layout.addWidget(value)
+            metrics.addWidget(card, 1)
+        layout.addLayout(metrics)
+
+        rankings = QHBoxLayout()
+        rankings.setSpacing(14)
+        self.top_tracks_table = self._create_table(
+            "topTracksTable", ["TRACK", "ARTIST", "LISTENED", "PLAYS"]
+        )
+        self.top_artists_table = self._create_table(
+            "topArtistsTable", ["ARTIST", "LISTENED", "PLAYS"]
+        )
+        rankings.addWidget(self._section_panel("MOST-PLAYED TRACKS", self.top_tracks_table), 3)
+        rankings.addWidget(self._section_panel("TOP ARTISTS", self.top_artists_table), 2)
+        layout.addLayout(rankings)
+
+        secondary = QHBoxLayout()
+        secondary.setSpacing(14)
+        self.top_albums_table = self._create_table(
+            "topAlbumsTable", ["ALBUM", "ARTIST", "LISTENED"]
+        )
+        self.genre_content = QVBoxLayout()
+        self.genre_content.setSpacing(9)
+        genre_host = QWidget()
+        genre_host.setLayout(self.genre_content)
+        secondary.addWidget(self._section_panel("TOP ALBUMS", self.top_albums_table), 3)
+        secondary.addWidget(self._section_panel("GENRE BREAKDOWN", genre_host), 2)
+        layout.addLayout(secondary)
+
+        self.daily_table = self._create_table("dailyListeningTable", ["DAY", "LISTENING TIME"])
+        layout.addWidget(self._section_panel("DAILY LISTENING", self.daily_table))
+        layout.addStretch(1)
+        scroll.setWidget(content)
+        outer.addWidget(scroll)
+
+    @staticmethod
+    def _create_table(object_name: str, headers: list[str]) -> QTableWidget:
+        table = QTableWidget(0, len(headers))
+        table.setObjectName(object_name)
+        table.setHorizontalHeaderLabels(headers)
+        table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
+        table.setSelectionMode(QTableWidget.SelectionMode.NoSelection)
+        table.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        table.verticalHeader().setVisible(False)
+        table.horizontalHeader().setStretchLastSection(True)
+        table.setAlternatingRowColors(True)
+        table.setMinimumHeight(190)
+        return table
+
+    @staticmethod
+    def _section_panel(title: str, child: QWidget) -> QFrame:
+        panel = QFrame()
+        panel.setObjectName("analyticsPanel")
+        layout = QVBoxLayout(panel)
+        layout.setContentsMargins(15, 14, 15, 15)
+        layout.setSpacing(11)
+        heading = QLabel(title)
+        heading.setObjectName("analyticsSectionHeading")
+        layout.addWidget(heading)
+        layout.addWidget(child)
+        return panel
+
+    def _apply_styles(self) -> None:
+        self.setStyleSheet(
+            """
+            QWidget { background: #101318; color: #F2F4F7; }
+            QLabel#analyticsEyebrow, QLabel#analyticsMetricCaption, QLabel#analyticsSectionHeading {
+                color: #8D98A8; font-size: 9px; font-weight: 700; letter-spacing: 1.1px;
+            }
+            QLabel#analyticsTitle { color: #FFFFFF; font-size: 28px; font-weight: 700; }
+            QLabel#analyticsSubtitle { color: #A5AFBC; font-size: 12px; }
+            QLabel#analyticsMonthLabel { color: #E7EDF4; font-size: 12px; font-weight: 600; min-width: 112px; }
+            QPushButton#previousMonthButton, QPushButton#nextMonthButton {
+                background: #202833; border: 1px solid #34404F; border-radius: 6px;
+                color: #F2F4F7; min-width: 28px; min-height: 25px; font-size: 18px;
+            }
+            QFrame#analyticsMetricCard, QFrame#analyticsPanel {
+                background: #191F28; border: 1px solid #2A3340; border-radius: 9px;
+            }
+            QLabel#analyticsMetricValue { color: #63D6B0; font-size: 22px; font-weight: 700; }
+            QTableWidget { background: #141920; alternate-background-color: #191F28; gridline-color: #2A3340; border: none; }
+            QHeaderView::section { background: #202833; color: #AEB7C4; padding: 8px; border: none; font-size: 9px; font-weight: 700; }
+            QTableWidget::item { padding: 6px; }
+            QProgressBar { background: #252E39; border: none; border-radius: 4px; height: 9px; text-align: center; }
+            QProgressBar::chunk { background: #63D6B0; border-radius: 4px; }
+            """
+        )
+
+    def show_previous_month(self) -> None:
+        if self.month == 1:
+            self.year -= 1
+            self.month = 12
+        else:
+            self.month -= 1
+        self.refresh()
+
+    def show_next_month(self) -> None:
+        now = datetime.now().astimezone()
+        if (self.year, self.month) >= (now.year, now.month):
+            return
+        if self.month == 12:
+            self.year += 1
+            self.month = 1
+        else:
+            self.month += 1
+        self.refresh()
+
+    def refresh(self) -> MonthlyListeningReport:
+        report = self.service.monthly_report(self.year, self.month)
+        self.month_label.setText(f"{calendar.month_name[self.month]} {self.year}")
+        now = datetime.now().astimezone()
+        self.next_month_button.setEnabled((self.year, self.month) < (now.year, now.month))
+        self.metric_values["listening"].setText(_format_duration(report.listened_seconds))
+        self.metric_values["plays"].setText(f"{report.qualified_plays:,}")
+        self.metric_values["tracks"].setText(f"{report.unique_tracks:,}")
+        self.metric_values["artists"].setText(f"{report.unique_artists:,}")
+
+        self._populate_table(
+            self.top_tracks_table,
+            [
+                [item.label, item.secondary or "Unknown Artist", _format_duration(item.listened_seconds), str(item.plays)]
+                for item in report.top_tracks
+            ],
+        )
+        self._populate_table(
+            self.top_artists_table,
+            [[item.label, _format_duration(item.listened_seconds), str(item.plays)] for item in report.top_artists],
+        )
+        self._populate_table(
+            self.top_albums_table,
+            [
+                [item.label, item.secondary or "Unknown Artist", _format_duration(item.listened_seconds)]
+                for item in report.top_albums
+            ],
+        )
+        self._populate_genres(report)
+        self._populate_table(
+            self.daily_table,
+            [[item.day.strftime("%a, %d %b"), _format_duration(item.listened_seconds)] for item in report.daily],
+        )
+        return report
+
+    @staticmethod
+    def _populate_table(table: QTableWidget, rows: list[list[str]]) -> None:
+        table.setRowCount(len(rows))
+        for row_index, values in enumerate(rows):
+            for column_index, value in enumerate(values):
+                table.setItem(row_index, column_index, QTableWidgetItem(value))
+        table.resizeColumnsToContents()
+
+    def _populate_genres(self, report: MonthlyListeningReport) -> None:
+        while self.genre_content.count():
+            item = self.genre_content.takeAt(0)
+            widget = item.widget()
+            if widget is not None:
+                widget.deleteLater()
+        if not report.top_genres:
+            empty = QLabel("No classified genre listening yet.")
+            empty.setObjectName("analyticsSubtitle")
+            self.genre_content.addWidget(empty)
+            return
+        max_seconds = max(item.listened_seconds for item in report.top_genres) or 1.0
+        for item in report.top_genres[:6]:
+            row = QVBoxLayout()
+            row.setSpacing(4)
+            heading = QHBoxLayout()
+            name = QLabel(item.label)
+            name.setObjectName("analyticsGenreName")
+            duration = QLabel(_format_duration(item.listened_seconds))
+            duration.setObjectName("analyticsSubtitle")
+            heading.addWidget(name, 1)
+            heading.addWidget(duration)
+            bar = QProgressBar()
+            bar.setTextVisible(False)
+            bar.setRange(0, 100)
+            bar.setValue(int(item.listened_seconds / max_seconds * 100))
+            row.addLayout(heading)
+            row.addWidget(bar)
+            host = QWidget()
+            host.setLayout(row)
+            self.genre_content.addWidget(host)
+        self.genre_content.addStretch(1)
+
+
+def _format_duration(seconds: float) -> str:
+    total_seconds = max(0, int(round(seconds)))
+    if total_seconds < 60:
+        return f"{total_seconds}s" if total_seconds else "0m"
+    total_minutes = total_seconds // 60
+    hours, minutes = divmod(total_minutes, 60)
+    if hours:
+        return f"{hours}h {minutes:02d}m"
+    return f"{minutes}m"

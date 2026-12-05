@@ -1,0 +1,55 @@
+[build-system]
+requires = ["setuptools>=75.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "meloreel"
+version = "0.6.0"
+description = "An offline-first personal music and movie library."
+readme = "README.md"
+requires-python = ">=3.14,<3.15"
+license = { text = "Proprietary - all rights reserved" }
+authors = [{ name = "MeloReel Contributors" }]
+dependencies = [
+    "PySide6==6.12.1",
+    "SQLAlchemy==2.1.9",
+    "alembic==1.20.1",
+    "tinytag==2.3.2",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest==9.2.0",
+    "pytest-qt==4.5.0",
+]
+genre-ai = [
+    "torch==2.14.0",
+    "transformers==5.17.0",
+    "av==19.0.2",
+    "huggingface-hub>=1.0,<2.0",
+]
+
+[project.scripts]
+meloreel = "meloreel.main:run"
+
+[tool.setuptools]
+package-dir = { "" = "src" }
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+python_files = ["test_*.py"]
+addopts = "-ra --strict-markers"
+markers = [
+    "ui: tests that create Qt widgets",
+]
+
+[tool.coverage.run]
+source = ["meloreel"]
+branch = true
+
+[tool.coverage.report]
+show_missing = true
+skip_covered = true

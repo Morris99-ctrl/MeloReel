@@ -1,0 +1,183 @@
+# MeloReel
+
+**Your entertainment. Your collection. Your universe.**
+
+MeloReel is an offline-first Windows desktop application for managing a personal music and movie collection. The current release (0.6.0) adds a local cinema library and video player alongside the music library, playback engine and optional offline AI genre classification. You can play tracks from the library, control playback from a persistent bottom player, seek, adjust volume, use shuffle and repeat modes, inspect the playback queue, and create, populate, play and delete local playlists. Playlist membership and ordering are stored in SQLite. The application remains offline-first and does not edit, rename, move or delete original media files.
+
+The library scanner registers folders, extracts embedded metadata, normalises existing genre tags, caches embedded cover art and builds a searchable local catalogue. It detects the actual media container from file signatures, not only from filename extensions. It reads MPEG-4 `mdhd`/`mvhd` duration values for AAC/MP4 audio (including DASH-style files that may have a misleading `.mp3` extension), counts MPEG audio frames for MP1/MP2/MP3, and uses a conservative `Artist - Title` filename fallback when embedded artist/title tags are absent.
+
+## Current status
+
+- [x] Project packaging and dependency configuration
+- [x] PySide6 desktop application shell
+- [x] Local SQLite database and application logging
+- [x] Automated unit and UI tests
+- [x] Music folder registration and background scanning
+- [x] Incremental scanning using file size and modification time
+- [x] Metadata extraction with TinyTag
+- [x] Independent MPEG frame-count duration validation for MP1/MP2/MP3
+- [x] ISO-BMFF/MP4 container sniffing independent of filename extension
+- [x] MPEG-4 audio-track duration extraction for MP4/M4A/DASH AAC files
+- [x] Display actual detected audio container/codec when extension is misleading
+- [x] Conservative `Artist - Title` filename fallback for missing tags
+- [x] Existing database schema upgrade and metadata-pipeline reindex
+- [x] Artist, album, track and genre catalogue tables
+- [x] Embedded artwork cache
+- [x] Genre tag normalisation and multi-genre assignments
+- [x] Qt Multimedia local audio playback controller
+- [x] Persistent bottom playback bar across application sections
+- [x] Play, pause, previous, next, seek and volume controls
+- [x] Shuffle and repeat-off/repeat-all/repeat-one modes
+- [x] Playback queue inspection and track selection
+- [x] Persistent SQLite playlists with create/add/play/delete operations
+- [x] Qt 64-bit playback position/duration signal compatibility
+- [x] Playback-aware listening analytics and monthly reports
+- [x] Optional offline ML genre classification for tracks without embedded genre tags
+- [x] Movie-folder registration and background scanning
+- [x] Filename and local Kodi-style NFO metadata extraction
+- [x] Local poster discovery and content-addressed artwork caching
+- [x] Movie search, filters, watchlist and personal ratings
+- [x] Local video playback with seek, volume, fullscreen and resume
+- [x] Embedded subtitle-track selection and external SRT subtitle overlay
+- [x] Durable watch sessions, viewing progress and crash recovery
+
+## Requirements
+
+- Windows 10 or Windows 11 (64-bit)
+- Python 3.14.x
+- Internet access for the initial dependency installation only
+
+The application itself is designed to work offline. Its database and artwork cache are stored in the current user's local application-data directory, not inside the Git repository.
+
+## Setup (Windows PowerShell)
+
+```powershell
+py -3.14 -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install --upgrade pip
+python -m pip install -e ".[dev]"
+```
+
+For optional local AI genre classification, install the larger inference dependencies separately:
+
+```powershell
+python -m pip install -e ".[dev,genre-ai]"
+```
+
+If PowerShell blocks virtual-environment activation, allow it for the current terminal session:
+
+```powershell
+Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
+.\.venv\Scripts\Activate.ps1
+```
+
+## Run MeloReel
+
+```powershell
+python -m meloreel
+```
+
+## Run tests
+
+```powershell
+python -m pytest -q
+```
+
+## Music library workflow
+
+1. Open the **Music** section.
+2. Select **Add Music Folder** and choose a folder containing your audio files.
+3. MeloReel scans supported files in a background worker.
+4. The catalogue shows title, artist, album, embedded genre tags, duration and format.
+5. Select **Scan Selected** to refresh that library later.
+6. Select one or more tracks and choose **Play Selected**, or double-click a track. MeloReel plays forward through the visible library queue.
+7. Use the bottom player to pause/resume, skip, seek, adjust volume, shuffle, change repeat mode or inspect the queue.
+8. Create a playlist, select tracks, choose **Add Selected**, then use **Play Playlist**. Deleting a playlist does not delete audio files.
+
+The scanner and playback engine do not move, rename, rewrite or delete source audio files. It stores a path and extracted metadata in SQLite. Unchanged files are skipped on later scans by comparing file size, modification timestamp and metadata-pipeline version. When extraction logic changes, the next scan automatically re-indexes old records once without requiring deletion of the database. Files that disappear from a successfully scanned folder are marked unavailable rather than deleted from the database.
+
+Folder roots may not overlap. Register one parent folder or its subfolders, not both, to avoid duplicate library ownership.
+
+
+## Cinema library workflow
+
+1. Open **Cinema** and choose **Add Movie Folder**.
+2. MeloReel scans supported local video extensions in the selected directory tree.
+3. It reads title/year from filenames and optional local Kodi-style `.nfo` metadata (title, year, runtime, plot and genres).
+4. It looks for local poster sidecars such as `<movie filename>-poster.jpg`, `poster.jpg`, `folder.jpg` and `cover.jpg`, then caches valid artwork inside MeloReel.
+5. Select a movie and choose **Play movie**. Playback opens in a separate video window; the persistent music player remains available and pauses while movie audio is playing.
+6. Use the player controls to seek, change volume, enter fullscreen, select embedded subtitles or load an external `.srt` subtitle file.
+7. The movie's last position is saved automatically. Use the Cinema filters and detail panel to manage your watchlist, watched state and personal 0–10 rating. **Watch history** shows prior sessions.
+
+Cinema metadata lookup is local-only in this release. It does not contact TMDB or IMDb. Runtime can be read from NFO or learned from Qt Multimedia after first playback. Actual codec support depends on the FFmpeg backend bundled with the installed Qt runtime.
+
+See [docs/CINEMA_ENGINE.md](docs/CINEMA_ENGINE.md) for supported formats, poster/NFO conventions, subtitle handling and watch-history rules.
+
+## Supported audio formats
+
+The initial scanner recognises MP1, MP2, MP3, MP4/M4A, WAV, OGG/OGA, Opus, FLAC, WMA, AIFF and ASF extensions. Actual readability depends on TinyTag's parser and the integrity of each file. A damaged or unsupported file is logged and skipped without stopping the rest of the scan.
+
+TinyTag is used to read common tags and embedded artwork. Duration probing is content-aware: MeloReel first checks for an ISO-BMFF/MP4 signature and reads the audio track's `mdhd` duration (falling back to `mvhd`) even when the filename ends in `.mp3`. This covers AAC-LC audio in fragmented MP4/DASH containers. For actual MP1/MP2/MP3 streams, MeloReel independently counts MPEG audio frames. If a recognised MP4 container has no usable duration, MeloReel shows an unknown duration rather than trusting a potentially misleading extension-based estimate. If embedded artist/title tags are missing, a filename with the conventional `Artist - Title` pattern is used as a fallback; embedded tags always take precedence. MeloReel does not edit audio tags.
+
+## Listening analytics
+
+Open **Analytics** to view the current local-calendar month. The dashboard shows listening time, qualified plays, unique tracks and artists, top tracks, artists, albums, genres and daily listening. A qualified play requires 30 seconds of media progress, or 50% of a known track shorter than 30 seconds (unknown durations use the 30-second threshold). Pauses and seek jumps are not counted as listening time. Analytics begin with version 0.4.0; earlier listening history cannot be reconstructed retroactively.
+
+See [docs/LISTENING_ANALYTICS.md](docs/LISTENING_ANALYTICS.md) for the measurement, checkpointing and reporting rules.
+
+## Automatic genre classification
+
+MeloReel continues to prefer embedded genre tags and normalises common aliases automatically. To classify tracks with no embedded genre tag, install the optional AI dependencies:
+
+```powershell
+python -m pip install -e ".[dev,genre-ai]"
+```
+
+Then open **Music**, choose **Download AI Model (~776 MB)** and wait for the one-time model download. **Classify Missing Genres** analyses local audio excerpts and stores the predictions and their provenance in SQLite. Once downloaded, the model runs offline and the music files are never uploaded or modified. Embedded tags are not overridden. The displayed model score is a relative comparison among the genre candidates, not a calibrated probability.
+
+See [docs/GENRE_INTELLIGENCE.md](docs/GENRE_INTELLIGENCE.md) for the model, dependency, licence, confidence and offline details.
+
+## Local data
+
+By default, MeloReel stores its data under:
+
+```text
+%LOCALAPPDATA%\MeloReel\
+    meloreel.db
+    artwork\
+    logs\meloreel.log
+```
+
+For development and tests, override the data directory with `MELOREEL_DATA_DIR` before starting the application.
+
+## Architecture
+
+```text
+src/meloreel/
+    core/       Configuration and logging
+    database/   SQLite engine and SQLAlchemy models
+    music/      Scanner, metadata, artwork, genre classifier/model manager, queue, playback and playlists
+    analytics/  Listening session recorder and monthly reporting service
+    cinema/     Movie scanner, NFO metadata, local posters, video playback, subtitles and watch history
+    ui/         PySide6 windows, music/cinema pages, analytics dashboard and persistent audio playback bar
+    main.py     Application entry point
+```
+
+Scanning is performed outside the Qt UI thread using Qt's worker/thread-pool facilities. The worker opens its own SQLAlchemy session through the shared engine; UI widgets are only updated through Qt signals.
+
+## Development principles
+
+1. Original media files are never moved, renamed, edited or deleted by the scanner.
+2. The database stores media paths and metadata; it does not duplicate audio content.
+3. Long-running scans and metadata extraction must not block the UI thread.
+4. Embedded genre tags are normalised automatically. Optional local CLAP classification is available for tracks without embedded genre tags.
+5. A track may have multiple genres.
+6. Unchanged files are skipped; damaged files are reported individually.
+7. Playback ordering, shuffle and repeat logic are kept independent from Qt Multimedia so they can be tested without an audio device.
+8. Listening analytics count plausible media-playhead progress, not Play button presses or paused wall-clock time. Seek discontinuities are ignored and sessions are checkpointed to SQLite.
+9. Playback uses Qt Multimedia's `QMediaPlayer` and `QAudioOutput`. Actual codec availability depends on the Qt media backend and its deployed runtime libraries; test the formats in your own collection before distributing a packaged build.
+10. Playlist, playlist-track, listening-session, movie and movie-watch-session tables are created automatically for existing databases on startup. A formal Alembic migration chain will be introduced before more complex schema evolution.
+11. Embedded genre tags are authoritative. ML predictions are stored separately with source, model ID, relative score and classification time; the first AI release only targets tracks without embedded genre tags.
+12. Genre AI is optional. Its model is downloaded once and then loaded locally; no audio is uploaded for classification.
+13. Cinema scanning only reads local video and sidecar metadata; it never changes original media files. Remote movie metadata is not fetched in this release.
+14. Watch-time accounting uses player-position progress, ignores seeks and pauses, and checkpoints resume state locally.

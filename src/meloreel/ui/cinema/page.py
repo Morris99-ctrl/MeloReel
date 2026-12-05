@@ -1,0 +1,497 @@
+"""Movie library page: scan, browse, rate, watchlist and play local films."""
+
+from __future__ import annotations
+
+import logging
+from pathlib import Path
+
+from PySide6.QtCore import Qt, QThreadPool, Signal
+from PySide6.QtGui import QPixmap
+from PySide6.QtWidgets import (
+    QComboBox,
+    QDialog,
+    QFileDialog,
+    QFrame,
+    QHBoxLayout,
+    QHeaderView,
+    QInputDialog,
+    QLabel,
+    QMessageBox,
+    QPushButton,
+    QProgressBar,
+    QTableWidget,
+    QTableWidgetItem,
+    QVBoxLayout,
+    QWidget,
+    QLineEdit,
+)
+
+from meloreel.cinema.library import MovieLibraryService, MovieListItem, MovieScanProgress, MovieScanResult
+from meloreel.cinema.watch_history import MovieWatchService
+from meloreel.database.connection import Database
+from meloreel.ui.cinema.player_dialog import MoviePlayerDialog
+from meloreel.ui.cinema.scan_worker import MovieScanWorker
+
+logger = logging.getLogger("meloreel.ui.cinema.page")
+
+
+class CinemaLibraryPage(QWidget):
+    """Browse and manage a local movie catalogue."""
+
+    playback_started = Signal()
+
+    def __init__(
+        self,
+        database: Database,
+        artwork_directory: Path,
+        parent: QWidget | None = None,
+    ) -> None:
+        super().__init__(parent)
+        self.database = database
+        self.service = MovieLibraryService(database, artwork_directory / "movies")
+        self.watch_service = MovieWatchService(database)
+        recovered = self.watch_service.recover_interrupted_sessions()
+        if recovered:
+            logger.warning("Closed %s interrupted movie watch session(s).", recovered)
+        self.thread_pool = QThreadPool(self)
+        self._active_worker: MovieScanWorker | None = None
+        self._player_dialog: MoviePlayerDialog | None = None
+        self._movies: dict[int, MovieListItem] = {}
+
+        self.setObjectName("cinemaPage")
+        self._build_interface()
+        self._refresh_locations()
+        self._refresh_movies()
+        self._apply_styles()
+
+    def _build_interface(self) -> None:
+        root = QVBoxLayout(self)
+        root.setContentsMargins(38, 32, 38, 28)
+        root.setSpacing(12)
+
+        eyebrow = QLabel("MELOREEL  /  CINEMA")
+        eyebrow.setObjectName("eyebrow")
+        title = QLabel("Your movie library")
+        title.setObjectName("pageTitle")
+        subtitle = QLabel("Scan local movie folders, keep your watchlist and resume where you stopped.")
+        subtitle.setObjectName("pageSubtitle")
+        subtitle.setWordWrap(True)
+        root.addWidget(eyebrow)
+        root.addWidget(title)
+        root.addWidget(subtitle)
+
+        toolbar = QHBoxLayout()
+        toolbar.setSpacing(8)
+        self.location_combo = QComboBox(self)
+        self.location_combo.setObjectName("movieLocationCombo")
+        self.location_combo.setMinimumWidth(210)
+        self.location_combo.currentIndexChanged.connect(self._on_location_changed)
+        self.add_folder_button = QPushButton("+ Add Movie Folder")
+        self.add_folder_button.setObjectName("addMovieFolderButton")
+        self.add_folder_button.clicked.connect(self._choose_movie_folder)
+        self.scan_button = QPushButton("Scan Selected")
+        self.scan_button.setObjectName("scanMovieFolderButton")
+        self.scan_button.clicked.connect(self._scan_selected_location)
+        self.refresh_button = QPushButton("Refresh")
+        self.refresh_button.clicked.connect(self._refresh_movies)
+        toolbar.addWidget(self.location_combo, 1)
+        toolbar.addWidget(self.add_folder_button)
+        toolbar.addWidget(self.scan_button)
+        toolbar.addWidget(self.refresh_button)
+        root.addLayout(toolbar)
+
+        filters = QHBoxLayout()
+        self.search_input = QLineEdit(self)
+        self.search_input.setObjectName("movieSearchInput")
+        self.search_input.setPlaceholderText("Search movie titles and descriptions…")
+        self.search_input.textChanged.connect(self._refresh_movies)
+        self.filter_combo = QComboBox(self)
+        self.filter_combo.setObjectName("movieFilterCombo")
+        self.filter_combo.addItem("All movies", "all")
+        self.filter_combo.addItem("Watchlist", "watchlist")
+        self.filter_combo.addItem("Watched", "watched")
+        self.filter_combo.addItem("Not watched", "unwatched")
+        self.filter_combo.currentIndexChanged.connect(self._refresh_movies)
+        filters.addWidget(self.search_input, 1)
+        filters.addWidget(self.filter_combo)
+        root.addLayout(filters)
+
+        self.scan_progress = QProgressBar(self)
+        self.scan_progress.setObjectName("movieScanProgress")
+        self.scan_progress.setRange(0, 1)
+        self.scan_progress.setValue(0)
+        self.scan_progress.hide()
+        root.addWidget(self.scan_progress)
+
+        self.status_label = QLabel("No movie folders added yet.")
+        self.status_label.setObjectName("movieStatusLabel")
+        root.addWidget(self.status_label)
+
+        content = QHBoxLayout()
+        content.setSpacing(14)
+        table_frame = QFrame(self)
+        table_frame.setObjectName("movieTableFrame")
+        table_layout = QVBoxLayout(table_frame)
+        table_layout.setContentsMargins(10, 10, 10, 10)
+        self.movies_table = QTableWidget(0, 6, table_frame)
+        self.movies_table.setObjectName("moviesTable")
+        self.movies_table.setHorizontalHeaderLabels(
+            ["Movie", "Year", "Runtime", "Genres", "Progress", "Rating"]
+        )
+        self.movies_table.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
+        self.movies_table.setSelectionMode(QTableWidget.SelectionMode.SingleSelection)
+        self.movies_table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
+        self.movies_table.setAlternatingRowColors(True)
+        self.movies_table.setSortingEnabled(True)
+        self.movies_table.verticalHeader().setVisible(False)
+        header = self.movies_table.horizontalHeader()
+        header.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
+        for index in range(1, 6):
+            header.setSectionResizeMode(index, QHeaderView.ResizeMode.ResizeToContents)
+        self.movies_table.itemSelectionChanged.connect(self._selection_changed)
+        self.movies_table.cellDoubleClicked.connect(lambda _row, _column: self._play_selected())
+        table_layout.addWidget(self.movies_table)
+        content.addWidget(table_frame, 3)
+
+        detail_frame = QFrame(self)
+        detail_frame.setObjectName("movieDetailFrame")
+        detail_layout = QVBoxLayout(detail_frame)
+        detail_layout.setContentsMargins(15, 15, 15, 15)
+        detail_layout.setSpacing(8)
+        self.poster_label = QLabel("🎬")
+        self.poster_label.setObjectName("moviePoster")
+        self.poster_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.poster_label.setFixedSize(150, 215)
+        detail_layout.addWidget(self.poster_label, 0, Qt.AlignmentFlag.AlignHCenter)
+        self.detail_title = QLabel("Select a movie")
+        self.detail_title.setObjectName("movieDetailTitle")
+        self.detail_title.setWordWrap(True)
+        self.detail_meta = QLabel("Your movie details will appear here.")
+        self.detail_meta.setObjectName("movieDetailMeta")
+        self.detail_meta.setWordWrap(True)
+        self.detail_overview = QLabel("")
+        self.detail_overview.setObjectName("movieDetailOverview")
+        self.detail_overview.setWordWrap(True)
+        self.detail_overview.setMinimumHeight(65)
+        detail_layout.addWidget(self.detail_title)
+        detail_layout.addWidget(self.detail_meta)
+        detail_layout.addWidget(self.detail_overview, 1)
+
+        self.play_button = QPushButton("▶  Play movie")
+        self.play_button.setObjectName("playMovieButton")
+        self.play_button.clicked.connect(self._play_selected)
+        self.watchlist_button = QPushButton("Add to watchlist")
+        self.watchlist_button.setObjectName("watchlistMovieButton")
+        self.watchlist_button.clicked.connect(self._toggle_watchlist)
+        self.watched_button = QPushButton("Mark watched")
+        self.watched_button.setObjectName("markWatchedButton")
+        self.watched_button.clicked.connect(self._toggle_watched)
+        self.rate_button = QPushButton("Rate movie")
+        self.rate_button.setObjectName("rateMovieButton")
+        self.rate_button.clicked.connect(self._rate_selected)
+        self.history_button = QPushButton("Watch history")
+        self.history_button.setObjectName("watchHistoryButton")
+        self.history_button.clicked.connect(self._show_watch_history)
+        for button in (
+            self.play_button, self.watchlist_button, self.watched_button,
+            self.rate_button, self.history_button,
+        ):
+            button.setEnabled(False)
+            detail_layout.addWidget(button)
+        content.addWidget(detail_frame, 1)
+        root.addLayout(content, 1)
+
+    def _apply_styles(self) -> None:
+        self.setStyleSheet(
+            "QWidget#cinemaPage { background: #101318; color: #F2F4F7; }"
+            "QFrame#movieTableFrame, QFrame#movieDetailFrame { background: #191F28; border: 1px solid #2A3340; border-radius: 12px; }"
+            "QLabel#eyebrow { color: #8D98A8; font-size: 9px; font-weight: 700; letter-spacing: 1px; }"
+            "QLabel#pageTitle { color: #FFFFFF; font-size: 30px; font-weight: 700; }"
+            "QLabel#pageSubtitle { color: #A5AFBC; font-size: 13px; }"
+            "QLabel#moviePoster { background: #222B36; color: #718096; border-radius: 7px; font-size: 32px; }"
+            "QLabel#movieDetailTitle { color: #FFFFFF; font-size: 17px; font-weight: 700; }"
+            "QLabel#movieDetailMeta, QLabel#movieDetailOverview, QLabel#movieStatusLabel { color: #A5AFBC; font-size: 11px; }"
+            "QPushButton, QComboBox, QLineEdit { background: #222A35; color: #E8EDF3; border: 1px solid #354151; border-radius: 6px; padding: 8px; }"
+            "QPushButton:hover { background: #2C3948; }"
+            "QPushButton:disabled { color: #697586; background: #1B212A; }"
+            "QTableWidget { background: #151A22; color: #E8EDF3; gridline-color: #29323F; border: none; selection-background-color: #294438; }"
+            "QHeaderView::section { background: #202833; color: #AEB7C4; border: none; padding: 8px; }"
+            "QProgressBar { background: #222A35; border: none; border-radius: 4px; color: white; text-align: center; }"
+            "QProgressBar::chunk { background: #63D6B0; border-radius: 4px; }"
+        )
+
+    def _refresh_locations(self, preferred_id: int | None = None) -> None:
+        current_id = preferred_id if preferred_id is not None else self.location_combo.currentData()
+        locations = self.service.list_locations()
+        self.location_combo.blockSignals(True)
+        self.location_combo.clear()
+        self.location_combo.addItem("All movie folders", None)
+        for location_id, path in locations:
+            self.location_combo.addItem(path, location_id)
+        if current_id is not None:
+            index = self.location_combo.findData(current_id)
+            if index >= 0:
+                self.location_combo.setCurrentIndex(index)
+        self.location_combo.blockSignals(False)
+        self.scan_button.setEnabled(
+            self.location_combo.currentData() is not None and self._active_worker is None
+        )
+
+    def _on_location_changed(self, *_args) -> None:
+        self.scan_button.setEnabled(
+            self.location_combo.currentData() is not None and self._active_worker is None
+        )
+        self._refresh_movies()
+
+    def _refresh_movies(self, *_args) -> None:
+        location_id = self.location_combo.currentData()
+        filter_mode = str(self.filter_combo.currentData() or "all")
+        movies = self.service.list_movies(
+            location_id=int(location_id) if location_id is not None else None,
+            filter_mode=filter_mode,
+            search=self.search_input.text() if hasattr(self, "search_input") else "",
+        )
+        selected_id = self._selected_movie_id()
+        self._movies = {movie.id: movie for movie in movies}
+        self.movies_table.setSortingEnabled(False)
+        self.movies_table.setRowCount(len(movies))
+        for row, movie in enumerate(movies):
+            title_item = QTableWidgetItem(movie.title)
+            title_item.setData(Qt.ItemDataRole.UserRole, movie.id)
+            values = [
+                title_item,
+                QTableWidgetItem(str(movie.year) if movie.year else "—"),
+                QTableWidgetItem(_format_runtime(movie.runtime_seconds)),
+                QTableWidgetItem(", ".join(movie.genres) if movie.genres else "—"),
+                QTableWidgetItem(_format_runtime(movie.last_position_seconds) if movie.last_position_seconds > 0 else ("Watched" if movie.is_watched else "Not started")),
+                QTableWidgetItem(f"{movie.user_rating:.1f}/10" if movie.user_rating is not None else "—"),
+            ]
+            for column, item in enumerate(values):
+                if column > 0:
+                    item.setData(Qt.ItemDataRole.UserRole, movie.id)
+                self.movies_table.setItem(row, column, item)
+        self.movies_table.setSortingEnabled(True)
+        if selected_id in self._movies:
+            self._select_movie_id(selected_id)
+        elif movies:
+            self.movies_table.selectRow(0)
+        else:
+            self._show_movie_details(None)
+        self.status_label.setText(f"{len(movies):,} movie file(s) in this view.")
+
+    def _selected_movie_id(self) -> int | None:
+        row = self.movies_table.currentRow() if hasattr(self, "movies_table") else -1
+        if row < 0:
+            return None
+        item = self.movies_table.item(row, 0)
+        value = item.data(Qt.ItemDataRole.UserRole) if item else None
+        return int(value) if value is not None else None
+
+    def _select_movie_id(self, movie_id: int) -> None:
+        for row in range(self.movies_table.rowCount()):
+            item = self.movies_table.item(row, 0)
+            if item and item.data(Qt.ItemDataRole.UserRole) == movie_id:
+                self.movies_table.selectRow(row)
+                return
+
+    def _selection_changed(self) -> None:
+        movie_id = self._selected_movie_id()
+        self._show_movie_details(self._movies.get(movie_id) if movie_id is not None else None)
+
+    def _show_movie_details(self, movie: MovieListItem | None) -> None:
+        enabled = movie is not None
+        for button in (
+            self.play_button, self.watchlist_button, self.watched_button,
+            self.rate_button,
+        ):
+            button.setEnabled(enabled)
+        self.history_button.setEnabled(True)
+        if movie is None:
+            self.poster_label.setPixmap(QPixmap())
+            self.poster_label.setText("🎬")
+            self.detail_title.setText("Select a movie")
+            self.detail_meta.setText("Your movie details will appear here.")
+            self.detail_overview.setText("")
+            self.watchlist_button.setText("Add to watchlist")
+            self.watched_button.setText("Mark watched")
+            return
+
+        self.detail_title.setText(movie.title)
+        meta = [str(movie.year) if movie.year else None]
+        if movie.runtime_seconds:
+            meta.append(_format_runtime(movie.runtime_seconds))
+        if movie.genres:
+            meta.append(", ".join(movie.genres))
+        if movie.user_rating is not None:
+            meta.append(f"Your rating: {movie.user_rating:.1f}/10")
+        self.detail_meta.setText(" · ".join(value for value in meta if value) or "Local movie")
+        self.detail_overview.setText(movie.overview or "No local description available.")
+        self.watchlist_button.setText("Remove from watchlist" if movie.is_watchlisted else "Add to watchlist")
+        self.watched_button.setText("Mark unwatched" if movie.is_watched else "Mark watched")
+        self.poster_label.setPixmap(QPixmap())
+        self.poster_label.setText("🎬")
+        if movie.poster_path and Path(movie.poster_path).is_file():
+            pixmap = QPixmap(movie.poster_path)
+            if not pixmap.isNull():
+                self.poster_label.setText("")
+                self.poster_label.setPixmap(pixmap.scaled(
+                    self.poster_label.size(), Qt.AspectRatioMode.KeepAspectRatio,
+                    Qt.TransformationMode.SmoothTransformation,
+                ))
+
+    def _choose_movie_folder(self) -> None:
+        directory = QFileDialog.getExistingDirectory(self, "Select a Movie Folder", str(Path.home()))
+        if not directory:
+            return
+        try:
+            location_id = self.service.add_location(Path(directory))
+        except ValueError as exc:
+            QMessageBox.warning(self, "Could not add movie folder", str(exc))
+            return
+        self._refresh_locations(preferred_id=location_id)
+        self._scan_selected_location()
+
+    def _scan_selected_location(self) -> None:
+        location_id = self.location_combo.currentData()
+        if location_id is None or self._active_worker is not None:
+            return
+        self._active_worker = MovieScanWorker(self.service, int(location_id))
+        self._active_worker.signals.progress.connect(self._on_scan_progress)
+        self._active_worker.signals.finished.connect(self._on_scan_finished)
+        self._active_worker.signals.failed.connect(self._on_scan_failed)
+        self._set_scan_controls(False)
+        self.scan_progress.setRange(0, 0)
+        self.scan_progress.setFormat("Scanning movie folder…")
+        self.scan_progress.show()
+        self.status_label.setText("Discovering local video files and reading sidecar metadata…")
+        self.thread_pool.start(self._active_worker)
+
+    def _on_scan_progress(self, progress: MovieScanProgress) -> None:
+        self.scan_progress.setRange(0, max(progress.total, 1))
+        self.scan_progress.setValue(progress.current)
+        self.scan_progress.setFormat(f"Scanning {progress.current:,} of {progress.total:,}")
+
+    def _on_scan_finished(self, result: MovieScanResult) -> None:
+        self._active_worker = None
+        self._set_scan_controls(True)
+        self.scan_progress.hide()
+        self._refresh_movies()
+        self.status_label.setText(
+            f"Scan complete: {result.files_added:,} added, {result.files_updated:,} updated, "
+            f"{result.files_unchanged:,} unchanged, {result.files_failed:,} failed."
+        )
+        if result.errors:
+            QMessageBox.warning(
+                self, "Movie scan completed with warnings",
+                "Some movie files could not be indexed. The rest were scanned.\n\n"
+                + "\n".join(result.errors[:8]),
+            )
+
+    def _on_scan_failed(self, message: str) -> None:
+        self._active_worker = None
+        self._set_scan_controls(True)
+        self.scan_progress.hide()
+        self.status_label.setText("The movie scan could not be completed.")
+        QMessageBox.critical(self, "Movie scan failed", message)
+        logger.error("Movie library scan failed: %s", message)
+
+    def _set_scan_controls(self, enabled: bool) -> None:
+        self.scan_button.setEnabled(enabled and self.location_combo.currentData() is not None)
+        self.add_folder_button.setEnabled(enabled)
+        self.refresh_button.setEnabled(enabled)
+
+    def _play_selected(self) -> None:
+        movie_id = self._selected_movie_id()
+        movie = self._movies.get(movie_id) if movie_id is not None else None
+        if movie is None:
+            return
+        if self._player_dialog is not None and self._player_dialog.isVisible():
+            self._player_dialog.raise_()
+            self._player_dialog.activateWindow()
+            return
+        dialog = MoviePlayerDialog(self.database, movie, self)
+        dialog.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose, True)
+        dialog.playback_started.connect(self._pause_music_for_movie)
+        dialog.finished.connect(self._on_player_closed)
+        self._player_dialog = dialog
+        dialog.show()
+
+    def _pause_music_for_movie(self) -> None:
+        # The persistent music player is paused whenever cinema audio starts.
+        self.playback_started.emit()
+
+    def _on_player_closed(self, _result: int = 0) -> None:
+        self._player_dialog = None
+        self._refresh_movies()
+
+    def _toggle_watchlist(self) -> None:
+        movie_id = self._selected_movie_id()
+        movie = self._movies.get(movie_id) if movie_id is not None else None
+        if movie is None:
+            return
+        self.service.set_watchlisted(movie.id, not movie.is_watchlisted)
+        self._refresh_movies()
+
+    def _toggle_watched(self) -> None:
+        movie_id = self._selected_movie_id()
+        movie = self._movies.get(movie_id) if movie_id is not None else None
+        if movie is None:
+            return
+        self.service.mark_watched(movie.id, not movie.is_watched)
+        self._refresh_movies()
+
+    def _rate_selected(self) -> None:
+        movie_id = self._selected_movie_id()
+        movie = self._movies.get(movie_id) if movie_id is not None else None
+        if movie is None:
+            return
+        rating, accepted = QInputDialog.getDouble(
+            self, "Rate movie", "Your rating (0–10):",
+            movie.user_rating if movie.user_rating is not None else 8.0,
+            0.0, 10.0, 1,
+        )
+        if accepted:
+            self.service.set_rating(movie.id, rating)
+            self._refresh_movies()
+
+    def _show_watch_history(self) -> None:
+        dialog = QDialog(self)
+        dialog.setWindowTitle("Movie watch history")
+        dialog.resize(720, 420)
+        layout = QVBoxLayout(dialog)
+        table = QTableWidget(0, 5, dialog)
+        table.setHorizontalHeaderLabels(["Movie", "Started", "Watched", "Status", "Session"])
+        table.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
+        table.horizontalHeader().setSectionResizeMode(1, QHeaderView.ResizeMode.ResizeToContents)
+        for row, item in enumerate(self.watch_service.list_history(100)):
+            table.insertRow(row)
+            table.setItem(row, 0, QTableWidgetItem(item.title))
+            table.setItem(row, 1, QTableWidgetItem(item.started_at.astimezone().strftime("%Y-%m-%d %H:%M")))
+            table.setItem(row, 2, QTableWidgetItem(_format_runtime(item.watched_seconds)))
+            table.setItem(row, 3, QTableWidgetItem("Completed" if item.completed else "In progress / stopped"))
+            table.setItem(row, 4, QTableWidgetItem(str(item.session_id)))
+        layout.addWidget(table)
+        close_button = QPushButton("Close")
+        close_button.clicked.connect(dialog.accept)
+        layout.addWidget(close_button)
+        dialog.exec()
+
+    def pause_active_movie(self) -> None:
+        if self._player_dialog is not None and self._player_dialog.isVisible():
+            self._player_dialog.controller.pause()
+
+    def shutdown(self) -> None:
+        self.thread_pool.waitForDone()
+        self._active_worker = None
+        if self._player_dialog is not None:
+            self._player_dialog.close()
+            self._player_dialog = None
+
+
+def _format_runtime(seconds: float | None) -> str:
+    if seconds is None or seconds <= 0:
+        return "—"
+    total = int(seconds)
+    hours, remainder = divmod(total, 3600)
+    minutes, secs = divmod(remainder, 60)
+    return f"{hours}:{minutes:02d}:{secs:02d}" if hours else f"{minutes}:{secs:02d}"

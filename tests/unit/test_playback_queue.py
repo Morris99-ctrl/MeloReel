@@ -1,0 +1,71 @@
+from __future__ import annotations
+
+import random
+
+import pytest
+
+from meloreel.music.queue import PlaybackQueue, RepeatMode
+
+
+def test_queue_plays_in_order_and_stops_at_end() -> None:
+    queue = PlaybackQueue[str]()
+    assert queue.set_tracks(["A", "B", "C"], start_index=1) == "B"
+    assert queue.next_track() == "C"
+    assert queue.next_track() is None
+
+
+def test_repeat_one_repeats_only_on_natural_end() -> None:
+    queue = PlaybackQueue[str]()
+    queue.set_tracks(["A", "B"])
+    queue.set_repeat_mode(RepeatMode.ONE)
+
+    assert queue.next_track(natural_end=True) == "A"
+    assert queue.next_track() == "B"
+
+
+def test_repeat_all_wraps_to_the_start() -> None:
+    queue = PlaybackQueue[str]()
+    queue.set_tracks(["A", "B"])
+    queue.set_repeat_mode(RepeatMode.ALL)
+
+    assert queue.next_track() == "B"
+    assert queue.next_track() == "A"
+    assert queue.previous_track() == "B"
+
+
+def test_shuffle_keeps_current_track_and_visits_each_track_once() -> None:
+    queue = PlaybackQueue[str](random_source=random.Random(17))
+    queue.set_tracks(["A", "B", "C", "D"], start_index=0)
+    assert queue.current_track == "A"
+
+    queue.set_shuffle(True)
+    assert queue.current_track == "A"
+    sequence = [queue.current_track]
+    while True:
+        track = queue.next_track()
+        if track is None:
+            break
+        sequence.append(track)
+
+    assert len(sequence) == 4
+    assert set(sequence) == {"A", "B", "C", "D"}
+
+
+def test_disabling_shuffle_preserves_current_track_and_restores_natural_order() -> None:
+    queue = PlaybackQueue[str](random_source=random.Random(4))
+    queue.set_tracks(["A", "B", "C", "D"], start_index=1)
+    queue.set_shuffle(True)
+    queue.next_track()
+    current = queue.current_track
+
+    queue.set_shuffle(False)
+    assert queue.current_track == current
+    current_index = queue.current_index
+    expected = ["A", "B", "C", "D"][current_index + 1] if current_index < 3 else None
+    assert queue.next_track() == expected
+
+
+def test_invalid_start_index_is_rejected() -> None:
+    queue = PlaybackQueue[str]()
+    with pytest.raises(IndexError):
+        queue.set_tracks(["A"], start_index=1)

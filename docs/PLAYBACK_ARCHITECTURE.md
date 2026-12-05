@@ -1,0 +1,34 @@
+# MeloReel Playback Architecture
+
+## Runtime components
+
+- `music/queue.py` owns queue order, selected start positions, shuffle and repeat behaviour. It has no Qt or database dependency, making it straightforward to test.
+- `music/playback.py` owns `QMediaPlayer` and `QAudioOutput`, translates player state into application signals, handles local-file URLs, seeking, volume and end-of-media transitions.
+- `ui/music/player_bar.py` renders the persistent bottom controls and queue inspector. It communicates with the controller through signals and public actions; it does not call the database directly.
+- `music/playlists.py` persists user playlists and ordered track membership in SQLite.
+- `database/models/playlist.py` defines the new `playlists` and `playlist_tracks` tables.
+
+## Playback flow
+
+1. The music library page maps the visible table rows to their `TrackListItem` records.
+2. Selecting **Play Selected** or double-clicking a track creates a queue from the current visible library order and starts at the chosen row.
+3. The controller checks that the selected local path still exists, sets a `QUrl` local-file source and starts playback.
+4. Qt Multimedia reports asynchronous playback state, position, duration and errors. The persistent bar updates from those events.
+5. At end-of-media, the queue manager applies the current repeat/shuffle rules and the controller loads the next item.
+
+## Queue semantics
+
+- **Repeat off:** reaching the end of the queue stops playback.
+- **Repeat all:** reaching the end starts another pass through the queue. With shuffle enabled, the next pass is reshuffled and avoids immediately repeating the just-finished track when the queue has more than one item.
+- **Repeat one:** natural end-of-track repeats the current track. Pressing Next still advances to the next queue item.
+- Enabling shuffle mid-queue preserves the already-played portion and shuffles only the remaining items. Disabling shuffle restores natural library/playlist order while retaining the current track.
+
+## Playlist persistence
+
+Playlist names are unique case-insensitively. Each playlist stores ordered membership through `playlist_tracks.position`. Adding an already-present track is idempotent. Removing a playlist membership does not remove its library track. Deleting a playlist removes only the playlist and its membership rows.
+
+The new tables are created by the existing idempotent SQLAlchemy `create_all` startup path. A formal Alembic migration chain will be introduced before more complex schema changes.
+
+## Media backend
+
+The player uses Qt Multimedia's `QMediaPlayer` and `QAudioOutput`. `setSource()` is asynchronous, so the controller listens to playback-state, media-status, position, duration and error signals. Actual decoder/codec support depends on the Qt multimedia backend and its runtime libraries. Validate every media family in the target collection on Windows before packaging a release.

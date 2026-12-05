@@ -1,0 +1,43 @@
+# Cinema Engine (0.6.0)
+
+The Cinema section is an offline-first catalogue and player for local movie files. It does not contact a metadata provider and does not move, rename, rewrite or delete movie files.
+
+## Add and scan a movie folder
+
+1. Open **Cinema**.
+2. Choose **Add Movie Folder** and select a directory.
+3. MeloReel scans supported video extensions in the directory tree in a background worker.
+4. Select a registered folder and choose **Scan Selected** to recheck it later.
+
+The initial file extensions are MP4, M4V, MKV, AVI, MOV, WMV, WEBM, MPG/MPEG, TS/M2TS/MTS, 3GP, OGV, VOB and FLV. Actual playback depends on the local Qt Multimedia FFmpeg backend and the codecs present in each file.
+
+## Metadata and posters
+
+MeloReel reads metadata from a same-name `.nfo` file or a folder-level `movie.nfo` file using the common Kodi-style XML fields: title, year, runtime, plot/outline, genre, thumb and uniqueid. Runtime values in NFO are interpreted as minutes. If NFO information is absent, the title and year are inferred conservatively from common release filenames, for example `The.Matrix.1999.1080p.BluRay.mkv`.
+
+Movie posters are read only from local sidecars. Supported names include `<movie filename>-poster.jpg`, `<movie filename>.jpg`, `<movie filename>.png`, `poster.jpg`, `poster.png`, `folder.jpg` and `cover.jpg`. A local path in the NFO `<thumb>` field is also accepted. Remote image URLs are intentionally ignored. Validated poster images are copied into MeloReel's content-addressed artwork cache; the source image is never edited.
+
+MeloReel does not currently perform online TMDB/IMDb matching. This keeps the scanner private and fully usable offline. Online metadata enrichment can be added later as an explicit opt-in feature.
+
+## Playback and subtitles
+
+The video player uses Qt Multimedia `QMediaPlayer` with `QVideoWidget` for video output. It supports play/pause, stop, seeking, volume, fullscreen and resume from the last saved position. The player-reported duration is saved to the local movie record after the file loads, so files without NFO runtime data are populated after first playback.
+
+Embedded subtitle tracks can be selected through Qt Multimedia's subtitle-track API. External `.srt` files can be selected with **Load SRT…**; matching same-name `.srt` and language-suffixed sidecars are also listed automatically. External SRT cues are rendered as a timed overlay. Subtitle files are limited to 10 MB and unsupported markup is escaped.
+
+Qt 6.12 added selection of audio, video and subtitle tracks to Qt Multimedia. The exact formats/codecs and embedded-track availability depend on the deployed media backend and the content itself.
+
+## Watch history and resume
+
+MeloReel creates a watch session when playback starts and checkpoints the playhead and plausible forward media progress. Pauses and seeks do not add watch time. Playback position and watch time are persisted periodically, so closing the player or an unexpected application shutdown retains the last saved resume point. Interrupted sessions are closed during Cinema startup.
+
+A movie is automatically marked watched when playback reaches the end. The library also allows manual watched/unwatched state, a watchlist flag and a personal rating from 0 to 10. Scanning updated metadata preserves these personal fields.
+
+## Local database
+
+The Cinema module adds:
+
+- `movies`: one indexed row per local video file, metadata, personal rating, watchlist state and resume position.
+- `movie_watch_sessions`: viewing session timestamps, watched seconds, last position and completion state.
+
+The tables are created automatically in the existing SQLite database. Existing music, playlists and listening analytics are retained.

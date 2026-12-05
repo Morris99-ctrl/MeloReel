@@ -1,0 +1,644 @@
+"""Music library screen for adding folders and browsing indexed tracks."""
+
+from __future__ import annotations
+
+import logging
+from pathlib import Path
+
+from PySide6.QtCore import Qt, QThreadPool
+from PySide6.QtGui import QIcon
+from PySide6.QtWidgets import (
+    QComboBox,
+    QFileDialog,
+    QFrame,
+    QHBoxLayout,
+    QLabel,
+    QMessageBox,
+    QProgressBar,
+    QInputDialog,
+    QPushButton,
+    QTableWidget,
+    QTableWidgetItem,
+    QVBoxLayout,
+    QWidget,
+)
+
+from meloreel.core.config import get_data_directory
+from meloreel.database.connection import Database
+from meloreel.music.genres.model_manager import GenreModelManager, MODEL_SIZE_NOTE
+from meloreel.music.library import MusicLibraryService, ScanProgress, ScanResult, TrackListItem
+from meloreel.music.playback import PlaybackController
+from meloreel.music.playlists import PlaylistService
+from meloreel.ui.music.genre_worker import GenreClassificationWorker, GenreModelInstallWorker
+from meloreel.ui.music.scan_worker import ScanWorker
+
+logger = logging.getLogger("meloreel.ui.music")
+
+
+class MusicLibraryPage(QWidget):
+    """A first usable music catalogue, with non-blocking folder scanning."""
+
+    def __init__(
+        self,
+        database: Database,
+        artwork_directory: Path,
+        parent: QWidget | None = None,
+        playback_controller: PlaybackController | None = None,
+    ) -> None:
+        super().__init__(parent)
+        self.service = MusicLibraryService(database, artwork_directory)
+        self.playlist_service = PlaylistService(database)
+        self.playback_controller = playback_controller or PlaybackController(self)
+        self._tracks_by_id: dict[int, TrackListItem] = {}
+        self.thread_pool = QThreadPool(self)
+        self._active_worker: ScanWorker | None = None
+        self._active_model_worker: GenreModelInstallWorker | None = None
+        self._active_genre_worker: GenreClassificationWorker | None = None
+        self.genre_model_manager = GenreModelManager(
+            get_data_directory() / "models" / "larger_clap_music"
+        )
+        self._build_interface()
+        self._apply_styles()
+        self._refresh_locations()
+        self._refresh_playlists()
+        self._refresh_tracks()
+        self._refresh_genre_ai_controls()
+
+    def _build_interface(self) -> None:
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(42, 38, 42, 30)
+        layout.setSpacing(15)
+
+        eyebrow = QLabel("MELOREEL  /  MUSIC")
+        eyebrow.setObjectName("eyebrow")
+        title = QLabel("Your music library")
+        title.setObjectName("pageTitle")
+        subtitle = QLabel("Add a folder and MeloReel will catalogue the music inside it.")
+        subtitle.setObjectName("pageSubtitle")
+        subtitle.setWordWrap(True)
+        layout.addWidget(eyebrow)
+        layout.addWidget(title)
+        layout.addWidget(subtitle)
+        layout.addSpacing(5)
+
+        toolbar = QHBoxLayout()
+        toolbar.setSpacing(10)
+        self.location_combo = QComboBox()
+        self.location_combo.setObjectName("musicLocationCombo")
+        self.location_combo.setMinimumWidth(260)
+        self.location_combo.currentIndexChanged.connect(self._refresh_tracks)
+        self.add_folder_button = QPushButton("+ Add Music Folder")
+        self.add_folder_button.setObjectName("addMusicFolderButton")
+        self.add_folder_button.clicked.connect(self._choose_music_folder)
+        self.scan_button = QPushButton("Scan Selected")
+        self.scan_button.setObjectName("scanMusicButton")
+        self.scan_button.clicked.connect(self._scan_selected_location)
+        self.refresh_button = QPushButton("Refresh")
+        self.refresh_button.clicked.connect(self._refresh_tracks)
+        toolbar.addWidget(self.location_combo, 1)
+        toolbar.addWidget(self.add_folder_button)
+        toolbar.addWidget(self.scan_button)
+        toolbar.addWidget(self.refresh_button)
+        layout.addLayout(toolbar)
+
+        genre_toolbar = QHBoxLayout()
+        genre_toolbar.setSpacing(10)
+        self.install_genre_model_button = QPushButton("Set Up Genre AI")
+        self.install_genre_model_button.setObjectName("installGenreModelButton")
+        self.install_genre_model_button.clicked.connect(self._install_genre_model)
+        self.classify_genres_button = QPushButton("Classify Missing Genres")
+        self.classify_genres_button.setObjectName("classifyMissingGenresButton")
+        self.classify_genres_button.clicked.connect(self._classify_missing_genres)
+        self.classify_genres_button.setEnabled(False)
+        genre_note = QLabel("Runs locally after the one-time model download.")
+        genre_note.setObjectName("genreAiNote")
+        genre_note.setWordWrap(True)
+        genre_toolbar.addWidget(self.install_genre_model_button)
+        genre_toolbar.addWidget(self.classify_genres_button)
+        genre_toolbar.addWidget(genre_note, 1)
+        layout.addLayout(genre_toolbar)
+
+        playback_toolbar = QHBoxLayout()
+        playback_toolbar.setSpacing(9)
+        self.play_button = QPushButton("▶  Play Selected")
+        self.play_button.setObjectName("playSelectedButton")
+        self.play_button.clicked.connect(self._play_selected)
+        self.create_playlist_button = QPushButton("+ New Playlist")
+        self.create_playlist_button.setObjectName("createPlaylistButton")
+        self.create_playlist_button.clicked.connect(self._create_playlist)
+        self.playlist_combo = QComboBox()
+        self.playlist_combo.setObjectName("musicPlaylistCombo")
+        self.playlist_combo.setMinimumWidth(180)
+        self.add_to_playlist_button = QPushButton("Add Selected")
+        self.add_to_playlist_button.setObjectName("addToPlaylistButton")
+        self.add_to_playlist_button.clicked.connect(self._add_selected_to_playlist)
+        playback_toolbar.addWidget(self.play_button)
+        playback_toolbar.addWidget(self.create_playlist_button)
+        playback_toolbar.addWidget(self.playlist_combo, 1)
+        playback_toolbar.addWidget(self.add_to_playlist_button)
+        layout.addLayout(playback_toolbar)
+
+        playlist_actions = QHBoxLayout()
+        playlist_actions.setSpacing(9)
+        self.play_playlist_button = QPushButton("Play Playlist")
+        self.play_playlist_button.setObjectName("playPlaylistButton")
+        self.play_playlist_button.clicked.connect(self._play_selected_playlist)
+        self.remove_from_playlist_button = QPushButton("Remove Selected")
+        self.remove_from_playlist_button.setObjectName("removeFromPlaylistButton")
+        self.remove_from_playlist_button.clicked.connect(self._remove_selected_from_playlist)
+        self.delete_playlist_button = QPushButton("Delete Playlist")
+        self.delete_playlist_button.setObjectName("deletePlaylistButton")
+        self.delete_playlist_button.clicked.connect(self._delete_selected_playlist)
+        playlist_actions.addWidget(self.play_playlist_button)
+        playlist_actions.addWidget(self.remove_from_playlist_button)
+        playlist_actions.addWidget(self.delete_playlist_button)
+        playlist_actions.addStretch(1)
+        layout.addLayout(playlist_actions)
+
+        self.scan_progress = QProgressBar()
+        self.scan_progress.setObjectName("musicScanProgress")
+        self.scan_progress.setRange(0, 1)
+        self.scan_progress.setValue(0)
+        self.scan_progress.setTextVisible(True)
+        self.scan_progress.hide()
+        layout.addWidget(self.scan_progress)
+
+        self.status_label = QLabel("No music folders added yet.")
+        self.status_label.setObjectName("musicStatusLabel")
+        layout.addWidget(self.status_label)
+
+        table_frame = QFrame()
+        table_frame.setObjectName("musicTableFrame")
+        table_layout = QVBoxLayout(table_frame)
+        table_layout.setContentsMargins(12, 12, 12, 12)
+        self.tracks_table = QTableWidget(0, 6)
+        self.tracks_table.setObjectName("tracksTable")
+        self.tracks_table.setHorizontalHeaderLabels(
+            ["Track", "Artist", "Album", "Genre", "Duration", "Format"]
+        )
+        self.tracks_table.setAlternatingRowColors(True)
+        self.tracks_table.setSortingEnabled(True)
+        self.tracks_table.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
+        self.tracks_table.setSelectionMode(QTableWidget.SelectionMode.ExtendedSelection)
+        self.tracks_table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
+        self.tracks_table.cellDoubleClicked.connect(self._play_row)
+        self.tracks_table.verticalHeader().setVisible(False)
+        self.tracks_table.horizontalHeader().setStretchLastSection(True)
+        table_layout.addWidget(self.tracks_table)
+        layout.addWidget(table_frame, 1)
+
+    def _apply_styles(self) -> None:
+        self.setStyleSheet(
+            """
+            QWidget { background: #101318; color: #F2F4F7; }
+            QLabel#eyebrow { color: #8D98A8; font-size: 9px; font-weight: 700; letter-spacing: 1.2px; }
+            QLabel#pageTitle { color: #FFFFFF; font-size: 30px; font-weight: 700; }
+            QLabel#pageSubtitle, QLabel#musicStatusLabel, QLabel#genreAiNote { color: #A5AFBC; font-size: 12px; }
+            QComboBox, QPushButton {
+                background: #202833; border: 1px solid #34404F; border-radius: 7px;
+                color: #F2F4F7; padding: 9px 12px; min-height: 20px;
+            }
+            QPushButton:hover { background: #293746; border-color: #63D6B0; }
+            QPushButton:disabled { color: #687383; background: #191F28; }
+            QFrame#musicTableFrame { background: #191F28; border: 1px solid #2A3340; border-radius: 10px; }
+            QPushButton#playSelectedButton { background: #63D6B0; color: #101318; font-weight: 700; border-color: #63D6B0; }
+            QPushButton#playSelectedButton:hover { background: #83E6C4; }
+            QTableWidget { background: #141920; alternate-background-color: #191F28; gridline-color: #2A3340; border: none; }
+            QHeaderView::section { background: #202833; color: #AEB7C4; padding: 9px; border: none; }
+            QTableWidget::item { padding: 7px; }
+            QProgressBar { background: #202833; border: 1px solid #34404F; border-radius: 5px; text-align: center; color: #FFFFFF; }
+            QProgressBar::chunk { background: #48B995; border-radius: 4px; }
+            """
+        )
+
+    def _refresh_genre_ai_controls(self) -> None:
+        dependencies_ready = self.genre_model_manager.dependencies_available()
+        model_ready = dependencies_ready and self.genre_model_manager.is_installed()
+        if not dependencies_ready:
+            self.install_genre_model_button.setText("Set Up Genre AI")
+            self.install_genre_model_button.setToolTip(
+                'Install the optional offline AI dependencies with: '
+                'python -m pip install -e ".[dev,genre-ai]"'
+            )
+        elif model_ready:
+            self.install_genre_model_button.setText("AI Model Ready")
+            self.install_genre_model_button.setToolTip(
+                "The local music genre model is installed and can run offline."
+            )
+        else:
+            self.install_genre_model_button.setText("Download AI Model (~776 MB)")
+            self.install_genre_model_button.setToolTip(
+                "Download the model once. Genre classification runs locally afterwards."
+            )
+        idle = (
+            self._active_worker is None
+            and self._active_model_worker is None
+            and self._active_genre_worker is None
+        )
+        self.install_genre_model_button.setEnabled(idle)
+        self.classify_genres_button.setEnabled(
+            model_ready and self.location_combo.count() > 0 and idle
+        )
+
+    def _install_genre_model(self) -> None:
+        if (
+            self._active_worker is not None
+            or self._active_model_worker is not None
+            or self._active_genre_worker is not None
+        ):
+            return
+        if not self.genre_model_manager.dependencies_available():
+            QMessageBox.information(
+                self,
+                "Set up Genre AI",
+                'The optional local inference packages are not installed yet. '
+                'Run this command in your activated MeloReel environment, then restart the app:\n\n'
+                'python -m pip install -e ".[dev,genre-ai]"',
+            )
+            return
+        if self.genre_model_manager.is_installed():
+            self._refresh_genre_ai_controls()
+            return
+
+        self._active_model_worker = GenreModelInstallWorker(self.genre_model_manager)
+        self._active_model_worker.signals.finished.connect(self._on_genre_model_installed)
+        self._active_model_worker.signals.failed.connect(self._on_genre_model_install_failed)
+        self.install_genre_model_button.setEnabled(False)
+        self.classify_genres_button.setEnabled(False)
+        self.scan_progress.setRange(0, 0)
+        self.scan_progress.setFormat("Downloading the local genre model…")
+        self.scan_progress.show()
+        self.status_label.setText(
+            f"Downloading {MODEL_SIZE_NOTE}. This is a one-time setup; classification will work offline afterwards."
+        )
+        self.thread_pool.start(self._active_model_worker)
+
+    def _on_genre_model_installed(self, model_path: str) -> None:
+        self._active_model_worker = None
+        self.scan_progress.hide()
+        self._refresh_genre_ai_controls()
+        self.status_label.setText(
+            f"Local genre model installed. Ready to classify tracks without embedded genre tags."
+        )
+
+    def _on_genre_model_install_failed(self, message: str) -> None:
+        self._active_model_worker = None
+        self.scan_progress.hide()
+        self._refresh_genre_ai_controls()
+        self.status_label.setText("Genre model installation failed.")
+        QMessageBox.warning(self, "Genre model installation failed", message)
+
+    def _classify_missing_genres(self) -> None:
+        if (
+            self._active_worker is not None
+            or self._active_model_worker is not None
+            or self._active_genre_worker is not None
+        ):
+            return
+        if not self.genre_model_manager.is_installed():
+            self._refresh_genre_ai_controls()
+            QMessageBox.information(
+                self, "Genre model not installed", "Install the local AI model before classifying genres."
+            )
+            return
+
+        location_id = self.location_combo.currentData()
+        self._active_genre_worker = GenreClassificationWorker(
+            self.service.database,
+            self.genre_model_manager.model_directory,
+            int(location_id) if location_id is not None else None,
+        )
+        self._active_genre_worker.signals.progress.connect(self._on_genre_classification_progress)
+        self._active_genre_worker.signals.finished.connect(self._on_genre_classification_finished)
+        self._active_genre_worker.signals.failed.connect(self._on_genre_classification_failed)
+        self.install_genre_model_button.setEnabled(False)
+        self.classify_genres_button.setEnabled(False)
+        self.scan_button.setEnabled(False)
+        self.add_folder_button.setEnabled(False)
+        self.refresh_button.setEnabled(False)
+        self.scan_progress.setRange(0, 0)
+        self.scan_progress.setFormat("Analysing music excerpts locally…")
+        self.scan_progress.show()
+        self.status_label.setText("Loading the local model and finding tracks that need genre classification…")
+        self.thread_pool.start(self._active_genre_worker)
+
+    def _on_genre_classification_progress(self, progress) -> None:
+        self.scan_progress.setRange(0, max(progress.total, 1))
+        self.scan_progress.setValue(progress.current)
+        self.scan_progress.setFormat(
+            f"Classifying genres {progress.current:,} of {progress.total:,}"
+        )
+        self.status_label.setText(f"Analysing: {progress.path.name}")
+
+    def _on_genre_classification_finished(self, result) -> None:
+        self._active_genre_worker = None
+        self.scan_progress.hide()
+        self.scan_button.setEnabled(self.location_combo.count() > 0)
+        self.add_folder_button.setEnabled(True)
+        self.refresh_button.setEnabled(True)
+        self._refresh_genre_ai_controls()
+        self._refresh_tracks()
+        self.status_label.setText(
+            f"Genre analysis complete: {result.classified:,} classified, "
+            f"{result.no_match:,} no confident match, {result.skipped:,} skipped, "
+            f"{result.failed:,} failed."
+        )
+        if result.errors:
+            logger.warning("Genre classification completed with %s issue(s).", len(result.errors))
+
+    def _on_genre_classification_failed(self, message: str) -> None:
+        self._active_genre_worker = None
+        self.scan_progress.hide()
+        self.scan_button.setEnabled(self.location_combo.count() > 0)
+        self.add_folder_button.setEnabled(True)
+        self.refresh_button.setEnabled(True)
+        self._refresh_genre_ai_controls()
+        self.status_label.setText("Genre classification failed.")
+        QMessageBox.warning(self, "Genre classification failed", message)
+
+    def _refresh_locations(self, preferred_id: int | None = None) -> None:
+        current_id = preferred_id if preferred_id is not None else self.location_combo.currentData()
+        locations = self.service.list_locations()
+        self.location_combo.blockSignals(True)
+        self.location_combo.clear()
+        for location_id, path in locations:
+            self.location_combo.addItem(path, location_id)
+        selected_index = self.location_combo.findData(current_id)
+        if selected_index >= 0:
+            self.location_combo.setCurrentIndex(selected_index)
+        self.location_combo.blockSignals(False)
+        self.scan_button.setEnabled(bool(locations))
+        if not locations:
+            self.status_label.setText("No music folders added yet. Select Add Music Folder to begin.")
+
+    def _refresh_tracks(self) -> None:
+        location_id = self.location_combo.currentData()
+        items = self.service.list_tracks(location_id=location_id) if location_id is not None else []
+        self._populate_tracks(items)
+
+    def _populate_tracks(self, tracks: list[TrackListItem]) -> None:
+        self._tracks_by_id = {track.id: track for track in tracks}
+        self.tracks_table.setSortingEnabled(False)
+        self.tracks_table.setRowCount(len(tracks))
+        for row, track in enumerate(tracks):
+            title_item = QTableWidgetItem(track.title)
+            title_item.setToolTip(track.path)
+            title_item.setData(Qt.ItemDataRole.UserRole, track.id)
+            if track.artwork_path and Path(track.artwork_path).is_file():
+                title_item.setIcon(QIcon(track.artwork_path))
+            cells = [
+                title_item,
+                QTableWidgetItem(track.artist),
+                QTableWidgetItem(track.album),
+                QTableWidgetItem(track.genres or "Unclassified"),
+                QTableWidgetItem(_format_duration(track.duration_seconds)),
+                QTableWidgetItem(_format_format(track.mime_type, track.path, track.codec)),
+            ]
+            if track.genre_tooltip:
+                cells[3].setToolTip(track.genre_tooltip)
+            for column, item in enumerate(cells):
+                self.tracks_table.setItem(row, column, item)
+        self.tracks_table.setSortingEnabled(True)
+        self.status_label.setText(f"{len(tracks):,} tracks in this music folder.")
+
+    def _visible_tracks(self) -> list[TrackListItem]:
+        """Return tracks in the current visual table order, respecting user sorting."""
+        visible: list[TrackListItem] = []
+        for row in range(self.tracks_table.rowCount()):
+            item = self.tracks_table.item(row, 0)
+            if item is None:
+                continue
+            track_id = item.data(Qt.ItemDataRole.UserRole)
+            track = self._tracks_by_id.get(int(track_id)) if track_id is not None else None
+            if track is not None:
+                visible.append(track)
+        return visible
+
+    def _selected_track_ids(self) -> list[int]:
+        rows = sorted({index.row() for index in self.tracks_table.selectionModel().selectedRows()})
+        selected: list[int] = []
+        for row in rows:
+            item = self.tracks_table.item(row, 0)
+            if item is not None:
+                track_id = item.data(Qt.ItemDataRole.UserRole)
+                if track_id is not None:
+                    selected.append(int(track_id))
+        return selected
+
+    def _play_selected(self) -> None:
+        selected_ids = self._selected_track_ids()
+        if not selected_ids:
+            self.status_label.setText("Select a track first, or double-click a song to play it.")
+            return
+        self._play_queue_from_track(selected_ids[0])
+
+    def _play_row(self, row: int, _column: int) -> None:
+        item = self.tracks_table.item(row, 0)
+        if item is None:
+            return
+        track_id = item.data(Qt.ItemDataRole.UserRole)
+        if track_id is not None:
+            self._play_queue_from_track(int(track_id))
+
+    def _play_queue_from_track(self, track_id: int) -> None:
+        tracks = self._visible_tracks()
+        start_index = next((index for index, track in enumerate(tracks) if track.id == track_id), None)
+        if start_index is None:
+            self.status_label.setText("That track is no longer in the visible library.")
+            return
+        self.playback_controller.play_queue(tracks, start_index)
+        self.status_label.setText(f"Playing: {tracks[start_index].title}")
+
+    def _refresh_playlists(self) -> None:
+        current_id = self.playlist_combo.currentData() if hasattr(self, "playlist_combo") else None
+        playlists = self.playlist_service.list_playlists()
+        self.playlist_combo.blockSignals(True)
+        self.playlist_combo.clear()
+        self.playlist_combo.addItem("Select a playlist…", None)
+        for playlist in playlists:
+            self.playlist_combo.addItem(
+                f"{playlist.name}  ({playlist.track_count})", playlist.id
+            )
+        selected_index = self.playlist_combo.findData(current_id)
+        if selected_index >= 0:
+            self.playlist_combo.setCurrentIndex(selected_index)
+        self.playlist_combo.blockSignals(False)
+
+    def _create_playlist(self) -> None:
+        name, accepted = QInputDialog.getText(self, "Create playlist", "Playlist name:")
+        if not accepted:
+            return
+        try:
+            playlist_id = self.playlist_service.create_playlist(name)
+        except ValueError as exc:
+            QMessageBox.warning(self, "Could not create playlist", str(exc))
+            return
+        self._refresh_playlists()
+        index = self.playlist_combo.findData(playlist_id)
+        if index >= 0:
+            self.playlist_combo.setCurrentIndex(index)
+        self.status_label.setText("Playlist created. Select songs and choose Add Selected.")
+
+    def _add_selected_to_playlist(self) -> None:
+        playlist_id = self.playlist_combo.currentData()
+        selected_ids = self._selected_track_ids()
+        if playlist_id is None:
+            QMessageBox.information(self, "Choose a playlist", "Create or select a playlist first.")
+            return
+        if not selected_ids:
+            QMessageBox.information(self, "Select tracks", "Select one or more songs to add.")
+            return
+        try:
+            added = self.playlist_service.add_tracks(int(playlist_id), selected_ids)
+        except ValueError as exc:
+            QMessageBox.warning(self, "Could not update playlist", str(exc))
+            return
+        self._refresh_playlists()
+        self.status_label.setText(f"Added {added} track(s) to the selected playlist.")
+
+    def _remove_selected_from_playlist(self) -> None:
+        playlist_id = self.playlist_combo.currentData()
+        selected_ids = self._selected_track_ids()
+        if playlist_id is None or not selected_ids:
+            QMessageBox.information(
+                self,
+                "Choose a playlist and tracks",
+                "Select a playlist and one or more tracks to remove from it.",
+            )
+            return
+        removed = sum(
+            self.playlist_service.remove_track(int(playlist_id), track_id)
+            for track_id in selected_ids
+        )
+        self._refresh_playlists()
+        self.status_label.setText(f"Removed {removed} track(s) from the selected playlist.")
+
+    def _delete_selected_playlist(self) -> None:
+        playlist_id = self.playlist_combo.currentData()
+        if playlist_id is None:
+            QMessageBox.information(self, "Choose a playlist", "Select a playlist to delete.")
+            return
+        playlist_name = self.playlist_combo.currentText().split("  (")[0]
+        confirmation = QMessageBox.question(
+            self,
+            "Delete playlist",
+            f'Delete "{playlist_name}"? Your audio files will not be affected.',
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+            QMessageBox.StandardButton.No,
+        )
+        if confirmation != QMessageBox.StandardButton.Yes:
+            return
+        self.playlist_service.delete_playlist(int(playlist_id))
+        self._refresh_playlists()
+        self.status_label.setText(f'Playlist "{playlist_name}" deleted.')
+
+    def _play_selected_playlist(self) -> None:
+        playlist_id = self.playlist_combo.currentData()
+        if playlist_id is None:
+            QMessageBox.information(self, "Choose a playlist", "Select a playlist to play.")
+            return
+        tracks = self.playlist_service.list_tracks(int(playlist_id))
+        if not tracks:
+            self.status_label.setText("This playlist has no available tracks yet.")
+            return
+        self.playback_controller.play_queue(tracks, 0)
+        self.status_label.setText(f"Playing playlist: {self.playlist_combo.currentText()}")
+
+    def _choose_music_folder(self) -> None:
+        directory = QFileDialog.getExistingDirectory(self, "Select a Music Folder", str(Path.home()))
+        if not directory:
+            return
+        try:
+            location_id = self.service.add_location(Path(directory))
+        except ValueError as exc:
+            QMessageBox.warning(self, "Could not add music folder", str(exc))
+            return
+        self._refresh_locations(preferred_id=location_id)
+        self._scan_selected_location()
+
+    def _scan_selected_location(self) -> None:
+        location_id = self.location_combo.currentData()
+        if (
+            location_id is None
+            or self._active_worker is not None
+            or self._active_model_worker is not None
+            or self._active_genre_worker is not None
+        ):
+            return
+
+        self._active_worker = ScanWorker(self.service, int(location_id))
+        self._active_worker.signals.progress.connect(self._on_scan_progress)
+        self._active_worker.signals.finished.connect(self._on_scan_finished)
+        self._active_worker.signals.failed.connect(self._on_scan_failed)
+        self.scan_button.setEnabled(False)
+        self.add_folder_button.setEnabled(False)
+        self.refresh_button.setEnabled(False)
+        self.scan_progress.setRange(0, 0)
+        self.scan_progress.setFormat("Scanning music library…")
+        self.scan_progress.show()
+        self.status_label.setText("Discovering audio files and reading metadata…")
+        self.thread_pool.start(self._active_worker)
+
+    def _on_scan_progress(self, progress: ScanProgress) -> None:
+        self.scan_progress.setRange(0, max(progress.total, 1))
+        self.scan_progress.setValue(progress.current)
+        self.scan_progress.setFormat(f"Scanning {progress.current:,} of {progress.total:,}")
+
+    def _on_scan_finished(self, result: ScanResult) -> None:
+        self._active_worker = None
+        self._set_scan_controls_enabled(True)
+        self.scan_progress.hide()
+        self._refresh_tracks()
+        self._refresh_playlists()
+        self.status_label.setText(
+            f"Scan complete: {result.files_added:,} added, {result.files_updated:,} updated, "
+            f"{result.files_unchanged:,} unchanged, {result.files_failed:,} failed."
+        )
+        if result.errors:
+            logger.warning("Music scan completed with %s issue(s).", len(result.errors))
+            QMessageBox.warning(
+                self,
+                "Music scan completed with warnings",
+                "Some files could not be indexed. The rest of your library was still scanned.\n\n"
+                + "\n".join(result.errors[:8]),
+            )
+
+    def _on_scan_failed(self, message: str) -> None:
+        self._active_worker = None
+        self._set_scan_controls_enabled(True)
+        self.scan_progress.hide()
+        self.status_label.setText("The music scan could not be completed.")
+        QMessageBox.critical(self, "Music scan failed", message)
+        logger.error("Music library scan failed: %s", message)
+
+    def shutdown(self) -> None:
+        """Wait for a running scan before the application closes its database."""
+        self.thread_pool.waitForDone()
+        self._active_worker = None
+
+    def _set_scan_controls_enabled(self, enabled: bool) -> None:
+        self.scan_button.setEnabled(enabled and self.location_combo.count() > 0)
+        self.add_folder_button.setEnabled(enabled)
+        self.refresh_button.setEnabled(enabled)
+        self._refresh_genre_ai_controls()
+
+
+def _format_duration(seconds: float | None) -> str:
+    if seconds is None:
+        return "—"
+    total = int(seconds)
+    hours, remainder = divmod(total, 3600)
+    minutes, secs = divmod(remainder, 60)
+    return f"{hours}:{minutes:02d}:{secs:02d}" if hours else f"{minutes}:{secs:02d}"
+
+
+def _format_format(mime_type: str | None, path: str, codec: str | None = None) -> str:
+    # Prefer detected container metadata when the filename extension is misleading.
+    if mime_type and mime_type.casefold() == "audio/mp4":
+        return f"{codec} / MP4" if codec else "MP4"
+    extension = Path(path).suffix.removeprefix(".").upper()
+    if extension:
+        return extension
+    if mime_type:
+        return mime_type.replace("audio/", "").upper().split(";", maxsplit=1)[0]
+    return "—"

@@ -1,0 +1,133 @@
+"""Deterministic in-memory playback queue and repeat/shuffle behaviour."""
+
+from __future__ import annotations
+
+import random
+from enum import StrEnum
+from typing import Generic, TypeVar
+
+T = TypeVar("T")
+
+
+class RepeatMode(StrEnum):
+    OFF = "off"
+    ALL = "all"
+    ONE = "one"
+
+
+class PlaybackQueue(Generic[T]):
+    """Manage queue order without depending on Qt or the media backend."""
+
+    def __init__(self, *, random_source: random.Random | None = None) -> None:
+        self._random = random_source or random.Random()
+        self._tracks: list[T] = []
+        self._order: list[int] = []
+        self._order_position = -1
+        self.shuffle_enabled = False
+        self.repeat_mode = RepeatMode.OFF
+
+    @property
+    def tracks(self) -> tuple[T, ...]:
+        return tuple(self._tracks)
+
+    @property
+    def current_index(self) -> int | None:
+        if not self._tracks or self._order_position < 0:
+            return None
+        return self._order[self._order_position]
+
+    @property
+    def current_track(self) -> T | None:
+        index = self.current_index
+        return self._tracks[index] if index is not None else None
+
+    @property
+    def current_order_position(self) -> int:
+        return self._order_position
+
+    @property
+    def ordered_tracks(self) -> tuple[T, ...]:
+        """Tracks in the actual playback order, including the shuffle order."""
+        return tuple(self._tracks[index] for index in self._order)
+
+    def set_tracks(self, tracks: list[T], start_index: int = 0) -> T | None:
+        if tracks and not 0 <= start_index < len(tracks):
+            raise IndexError("start_index is outside the playback queue")
+        self._tracks = list(tracks)
+        self._order = list(range(len(self._tracks)))
+        if self.shuffle_enabled and len(self._order) > 1:
+            selected = self._order.pop(start_index)
+            self._random.shuffle(self._order)
+            self._order.insert(0, selected)
+            self._order_position = 0
+        elif self._tracks:
+            self._order_position = start_index
+        else:
+            self._order_position = -1
+        return self.current_track
+
+    def clear(self) -> None:
+        self._tracks.clear()
+        self._order.clear()
+        self._order_position = -1
+
+    def set_shuffle(self, enabled: bool) -> None:
+        if self.shuffle_enabled == enabled:
+            return
+        current = self.current_index
+        self.shuffle_enabled = enabled
+        if current is None:
+            self._order = list(range(len(self._tracks)))
+            self._order_position = -1
+            return
+        if enabled:
+            played = self._order[: self._order_position + 1]
+            remaining = [index for index in range(len(self._tracks)) if index not in played]
+            self._random.shuffle(remaining)
+            self._order = played + remaining
+            self._order_position = len(played) - 1
+        else:
+            self._order = list(range(len(self._tracks)))
+            self._order_position = self._order.index(current)
+
+    def set_repeat_mode(self, mode: RepeatMode) -> None:
+        self.repeat_mode = RepeatMode(mode)
+
+    def cycle_repeat_mode(self) -> RepeatMode:
+        modes = (RepeatMode.OFF, RepeatMode.ALL, RepeatMode.ONE)
+        self.repeat_mode = modes[(modes.index(self.repeat_mode) + 1) % len(modes)]
+        return self.repeat_mode
+
+    def next_track(self, *, natural_end: bool = False) -> T | None:
+        if self.current_track is None:
+            return None
+        if natural_end and self.repeat_mode is RepeatMode.ONE:
+            return self.current_track
+        if self._order_position + 1 < len(self._order):
+            self._order_position += 1
+            return self.current_track
+        if self.repeat_mode is RepeatMode.ALL and self._tracks:
+            if self.shuffle_enabled:
+                self._order = list(range(len(self._tracks)))
+                self._random.shuffle(self._order)
+            else:
+                self._order = list(range(len(self._tracks)))
+            if len(self._order) > 1 and self._order[0] == self.current_index:
+                self._order.append(self._order.pop(0))
+            self._order_position = 0
+            return self.current_track
+        return None
+
+    def previous_track(self) -> T | None:
+        if self.current_track is None:
+            return None
+        if self._order_position > 0:
+            self._order_position -= 1
+            return self.current_track
+        if self.repeat_mode is RepeatMode.ALL and self._order:
+            self._order_position = len(self._order) - 1
+            return self.current_track
+        return None
+
+    def snapshot(self) -> tuple[tuple[T, ...], int | None]:
+        return self.tracks, self.current_index

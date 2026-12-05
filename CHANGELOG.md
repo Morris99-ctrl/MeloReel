@@ -1,0 +1,69 @@
+# Changelog
+
+## 0.6.0 - Cinema engine
+
+- Add movie-folder registration and background scanning for common local video extensions.
+- Extract title/year from release filenames and local Kodi-style NFO sidecars.
+- Discover and cache local poster artwork without downloading remote images.
+- Add movie search, watchlist/watched filters, personal ratings and detail view.
+- Add Qt Multimedia video playback using QVideoWidget, including resume position, seeking, volume and fullscreen.
+- Add embedded subtitle-track selection and external SRT subtitle overlay.
+- Persist watch sessions, watched-time checkpoints, completion state and resume positions.
+- Recover interrupted movie sessions at Cinema startup.
+- Preserve personal movie state when rescanning changed metadata.
+- Keep online metadata enrichment out of the offline-first core.
+
+## 0.5.1 - Genre intelligence hardening
+
+- Handle non-zero audio-stream start timestamps when extracting CLAP excerpts.
+- Retry tracks previously marked unavailable once they reappear in the library.
+- Add model-file validation and excerpt-window regression tests.
+- Make CLAP embedding extraction tolerant of Transformers output wrapper variations.
+
+## 0.5.0 - Offline genre intelligence
+
+- Add optional local zero-shot genre classification with LAION `larger_clap_music` CLAP.
+- Add a pinned, one-time model download flow; inference loads local files only.
+- Add PyAV audio excerpt decoding with content-based container detection.
+- Analyse up to three excerpts per track to reduce dependence on intros/outros.
+- Add a genre classification service that processes untagged tracks in independent transactions.
+- Preserve embedded genre assignments as the authoritative source.
+- Persist ML source, relative score, model ID, timestamp and per-track classification status.
+- Add UI controls to install the optional model and classify missing genres in the background.
+- Add existing-database upgrades for genre classification provenance and status columns.
+- Explain that CLAP scores are relative comparisons rather than calibrated probabilities.
+- Keep AI dependencies optional so the regular MeloReel installation stays lightweight.
+
+## 0.4.0 - Listening analytics
+
+- Add playback-aware listening sessions and monthly analytics.
+- Record actual playhead progress rather than Play button clicks.
+- Ignore pauses and seek jumps, and checkpoint in-progress sessions.
+- Add monthly listening time, qualified plays, top tracks/artists/albums/genres and daily activity.
+
+## 0.3.2 - Playback signal test correction
+
+- Correct PySide6 signal meta-object assertions to pass strings rather than bytes.
+
+## 0.3.1 - Playback signal compatibility
+
+- Use 64-bit Qt signal types for media position and duration events.
+
+## 0.3.0 - Music playback engine
+
+- Add Qt Multimedia audio playback, persistent player controls and queue ordering.
+- Add shuffle, repeat modes and persistent local playlists.
+
+## 0.2.2 - MP4/AAC duration detection
+
+- Detect ISO-BMFF containers by signature, not extension.
+- Read MP4 audio-track duration and identify AAC files with misleading `.mp3` suffixes.
+
+## 0.2.0 - Music library
+
+- Add folder scanning, metadata extraction, artist/album cataloguing and artwork caching.
+- Add genre tag normalisation and incremental rescanning.
+
+## 0.1.0 - Project foundation
+
+- Add PySide6 application shell, SQLite persistence, configuration, logging and tests.

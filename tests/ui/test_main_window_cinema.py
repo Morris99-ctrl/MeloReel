@@ -1,0 +1,22 @@
+from pathlib import Path
+
+import pytest
+from PySide6.QtCore import Qt
+from PySide6.QtWidgets import QPushButton
+
+from meloreel.ui.main_window import MainWindow
+
+
+@pytest.mark.ui
+def test_cinema_navigation_opens_real_movie_library(qtbot, tmp_path: Path) -> None:
+    window = MainWindow(tmp_path / "meloreel.db")
+    qtbot.addWidget(window)
+    window.show()
+
+    button: QPushButton = window.navigation_buttons["Cinema"]
+    qtbot.mouseClick(button, Qt.MouseButton.LeftButton)
+
+    assert window.cinema_page is not None
+    assert window.page_stack.currentWidget() is window.cinema_page
+    assert window.cinema_page.movies_table.columnCount() == 6
+    assert window.cinema_page.objectName() == "cinemaPage"
