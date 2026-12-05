@@ -14,6 +14,9 @@
 - Replace the Home placeholder with live collection counts, recently added media and recent listening activity.
 - Add read-only dashboard queries, manual and navigation refresh, empty states and quick navigation actions.
 - Add unit and UI coverage for dashboard counts, ordering, availability filters and refresh behaviour.
+- Add dedicated Tracks, Albums and Artists browsing with album-artist aware grouping and exact collection drill-down.
+- Add music collection summary counts, contextual browse hints and clear empty states for zero-result views.
+- Improve album artwork sizing, browse-table proportions, row spacing and selection feedback.
 
 
 ## 0.6.0 - Cinema engine
