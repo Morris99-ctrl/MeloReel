@@ -11,6 +11,7 @@ The library scanner registers folders, extracts embedded metadata, normalises ex
 - [x] Project packaging and dependency configuration
 - [x] PySide6 desktop application shell
 - [x] Persisted startup-section and default music-volume preferences
+- [x] Home dashboard with collection totals, recent additions and listening activity
 - [x] Local SQLite database and application logging
 - [x] Automated unit and UI tests
 - [x] Music folder registration and background scanning
@@ -83,6 +84,10 @@ python -m meloreel
 ```powershell
 python -m pytest -q
 ```
+
+## Home dashboard
+
+Open **Home** for available track, artist, album, movie and playlist counts, registered library-folder totals, recently added music and movies, and recent listening sessions. The dashboard refreshes when you return to Home or use its **Refresh** button. It is read-only and uses the current local catalogue; it does not trigger scans or change media records. See [docs/HOME_DASHBOARD.md](docs/HOME_DASHBOARD.md) for count and history rules.
 
 ## Music library workflow
 
@@ -163,8 +168,9 @@ src/meloreel/
     database/   SQLite engine and SQLAlchemy models
     music/      Scanner, metadata, artwork, genre classifier/model manager, queue, playback and playlists
     analytics/  Listening session recorder and monthly reporting service
+    dashboard/  Read-only collection summary and recent-activity queries
     cinema/     Movie scanner, NFO metadata, local posters, video playback, subtitles and watch history
-    ui/         PySide6 windows, music/cinema/settings pages, analytics dashboard and persistent audio playback bar
+    ui/         PySide6 windows, home/music/cinema/settings pages, analytics dashboard and persistent audio playback bar
     main.py     Application entry point
 ```
 
