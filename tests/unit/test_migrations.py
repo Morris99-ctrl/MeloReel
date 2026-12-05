@@ -185,7 +185,9 @@ def test_legacy_database_with_unrecognised_schema_drift_is_not_stamped(
             columns = {
                 row[1] for row in backup.execute("PRAGMA table_info(tracks)").fetchall()
             }
-        assert "duration_seconds" in columns
+        # The backup must reflect the database exactly as it existed before
+        # adoption was attempted, including the unrecognised missing column.
+        assert "duration_seconds" not in columns
     finally:
         database.close()
 
