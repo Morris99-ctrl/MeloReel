@@ -118,6 +118,8 @@ class PlaylistService:
                         artwork_path=track.artwork_path or (track.album.artwork_path if track.album else None),
                         mime_type=track.mime_type,
                         codec=track.codec,
+                        disc_number=track.disc_number,
+                        track_number=track.track_number,
                     )
                 )
             return result
