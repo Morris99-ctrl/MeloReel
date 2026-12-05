@@ -20,6 +20,7 @@ from PySide6.QtWidgets import (
 from meloreel.analytics.tracker import PlaybackAnalyticsTracker
 from meloreel.core.preferences import AppPreferences, AppPreferencesService
 from meloreel.database.connection import Database
+from meloreel.ui.home.page import HomeDashboardPage
 from meloreel.music.playback import PlaybackController
 from meloreel.ui.analytics.page import AnalyticsPage
 from meloreel.ui.cinema.page import CinemaLibraryPage
@@ -59,6 +60,7 @@ class MainWindow(QMainWindow):
             self.database, self.playback_controller, self
         )
         self.player_bar = PlaybackBar(self.playback_controller, self)
+        self.home_page: HomeDashboardPage | None = None
         self.music_page: MusicLibraryPage | None = None
         self.analytics_page: AnalyticsPage | None = None
         self.cinema_page: CinemaLibraryPage | None = None
@@ -165,76 +167,11 @@ class MainWindow(QMainWindow):
                 self.page_stack.addWidget(self.settings_page)
                 continue
 
-            page = QWidget()
-            page.setObjectName("contentPage")
-            layout = QVBoxLayout(page)
-            layout.setContentsMargins(42, 38, 42, 36)
-            layout.setSpacing(16)
-
-            eyebrow = QLabel("MELOREEL  /  YOUR SPACE")
-            eyebrow.setObjectName("eyebrow")
-            title = QLabel("Welcome home")
-            title.setObjectName("pageTitle")
-            subtitle = QLabel("Your entertainment. Your collection. Your universe.")
-            subtitle.setObjectName("pageSubtitle")
-            subtitle.setWordWrap(True)
-
-            layout.addWidget(eyebrow)
-            layout.addWidget(title)
-            layout.addWidget(subtitle)
-            layout.addSpacing(18)
-            self._add_dashboard_cards(layout)
-            layout.addStretch(1)
-            self.page_stack.addWidget(page)
-
-    def _add_dashboard_cards(self, layout: QVBoxLayout) -> None:
-        cards = QHBoxLayout()
-        cards.setSpacing(16)
-        cards.addWidget(self._make_card("MUSIC", "A library for every track", "Your songs can now be indexed and organised."))
-        cards.addWidget(self._make_card("CINEMA", "Your personal movie shelf", "Your movie collection has a home."))
-        cards.addWidget(self._make_card("INSIGHTS", "Your entertainment, understood", "Explore monthly listening time, top tracks and favourite artists."))
-        layout.addLayout(cards)
-
-        status_card = QFrame()
-        status_card.setObjectName("statusCard")
-        status_layout = QVBoxLayout(status_card)
-        status_layout.setContentsMargins(22, 20, 22, 20)
-        status_heading = QLabel("FOUNDATION STATUS")
-        status_heading.setObjectName("cardEyebrow")
-        status_value = QLabel("Local database connected")
-        status_value.setObjectName("statusValue")
-        status_detail = QLabel("MeloReel is running locally. Your media files remain where they are.")
-        status_detail.setObjectName("cardDescription")
-        status_detail.setWordWrap(True)
-        status_layout.addWidget(status_heading)
-        status_layout.addWidget(status_value)
-        status_layout.addWidget(status_detail)
-        layout.addSpacing(12)
-        layout.addWidget(status_card)
-
-    @staticmethod
-    def _make_card(eyebrow_text: str, heading_text: str, description_text: str) -> QFrame:
-        card = QFrame()
-        card.setObjectName("featureCard")
-        card.setMinimumHeight(185)
-        card_layout = QVBoxLayout(card)
-        card_layout.setContentsMargins(20, 20, 20, 20)
-        card_layout.setSpacing(10)
-
-        eyebrow = QLabel(eyebrow_text)
-        eyebrow.setObjectName("cardEyebrow")
-        heading = QLabel(heading_text)
-        heading.setObjectName("cardHeading")
-        heading.setWordWrap(True)
-        description = QLabel(description_text)
-        description.setObjectName("cardDescription")
-        description.setWordWrap(True)
-
-        card_layout.addWidget(eyebrow)
-        card_layout.addWidget(heading)
-        card_layout.addWidget(description)
-        card_layout.addStretch(1)
-        return card
+            if name == "Home":
+                self.home_page = HomeDashboardPage(self.database, self)
+                self.home_page.navigate_requested.connect(self._show_page)
+                self.page_stack.addWidget(self.home_page)
+                continue
 
     def _show_page(self, page_name: str) -> None:
         page_index = next(
@@ -242,6 +179,8 @@ class MainWindow(QMainWindow):
             if name == page_name
         )
         self.page_stack.setCurrentIndex(page_index)
+        if page_name == "Home" and self.home_page is not None:
+            self.home_page.refresh()
         if page_name == "Analytics" and self.analytics_page is not None:
             self.analytics_page.refresh()
         for name, button in self.navigation_buttons.items():
