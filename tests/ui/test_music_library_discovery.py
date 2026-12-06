@@ -5,6 +5,7 @@ from PySide6.QtGui import QPixmap
 from PySide6.QtWidgets import QHeaderView
 
 from meloreel.database.connection import Database
+from meloreel.database.models import LibraryLocation, Track
 from meloreel.music.library import TrackListItem
 from meloreel.ui.music.library_page import MusicLibraryPage
 
@@ -358,6 +359,27 @@ def test_album_actions_play_and_add_full_album_in_disc_track_order(
             _track(20, "Other Album", "Aurora", "Other Album", "Rock"),
         ]
     )
+
+    # The page snapshot is intentionally in memory, but playlist insertion is
+    # backed by SQLite. Seed matching rows so the real PlaylistService can validate
+    # the track IDs instead of opening its user-facing error dialog.
+    with database.session() as session:
+        location = LibraryLocation(path=str(tmp_path / "music"), media_type="music")
+        session.add(location)
+        session.flush()
+        for track in page._all_tracks:
+            session.add(
+                Track(
+                    id=track.id,
+                    library_location_id=location.id,
+                    path=track.path,
+                    file_size=1,
+                    modified_at_ns=track.id,
+                    title=track.title,
+                    disc_number=track.disc_number,
+                    track_number=track.track_number,
+                )
+            )
 
     playlist_id = page.playlist_service.create_playlist("Album Order")
     page._refresh_playlists()
