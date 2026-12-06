@@ -69,7 +69,7 @@ class LibraryAuditDialog(QDialog):
 
         summary = QHBoxLayout()
         self.tracks_label = QLabel(f"Tracks inspected: {self.report.total_tracks:,}")
-        self.available_label = QLabel(f"Available: {self.report.available_tracks:,}")
+        self.available_label = QLabel(f"Indexed available: {self.report.available_tracks:,}")
         self.unavailable_label = QLabel(f"Unavailable: {self.report.unavailable_tracks:,}")
         self.duplicates_label = QLabel(
             f"Exact duplicate files: {self.report.duplicate_file_count:,}"
