@@ -91,6 +91,17 @@ def test_main_window_restores_queue_without_starting_audio(
         assert saved.track_ids == (first_id, third_id)
         assert saved.order == (1, 0)
         assert saved.current_position == 1
+
+        # Queue control changes are persisted through controller signals.
+        window.playback_controller.set_shuffle(False)
+        saved = queue_service.load()
+        assert saved.shuffle_enabled is False
+        assert saved.shuffle_current_queue is False
+        assert saved.order == (0, 1)
+        assert saved.current_position == 0
+
+        window.playback_controller.cycle_repeat_mode()
+        assert queue_service.load().repeat_mode is RepeatMode.ONE
     finally:
         window.close()
         database.close()
