@@ -112,6 +112,19 @@ FIELD_OPERATORS: dict[str, tuple[tuple[str, str], ...]] = {
 }
 
 
+SORT_OPTIONS = (
+    ("title", "Track title"),
+    ("artist", "Artist"),
+    ("album", "Album"),
+    ("year", "Release year"),
+    ("duration", "Duration"),
+    ("play_count", "Qualified plays"),
+    ("listened_time", "Listening time"),
+    ("last_played", "Last played"),
+    ("random", "Random"),
+)
+
+
 @dataclass(frozen=True, slots=True)
 class SmartPlaylistRule:
     field: str
@@ -126,6 +139,10 @@ class SmartPlaylistSummary:
     description: str | None
     match_all: bool
     rules: tuple[SmartPlaylistRule, ...]
+    minimum_matches: int | None = None
+    sort_by: str = "title"
+    sort_descending: bool = False
+    result_limit: int | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -243,10 +260,57 @@ def normalise_rules(
     return tuple(_normalise_rule(rule) for rule in rules)
 
 
-def _encode_rules(rules: tuple[SmartPlaylistRule, ...]) -> str:
+def _normalise_playlist_settings(
+    *,
+    rule_count: int,
+    minimum_matches: int | None = None,
+    sort_by: str = "title",
+    sort_descending: bool = False,
+    result_limit: int | None = None,
+) -> dict[str, Any]:
+    allowed_sorts = {key for key, _label in SORT_OPTIONS}
+    if not isinstance(sort_by, str) or sort_by not in allowed_sorts:
+        raise ValueError(f"Unsupported smart playlist sort field: {sort_by!r}.")
+    if not isinstance(sort_descending, bool):
+        raise ValueError("Smart playlist sort direction must be ascending or descending.")
+    if result_limit is not None and (
+        isinstance(result_limit, bool)
+        or not isinstance(result_limit, int)
+        or not 1 <= result_limit <= 5000
+    ):
+        raise ValueError("Smart playlist result limit must be between 1 and 5,000, or disabled.")
+    if minimum_matches is not None and (
+        isinstance(minimum_matches, bool)
+        or not isinstance(minimum_matches, int)
+        or not 1 <= minimum_matches <= rule_count
+    ):
+        raise ValueError("Minimum matching rules must be between 1 and the number of rules.")
+    return {
+        "minimum_matches": minimum_matches,
+        "sort_by": sort_by,
+        "sort_descending": sort_descending,
+        "result_limit": result_limit,
+    }
+
+
+def _encode_rules(
+    rules: tuple[SmartPlaylistRule, ...],
+    *,
+    minimum_matches: int | None = None,
+    sort_by: str = "title",
+    sort_descending: bool = False,
+    result_limit: int | None = None,
+) -> str:
+    settings = _normalise_playlist_settings(
+        rule_count=len(rules),
+        minimum_matches=minimum_matches,
+        sort_by=sort_by,
+        sort_descending=sort_descending,
+        result_limit=result_limit,
+    )
     return json.dumps(
         {
-            "version": 1,
+            "version": 2,
             "rules": [
                 {
                     "field": rule.field,
@@ -257,6 +321,7 @@ def _encode_rules(rules: tuple[SmartPlaylistRule, ...]) -> str:
                 }
                 for rule in rules
             ],
+            "options": settings,
         },
         ensure_ascii=False,
         separators=(",", ":"),
@@ -264,21 +329,39 @@ def _encode_rules(rules: tuple[SmartPlaylistRule, ...]) -> str:
     )
 
 
-def _decode_rules(raw: str) -> tuple[SmartPlaylistRule, ...]:
+def _decode_document(
+    raw: str,
+) -> tuple[tuple[SmartPlaylistRule, ...], dict[str, Any]]:
     try:
         document = json.loads(raw)
     except (TypeError, json.JSONDecodeError) as exc:
         raise RuntimeError("The saved smart playlist rules are invalid.") from exc
     if (
         not isinstance(document, dict)
-        or document.get("version") != 1
+        or type(document.get("version")) is not int
+        or document.get("version") not in {1, 2}
         or not isinstance(document.get("rules"), list)
     ):
         raise RuntimeError("The saved smart playlist uses an unsupported rule format.")
     try:
-        return normalise_rules(document["rules"])
+        rules = normalise_rules(document["rules"])
+        options = document.get("options", {}) if document["version"] == 2 else {}
+        if not isinstance(options, dict):
+            raise ValueError("Saved smart playlist options must be an object.")
+        settings = _normalise_playlist_settings(
+            rule_count=len(rules),
+            minimum_matches=options.get("minimum_matches"),
+            sort_by=options.get("sort_by", "title"),
+            sort_descending=options.get("sort_descending", False),
+            result_limit=options.get("result_limit"),
+        )
+        return rules, settings
     except ValueError as exc:
         raise RuntimeError(f"The saved smart playlist rules are invalid: {exc}") from exc
+
+
+def _decode_rules(raw: str) -> tuple[SmartPlaylistRule, ...]:
+    return _decode_document(raw)[0]
 
 
 def _escape_like(value: str) -> str:
@@ -381,6 +464,76 @@ def _condition(rule: SmartPlaylistRule):
     raise ValueError(f"Unsupported operator for {field}.")
 
 
+def _match_conditions(
+    conditions: list[Any],
+    *,
+    match_all: bool,
+    minimum_matches: int | None,
+):
+    if minimum_matches is None:
+        return and_(*conditions) if match_all else or_(*conditions)
+    matched_count = case((conditions[0], 1), else_=0)
+    for condition in conditions[1:]:
+        matched_count = matched_count + case((condition, 1), else_=0)
+    return matched_count >= minimum_matches
+
+
+def _sort_expression(sort_by: str):
+    if sort_by == "title":
+        return Track.title
+    if sort_by == "artist":
+        return (
+            select(Artist.name)
+            .where(Artist.id == Track.artist_id)
+            .correlate(Track)
+            .scalar_subquery()
+        )
+    if sort_by == "album":
+        return (
+            select(Album.title)
+            .where(Album.id == Track.album_id)
+            .correlate(Track)
+            .scalar_subquery()
+        )
+    if sort_by == "year":
+        return func.coalesce(Album.release_year, Track.release_year)
+    if sort_by == "duration":
+        return Track.duration_seconds
+    if sort_by == "play_count":
+        return (
+            select(func.count(ListeningSession.id))
+            .where(
+                ListeningSession.track_id == Track.id,
+                ListeningSession.qualified_play.is_(True),
+            )
+            .correlate(Track)
+            .scalar_subquery()
+        )
+    if sort_by == "listened_time":
+        return (
+            select(func.coalesce(func.sum(ListeningSession.listened_seconds), 0.0))
+            .where(
+                ListeningSession.track_id == Track.id,
+                ListeningSession.listened_seconds > 0,
+            )
+            .correlate(Track)
+            .scalar_subquery()
+        )
+    if sort_by == "last_played":
+        return (
+            select(func.max(ListeningSession.started_at))
+            .where(
+                ListeningSession.track_id == Track.id,
+                ListeningSession.listened_seconds > 0,
+            )
+            .correlate(Track)
+            .scalar_subquery()
+        )
+    if sort_by == "random":
+        return func.random()
+    raise ValueError(f"Unsupported smart playlist sort field: {sort_by}.")
+
+
 def _to_track_item(track: Track) -> TrackListItem:
     genre_links = sorted(track.track_genres, key=lambda item: item.genre.name.casefold())
     album = track.album
@@ -424,12 +577,17 @@ class SmartPlaylistService:
 
     @staticmethod
     def _summary(row: SmartPlaylist) -> SmartPlaylistSummary:
+        rules, settings = _decode_document(row.rules_json)
         return SmartPlaylistSummary(
             id=row.id,
             name=row.name,
             description=row.description,
             match_all=row.match_all,
-            rules=_decode_rules(row.rules_json),
+            rules=rules,
+            minimum_matches=settings["minimum_matches"],
+            sort_by=settings["sort_by"],
+            sort_descending=settings["sort_descending"],
+            result_limit=settings["result_limit"],
         )
 
     def create_smart_playlist(
@@ -439,12 +597,24 @@ class SmartPlaylistService:
         *,
         match_all: bool = True,
         description: str | None = None,
+        minimum_matches: int | None = None,
+        sort_by: str = "title",
+        sort_descending: bool = False,
+        result_limit: int | None = None,
     ) -> int:
         cleaned_name = _clean_name(name)
         cleaned_description = _clean_description(description)
         if not isinstance(match_all, bool):
             raise ValueError("Smart playlist matching mode must be AND or OR.")
         normalised = normalise_rules(rules)
+        settings = _normalise_playlist_settings(
+            rule_count=len(normalised),
+            minimum_matches=minimum_matches,
+            sort_by=sort_by,
+            sort_descending=sort_descending,
+            result_limit=result_limit,
+        )
+        effective_match_all = match_all if minimum_matches is None else False
         with self.database.session() as session:
             duplicate = session.scalar(
                 select(SmartPlaylist.id).where(
@@ -457,8 +627,8 @@ class SmartPlaylistService:
                 name=cleaned_name,
                 name_key=cleaned_name.casefold(),
                 description=cleaned_description,
-                match_all=match_all,
-                rules_json=_encode_rules(normalised),
+                match_all=effective_match_all,
+                rules_json=_encode_rules(normalised, **settings),
             )
             session.add(row)
             session.flush()
@@ -472,12 +642,24 @@ class SmartPlaylistService:
         *,
         match_all: bool = True,
         description: str | None = None,
+        minimum_matches: int | None = None,
+        sort_by: str = "title",
+        sort_descending: bool = False,
+        result_limit: int | None = None,
     ) -> bool:
         cleaned_name = _clean_name(name)
         cleaned_description = _clean_description(description)
         if not isinstance(match_all, bool):
             raise ValueError("Smart playlist matching mode must be AND or OR.")
         normalised = normalise_rules(rules)
+        settings = _normalise_playlist_settings(
+            rule_count=len(normalised),
+            minimum_matches=minimum_matches,
+            sort_by=sort_by,
+            sort_descending=sort_descending,
+            result_limit=result_limit,
+        )
+        effective_match_all = match_all if minimum_matches is None else False
         with self.database.session() as session:
             row = session.get(SmartPlaylist, playlist_id)
             if row is None:
@@ -493,8 +675,8 @@ class SmartPlaylistService:
             row.name = cleaned_name
             row.name_key = cleaned_name.casefold()
             row.description = cleaned_description
-            row.match_all = match_all
-            row.rules_json = _encode_rules(normalised)
+            row.match_all = effective_match_all
+            row.rules_json = _encode_rules(normalised, **settings)
             return True
 
     def get_smart_playlist(self, playlist_id: int) -> SmartPlaylistSummary | None:
@@ -523,7 +705,15 @@ class SmartPlaylistService:
         summary = self.get_smart_playlist(playlist_id)
         if summary is None:
             raise ValueError("The selected smart playlist no longer exists.")
-        return self.preview_rules(summary.rules, match_all=summary.match_all, limit=limit)
+        return self.preview_rules(
+            summary.rules,
+            match_all=summary.match_all,
+            minimum_matches=summary.minimum_matches,
+            limit=limit,
+            sort_by=summary.sort_by,
+            sort_descending=summary.sort_descending,
+            result_limit=summary.result_limit,
+        )
 
     def preview_rules(
         self,
@@ -531,6 +721,10 @@ class SmartPlaylistService:
         *,
         match_all: bool = True,
         limit: int | None = 500,
+        minimum_matches: int | None = None,
+        sort_by: str = "title",
+        sort_descending: bool = False,
+        result_limit: int | None = None,
     ) -> SmartPlaylistPreview:
         if not isinstance(match_all, bool):
             raise ValueError("Smart playlist matching mode must be AND or OR.")
@@ -539,8 +733,22 @@ class SmartPlaylistService:
         ):
             raise ValueError("Preview limit must be between 1 and 5,000 tracks, or None for all matches.")
         normalised = normalise_rules(rules)
+        settings = _normalise_playlist_settings(
+            rule_count=len(normalised),
+            minimum_matches=minimum_matches,
+            sort_by=sort_by,
+            sort_descending=sort_descending,
+            result_limit=result_limit,
+        )
         conditions = [_condition(rule) for rule in normalised]
-        combined = and_(*conditions) if match_all else or_(*conditions)
+        combined = _match_conditions(
+            conditions,
+            match_all=match_all if minimum_matches is None else False,
+            minimum_matches=settings["minimum_matches"],
+        )
+        effective_limit = min(
+            value for value in (limit, settings["result_limit"]) if value is not None
+        ) if limit is not None or settings["result_limit"] is not None else None
 
         options = (
             joinedload(Track.artist),
@@ -561,13 +769,26 @@ class SmartPlaylistService:
                 .outerjoin(Album, Track.album_id == Album.id)
                 .options(*options)
                 .where(Track.is_available.is_(True), combined)
-                .order_by(Track.title.collate("NOCASE"), Track.path)
             )
-            if limit is not None:
-                track_statement = track_statement.limit(limit)
+            if settings["sort_by"] == "random":
+                track_statement = track_statement.order_by(func.random())
+            else:
+                sort_expression = _sort_expression(settings["sort_by"])
+                ordered_expression = (
+                    sort_expression.desc()
+                    if settings["sort_descending"]
+                    else sort_expression.asc()
+                )
+                track_statement = track_statement.order_by(
+                    ordered_expression.nulls_last(),
+                    Track.title.collate("NOCASE"),
+                    Track.path,
+                )
+            if effective_limit is not None:
+                track_statement = track_statement.limit(effective_limit)
             tracks = session.scalars(track_statement).unique().all()
             return SmartPlaylistPreview(
                 tracks=tuple(_to_track_item(track) for track in tracks),
                 total_count=total_count,
-                truncated=limit is not None and total_count > len(tracks),
+                truncated=effective_limit is not None and total_count > len(tracks),
             )
