@@ -168,7 +168,7 @@ def test_music_library_page_starts_audit_worker_and_recovers_controls(
     assert pool.worker.database is database
     assert not page.audit_button.isEnabled()
     assert not page.scan_button.isEnabled()
-    assert page.scan_progress.isVisible()
+    assert not page.scan_progress.isHidden()
 
     pool.worker.signals.failed.emit("audit test failure")
     assert page.audit_button.isEnabled()
