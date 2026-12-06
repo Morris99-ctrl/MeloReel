@@ -85,6 +85,7 @@ class PlaybackController(QObject):
         current_position: int,
         *,
         shuffle_enabled: bool,
+        shuffle_current_queue: bool,
         repeat_mode: RepeatMode,
     ) -> None:
         """Restore a saved queue and controls without automatically playing audio."""
@@ -97,6 +98,7 @@ class PlaybackController(QObject):
             order,
             current_position,
             shuffle_enabled=shuffle_enabled,
+            shuffle_current_queue=shuffle_current_queue,
             repeat_mode=repeat_mode,
         )
         self.track_changed.emit(current)
