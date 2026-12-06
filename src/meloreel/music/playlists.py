@@ -12,6 +12,7 @@ from sqlalchemy.orm import joinedload, selectinload
 from meloreel.database.connection import Database
 from meloreel.database.models import Playlist, PlaylistTrack, Track, TrackGenre
 from meloreel.music.library import TrackListItem
+from meloreel.music.playlist_backup import PlaylistBackupPlaylist, PlaylistBackupTrack
 
 
 @dataclass(frozen=True, slots=True)
@@ -38,6 +39,17 @@ class PlaylistExportTrack:
     artist: str
     duration_seconds: float | None
     is_available: bool
+
+
+@dataclass(frozen=True, slots=True)
+class PlaylistRestoreSummary:
+    playlist_count: int
+    restored_track_count: int
+    missing_paths: tuple[str, ...]
+    duplicate_count: int
+    unavailable_count: int
+    renamed_playlist_count: int
+    playlist_ids: tuple[int, ...]
 
 
 def _path_key(value: str | Path) -> str:
@@ -191,6 +203,156 @@ class PlaylistService:
                 )
                 for entry in entries
             ]
+
+    def create_backup_snapshot(self) -> tuple[PlaylistBackupPlaylist, ...]:
+        """Capture every playlist and its ordered paths without filtering unavailable tracks."""
+
+        with self.database.session() as session:
+            playlists = session.scalars(
+                select(Playlist)
+                .options(
+                    selectinload(Playlist.entries)
+                    .joinedload(PlaylistTrack.track)
+                    .joinedload(Track.artist),
+                    selectinload(Playlist.entries)
+                    .joinedload(PlaylistTrack.track)
+                    .joinedload(Track.album),
+                )
+                .order_by(Playlist.name.collate("NOCASE"))
+            ).all()
+            snapshot: list[PlaylistBackupPlaylist] = []
+            for playlist in playlists:
+                entries = sorted(
+                    playlist.entries,
+                    key=lambda entry: (entry.position, entry.id),
+                )
+                snapshot.append(
+                    PlaylistBackupPlaylist(
+                        name=playlist.name,
+                        description=playlist.description,
+                        tracks=tuple(
+                            PlaylistBackupTrack(
+                                path=entry.track.path,
+                                title=entry.track.title,
+                                artist=(
+                                    entry.track.artist.name
+                                    if entry.track.artist is not None
+                                    else "Unknown Artist"
+                                ),
+                                album=(
+                                    entry.track.album.title
+                                    if entry.track.album is not None
+                                    else "Unknown Album"
+                                ),
+                                duration_seconds=entry.track.duration_seconds,
+                                is_available=entry.track.is_available,
+                            )
+                            for entry in entries
+                        ),
+                    )
+                )
+            return tuple(snapshot)
+
+    def restore_backup(
+        self,
+        playlists: list[PlaylistBackupPlaylist] | tuple[PlaylistBackupPlaylist, ...],
+    ) -> PlaylistRestoreSummary:
+        """Restore playlists transactionally, matching only tracks already in the library.
+
+        Existing playlists are never overwritten. Name conflicts receive a
+        deterministic " (Restored)" suffix. Known unavailable tracks remain
+        linked; paths absent from the current library are reported.
+        """
+
+        backup_playlists = tuple(playlists)
+        if not backup_playlists:
+            return PlaylistRestoreSummary(0, 0, (), 0, 0, 0, ())
+
+        with self.database.session() as session:
+            used_name_keys = set(session.scalars(select(Playlist.name_key)).all())
+            tracks_by_path = {
+                _path_key(row.path): (int(row.id), bool(row.is_available))
+                for row in session.execute(
+                    select(Track.id, Track.path, Track.is_available)
+                ).all()
+            }
+
+            playlist_ids: list[int] = []
+            missing_paths: list[str] = []
+            restored_track_count = 0
+            duplicate_count = 0
+            unavailable_count = 0
+            renamed_playlist_count = 0
+
+            def unique_name(requested_name: str) -> tuple[str, bool]:
+                cleaned = " ".join(requested_name.split()).strip()
+                if not cleaned:
+                    raise ValueError("Restored playlist names cannot be empty.")
+                if len(cleaned) > 160:
+                    raise ValueError("Restored playlist names cannot exceed 160 characters.")
+                if cleaned.casefold() not in used_name_keys:
+                    return cleaned, False
+
+                for index in range(1, 10000):
+                    suffix = " (Restored)" if index == 1 else f" (Restored {index})"
+                    candidate = f"{cleaned[: 160 - len(suffix)].rstrip()}{suffix}"
+                    if candidate.casefold() not in used_name_keys:
+                        return candidate, True
+                raise ValueError(f'Could not find a unique name for playlist "{cleaned}".')
+
+            for backup_playlist in backup_playlists:
+                restored_name, renamed = unique_name(backup_playlist.name)
+                name_key = restored_name.casefold()
+                used_name_keys.add(name_key)
+                if renamed:
+                    renamed_playlist_count += 1
+
+                playlist = Playlist(
+                    name=restored_name,
+                    name_key=name_key,
+                    description=backup_playlist.description,
+                )
+                session.add(playlist)
+                session.flush()
+
+                seen_paths: set[str] = set()
+                position = 0
+                for backup_track in backup_playlist.tracks:
+                    path_key = _path_key(backup_track.path)
+                    if path_key in seen_paths:
+                        duplicate_count += 1
+                        continue
+                    seen_paths.add(path_key)
+
+                    match = tracks_by_path.get(path_key)
+                    if match is None:
+                        missing_paths.append(backup_track.path)
+                        continue
+
+                    track_id, is_available = match
+                    session.add(
+                        PlaylistTrack(
+                            playlist_id=playlist.id,
+                            track_id=track_id,
+                            position=position,
+                        )
+                    )
+                    position += 1
+                    restored_track_count += 1
+                    if not is_available:
+                        unavailable_count += 1
+
+                playlist_ids.append(int(playlist.id))
+
+            return PlaylistRestoreSummary(
+                playlist_count=len(playlist_ids),
+                restored_track_count=restored_track_count,
+                missing_paths=tuple(missing_paths),
+                duplicate_count=duplicate_count,
+                unavailable_count=unavailable_count,
+                renamed_playlist_count=renamed_playlist_count,
+                playlist_ids=tuple(playlist_ids),
+            )
 
     def list_playlists(self) -> list[PlaylistSummary]:
         with self.database.session() as session:
