@@ -323,6 +323,26 @@ class MusicLibraryPage(QWidget):
         )
         self.artists_hint_label.setObjectName("musicBrowseHintLabel")
         artists_layout.addWidget(self.artists_hint_label)
+        artist_actions = QHBoxLayout()
+        artist_actions.setSpacing(9)
+        self.play_artist_button = QPushButton("▶  Play Artist")
+        self.play_artist_button.setObjectName("playArtistButton")
+        self.play_artist_button.setEnabled(False)
+        self.play_artist_button.setToolTip(
+            "Play the selected artist's full collection in release year, album, disc and track order, ignoring current filters."
+        )
+        self.play_artist_button.clicked.connect(self._play_selected_artist)
+        self.add_artist_to_playlist_button = QPushButton("Add Artist to Playlist")
+        self.add_artist_to_playlist_button.setObjectName("addArtistToPlaylistButton")
+        self.add_artist_to_playlist_button.setEnabled(False)
+        self.add_artist_to_playlist_button.setToolTip(
+            "Add the selected artist's full collection to the selected playlist in release year, album, disc and track order."
+        )
+        self.add_artist_to_playlist_button.clicked.connect(self._add_selected_artist_to_playlist)
+        artist_actions.addWidget(self.play_artist_button)
+        artist_actions.addWidget(self.add_artist_to_playlist_button)
+        artist_actions.addStretch(1)
+        artists_layout.addLayout(artist_actions)
         self.artists_empty_label = QLabel()
         self.artists_empty_label.setObjectName("musicEmptyStateLabel")
         self.artists_empty_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
@@ -339,6 +359,9 @@ class MusicLibraryPage(QWidget):
         self.artists_table.setSelectionMode(QTableWidget.SelectionMode.SingleSelection)
         self.artists_table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
         self.artists_table.cellDoubleClicked.connect(self._browse_artist_row)
+        self.artists_table.selectionModel().selectionChanged.connect(
+            self._update_artist_action_state
+        )
         self.artists_table.verticalHeader().setVisible(False)
         artists_header = self.artists_table.horizontalHeader()
         artists_header.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
@@ -822,6 +845,7 @@ class MusicLibraryPage(QWidget):
             else "Albums will appear here after your first music scan."
         )
         self._update_album_action_state()
+        self._update_artist_action_state()
 
     def _selected_album_key(self) -> tuple[str, str] | None:
         """Return the stable grouping key for the selected album row."""
@@ -896,6 +920,97 @@ class MusicLibraryPage(QWidget):
             f"Added {added:,} track(s) from {tracks[0].album} to the selected playlist."
             if added
             else f"All tracks from {tracks[0].album} are already in the selected playlist."
+        )
+
+    def _selected_artist_key(self) -> str | None:
+        """Return the stable grouping key for the selected artist row."""
+
+        selected_rows = self.artists_table.selectionModel().selectedRows()
+        if not selected_rows:
+            return None
+        item = self.artists_table.item(selected_rows[0].row(), 0)
+        if item is None:
+            return None
+        value = item.data(Qt.ItemDataRole.UserRole)
+        return str(value) if isinstance(value, str) and value else None
+
+    def _selected_artist_tracks(self) -> list[TrackListItem]:
+        """Return the selected artist's full collection in release and track order."""
+
+        artist_key = self._selected_artist_key()
+        if artist_key is None:
+            return []
+        tracks = [
+            track
+            for track in self._all_tracks
+            if (track.artist.strip() or "Unknown Artist").casefold() == artist_key
+        ]
+        album_years: dict[tuple[str, str], list[int]] = {}
+        for track in tracks:
+            album_key = (
+                (track.album_artist or track.artist or "Unknown Artist").strip().casefold(),
+                (track.album.strip() or "Unknown Album").casefold(),
+            )
+            if track.release_year is not None:
+                album_years.setdefault(album_key, []).append(track.release_year)
+
+        resolved_album_years = {
+            key: min(years) for key, years in album_years.items()
+        }
+
+        def sort_key(track: TrackListItem) -> tuple:
+            album_key = (
+                (track.album_artist or track.artist or "Unknown Artist").strip().casefold(),
+                (track.album.strip() or "Unknown Album").casefold(),
+            )
+            release_year = resolved_album_years.get(album_key)
+            return (
+                release_year is None,
+                release_year if release_year is not None else 0,
+                album_key[1],
+                album_key[0],
+                track.disc_number if track.disc_number is not None else 1,
+                track.track_number is None,
+                track.track_number if track.track_number is not None else 0,
+                track.title.casefold(),
+                track.path.casefold(),
+            )
+
+        tracks.sort(key=sort_key)
+        return tracks
+
+    def _update_artist_action_state(self, *_args) -> None:
+        has_artist = bool(self._selected_artist_tracks())
+        self.play_artist_button.setEnabled(has_artist)
+        self.add_artist_to_playlist_button.setEnabled(
+            has_artist and self.playlist_combo.currentData() is not None
+        )
+
+    def _play_selected_artist(self) -> None:
+        tracks = self._selected_artist_tracks()
+        if not tracks:
+            return
+        self.playback_controller.play_queue(tracks, 0, preserve_order=True)
+        self.status_label.setText(f"Playing artist: {tracks[0].artist}")
+
+    def _add_selected_artist_to_playlist(self) -> None:
+        playlist_id = self.playlist_combo.currentData()
+        tracks = self._selected_artist_tracks()
+        if playlist_id is None or not tracks:
+            self._update_artist_action_state()
+            return
+        try:
+            added = self.playlist_service.add_tracks(
+                int(playlist_id), [track.id for track in tracks]
+            )
+        except ValueError as exc:
+            QMessageBox.warning(self, "Could not update playlist", str(exc))
+            return
+        self._refresh_playlists()
+        self.status_label.setText(
+            f"Added {added:,} track(s) by {tracks[0].artist} to the selected playlist."
+            if added
+            else f"All tracks by {tracks[0].artist} are already in the selected playlist."
         )
 
     def _browse_artist_row(self, row: int, _column: int) -> None:
@@ -989,6 +1104,7 @@ class MusicLibraryPage(QWidget):
             self.playlist_combo.setCurrentIndex(selected_index)
         self.playlist_combo.blockSignals(False)
         self._update_album_action_state()
+        self._update_artist_action_state()
 
     def _create_playlist(self) -> None:
         name, accepted = QInputDialog.getText(self, "Create playlist", "Playlist name:")
