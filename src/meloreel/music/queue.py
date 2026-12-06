@@ -56,6 +56,11 @@ class PlaybackQueue(Generic[T]):
         """Indexes into tracks that describe the current playback order."""
         return tuple(self._order)
 
+    @property
+    def shuffle_current_queue(self) -> bool:
+        """Whether repeat-all should reshuffle this queue at the next cycle."""
+        return self._shuffle_current_queue
+
     def restore_state(
         self,
         tracks: list[T],
@@ -63,6 +68,7 @@ class PlaybackQueue(Generic[T]):
         current_position: int,
         *,
         shuffle_enabled: bool,
+        shuffle_current_queue: bool,
         repeat_mode: RepeatMode,
     ) -> T | None:
         """Restore an exact queue snapshot without starting media playback."""
@@ -83,12 +89,14 @@ class PlaybackQueue(Generic[T]):
             raise IndexError("an empty queue must use current_position -1")
         if not isinstance(shuffle_enabled, bool):
             raise ValueError("shuffle_enabled must be a boolean")
+        if not isinstance(shuffle_current_queue, bool):
+            raise ValueError("shuffle_current_queue must be a boolean")
 
         self._tracks = list(tracks)
         self._order = list(indexes)
         self._order_position = current_position
         self.shuffle_enabled = shuffle_enabled
-        self._shuffle_current_queue = shuffle_enabled
+        self._shuffle_current_queue = shuffle_current_queue
         self.repeat_mode = RepeatMode(repeat_mode)
         return self.current_track
 
