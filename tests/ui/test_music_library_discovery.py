@@ -449,3 +449,132 @@ def test_album_actions_require_a_selected_album_and_playlist(
     assert not page.play_album_button.isEnabled()
     assert not page.add_album_to_playlist_button.isEnabled()
     database.close()
+
+@pytest.mark.ui
+def test_artist_actions_play_and_add_full_collection_in_release_order(
+    qtbot,
+    tmp_path: Path,
+) -> None:
+    database = Database.from_path(tmp_path / "meloreel.db")
+    database.initialize()
+    playback = RecordingPlaybackController()
+    page = MusicLibraryPage(
+        database,
+        tmp_path / "artwork",
+        playback_controller=playback,
+    )
+    qtbot.addWidget(page)
+
+    page._populate_tracks(
+        [
+            _track(
+                10, "Late Cut", "Aurora", "Neon City", "Electronic",
+                release_year=2024, disc_number=1, track_number=2,
+            ),
+            _track(
+                11, "Opening", "Aurora", "Neon City", "Electronic",
+                release_year=2024, disc_number=1, track_number=1,
+            ),
+            _track(
+                12, "Earlier Single", "Aurora", "After Hours", "Pop",
+                release_year=2021, disc_number=1, track_number=1,
+            ),
+            _track(
+                13, "Second Disc", "Aurora", "Neon City", "Electronic",
+                release_year=2024, disc_number=2, track_number=1,
+            ),
+            _track(
+                14, "Compilation Appearance", "Aurora", "Various Hits", "Pop",
+                album_artist="Various Artists", release_year=2023,
+                disc_number=1, track_number=10,
+            ),
+            _track(20, "Different Artist", "Harbor", "Ambient Works", "Ambient",
+                   release_year=2020, disc_number=1, track_number=1),
+        ]
+    )
+
+    # Artist actions use the in-memory catalogue, while playlist insertion validates
+    # IDs against SQLite. Seed all tracks so the real playlist service is exercised.
+    with database.session() as session:
+        location = LibraryLocation(path=str(tmp_path / "music"), media_type="music")
+        session.add(location)
+        session.flush()
+        for track in page._all_tracks:
+            session.add(
+                Track(
+                    id=track.id,
+                    library_location_id=location.id,
+                    path=track.path,
+                    file_size=1,
+                    modified_at_ns=track.id,
+                    title=track.title,
+                    disc_number=track.disc_number,
+                    track_number=track.track_number,
+                )
+            )
+
+    playlist_id = page.playlist_service.create_playlist("Artist Order")
+    page._refresh_playlists()
+    page.playlist_combo.setCurrentIndex(page.playlist_combo.findData(playlist_id))
+
+    # Search narrows the visible artist row to one matching track. Actions must
+    # still use the complete collection belonging to that artist.
+    page.search_edit.setText("Late Cut")
+    assert page.artists_table.rowCount() == 1
+    assert page.artists_table.item(0, 0).text() == "Aurora"
+    page.artists_table.selectRow(0)
+
+    assert page.play_artist_button.isEnabled()
+    assert page.add_artist_to_playlist_button.isEnabled()
+
+    expected_ids = [12, 14, 11, 10, 13]
+    page.play_artist_button.click()
+    assert [track.id for track in playback.played_tracks] == expected_ids
+    assert playback.start_index == 0
+    assert playback.preserve_order is True
+
+    page.add_artist_to_playlist_button.click()
+    playlist_tracks = page.playlist_service.list_tracks(playlist_id)
+    assert [track.id for track in playlist_tracks] == expected_ids
+    assert "Added 5 track(s)" in page.status_label.text()
+
+    # Repeating the action should not create duplicate playlist entries.
+    page.add_artist_to_playlist_button.click()
+    assert [track.id for track in page.playlist_service.list_tracks(playlist_id)] == expected_ids
+    assert "already in the selected playlist" in page.status_label.text()
+    database.close()
+
+
+@pytest.mark.ui
+def test_artist_actions_require_a_selected_artist_and_playlist(
+    qtbot,
+    tmp_path: Path,
+) -> None:
+    database = Database.from_path(tmp_path / "meloreel.db")
+    database.initialize()
+    page = MusicLibraryPage(database, tmp_path / "artwork")
+    qtbot.addWidget(page)
+
+    assert not page.play_artist_button.isEnabled()
+    assert not page.add_artist_to_playlist_button.isEnabled()
+
+    page._populate_tracks(
+        [_track(1, "Night Drive", "Aurora", "Neon City", "Electronic")]
+    )
+    assert not page.play_artist_button.isEnabled()
+    assert not page.add_artist_to_playlist_button.isEnabled()
+
+    page.artists_table.selectRow(0)
+    assert page.play_artist_button.isEnabled()
+    assert not page.add_artist_to_playlist_button.isEnabled()
+
+    playlist_id = page.playlist_service.create_playlist("Road Trip")
+    page._refresh_playlists()
+    page.playlist_combo.setCurrentIndex(page.playlist_combo.findData(playlist_id))
+    assert page.add_artist_to_playlist_button.isEnabled()
+
+    page.search_edit.setText("does not exist")
+    assert page.artists_table.rowCount() == 0
+    assert not page.play_artist_button.isEnabled()
+    assert not page.add_artist_to_playlist_button.isEnabled()
+    database.close()
