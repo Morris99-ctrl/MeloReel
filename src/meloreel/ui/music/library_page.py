@@ -54,6 +54,7 @@ class MusicLibraryPage(QWidget):
         self.playback_controller = playback_controller or PlaybackController(self)
         self._tracks_by_id: dict[int, TrackListItem] = {}
         self._all_tracks: list[TrackListItem] = []
+        self._playlist_tracks: list[TrackListItem] = []
         self._browse_filter: tuple[str, ...] | None = None
         self.thread_pool = QThreadPool(self)
         self._active_worker: ScanWorker | None = None
@@ -145,8 +146,7 @@ class MusicLibraryPage(QWidget):
         self.playlist_combo = QComboBox()
         self.playlist_combo.setObjectName("musicPlaylistCombo")
         self.playlist_combo.setMinimumWidth(180)
-        self.playlist_combo.currentIndexChanged.connect(self._update_album_action_state)
-        self.playlist_combo.currentIndexChanged.connect(self._update_artist_action_state)
+        self.playlist_combo.currentIndexChanged.connect(self._on_playlist_selection_changed)
         self.add_to_playlist_button = QPushButton("Add Selected")
         self.add_to_playlist_button.setObjectName("addToPlaylistButton")
         self.add_to_playlist_button.clicked.connect(self._add_selected_to_playlist)
@@ -160,14 +160,27 @@ class MusicLibraryPage(QWidget):
         playlist_actions.setSpacing(9)
         self.play_playlist_button = QPushButton("Play Playlist")
         self.play_playlist_button.setObjectName("playPlaylistButton")
+        self.play_playlist_button.setEnabled(False)
         self.play_playlist_button.clicked.connect(self._play_selected_playlist)
+        self.move_playlist_track_up_button = QPushButton("Move Up")
+        self.move_playlist_track_up_button.setObjectName("movePlaylistTrackUpButton")
+        self.move_playlist_track_up_button.setEnabled(False)
+        self.move_playlist_track_up_button.clicked.connect(lambda: self._move_selected_playlist_track(-1))
+        self.move_playlist_track_down_button = QPushButton("Move Down")
+        self.move_playlist_track_down_button.setObjectName("movePlaylistTrackDownButton")
+        self.move_playlist_track_down_button.setEnabled(False)
+        self.move_playlist_track_down_button.clicked.connect(lambda: self._move_selected_playlist_track(1))
         self.remove_from_playlist_button = QPushButton("Remove Selected")
         self.remove_from_playlist_button.setObjectName("removeFromPlaylistButton")
+        self.remove_from_playlist_button.setEnabled(False)
         self.remove_from_playlist_button.clicked.connect(self._remove_selected_from_playlist)
         self.delete_playlist_button = QPushButton("Delete Playlist")
         self.delete_playlist_button.setObjectName("deletePlaylistButton")
+        self.delete_playlist_button.setEnabled(False)
         self.delete_playlist_button.clicked.connect(self._delete_selected_playlist)
         playlist_actions.addWidget(self.play_playlist_button)
+        playlist_actions.addWidget(self.move_playlist_track_up_button)
+        playlist_actions.addWidget(self.move_playlist_track_down_button)
         playlist_actions.addWidget(self.remove_from_playlist_button)
         playlist_actions.addWidget(self.delete_playlist_button)
         playlist_actions.addStretch(1)
@@ -372,6 +385,47 @@ class MusicLibraryPage(QWidget):
         artists_header.resizeSection(2, 96)
         artists_layout.addWidget(self.artists_table)
         self._artists_tab_index = self.browse_tabs.addTab(artists_frame, "Artists")
+
+        playlist_frame = QFrame()
+        playlist_frame.setObjectName("musicTableFrame")
+        playlist_layout = QVBoxLayout(playlist_frame)
+        playlist_layout.setContentsMargins(12, 12, 12, 12)
+        self.playlist_tracks_hint_label = QLabel(
+            "Select a playlist above. Double click a track to play from that position, or use Move Up and Move Down to change its order."
+        )
+        self.playlist_tracks_hint_label.setObjectName("musicBrowseHintLabel")
+        self.playlist_tracks_hint_label.setWordWrap(True)
+        playlist_layout.addWidget(self.playlist_tracks_hint_label)
+        self.playlist_tracks_empty_label = QLabel(
+            "Create or select a playlist to browse its tracks."
+        )
+        self.playlist_tracks_empty_label.setObjectName("musicEmptyStateLabel")
+        self.playlist_tracks_empty_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        playlist_layout.addWidget(self.playlist_tracks_empty_label)
+        self.playlist_tracks_table = QTableWidget(0, 4)
+        self.playlist_tracks_table.setObjectName("musicPlaylistTracksTable")
+        self.playlist_tracks_table.setHorizontalHeaderLabels(["#", "Track", "Artist", "Album"])
+        self.playlist_tracks_table.setAlternatingRowColors(True)
+        self.playlist_tracks_table.setShowGrid(False)
+        self.playlist_tracks_table.setWordWrap(False)
+        self.playlist_tracks_table.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
+        self.playlist_tracks_table.setSelectionMode(QTableWidget.SelectionMode.ExtendedSelection)
+        self.playlist_tracks_table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
+        self.playlist_tracks_table.cellDoubleClicked.connect(self._play_selected_playlist_row)
+        self.playlist_tracks_table.selectionModel().selectionChanged.connect(
+            self._update_playlist_action_state
+        )
+        self.playlist_tracks_table.verticalHeader().setVisible(False)
+        playlist_header = self.playlist_tracks_table.horizontalHeader()
+        playlist_header.setSectionResizeMode(0, QHeaderView.ResizeMode.Fixed)
+        playlist_header.resizeSection(0, 58)
+        playlist_header.setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
+        playlist_header.setSectionResizeMode(2, QHeaderView.ResizeMode.Interactive)
+        playlist_header.resizeSection(2, 180)
+        playlist_header.setSectionResizeMode(3, QHeaderView.ResizeMode.Interactive)
+        playlist_header.resizeSection(3, 180)
+        playlist_layout.addWidget(self.playlist_tracks_table)
+        self._playlist_tab_index = self.browse_tabs.addTab(playlist_frame, "Playlist")
 
         layout.addWidget(self.browse_tabs, 1)
 
@@ -1090,6 +1144,80 @@ class MusicLibraryPage(QWidget):
         self.playback_controller.play_queue(tracks, start_index)
         self.status_label.setText(f"Playing: {tracks[start_index].title}")
 
+    def _on_playlist_selection_changed(self, *_args) -> None:
+        self._update_album_action_state()
+        self._update_artist_action_state()
+        self._refresh_playlist_tracks()
+
+    def _refresh_playlist_tracks(self) -> None:
+        playlist_id = self.playlist_combo.currentData()
+        self._playlist_tracks = (
+            self.playlist_service.list_tracks(int(playlist_id))
+            if playlist_id is not None
+            else []
+        )
+        self.playlist_tracks_table.setSortingEnabled(False)
+        self.playlist_tracks_table.clearSelection()
+        self.playlist_tracks_table.setRowCount(len(self._playlist_tracks))
+        for row, track in enumerate(self._playlist_tracks):
+            order_item = QTableWidgetItem(str(row + 1))
+            order_item.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
+            title_item = QTableWidgetItem(track.title)
+            title_item.setData(Qt.ItemDataRole.UserRole, track.id)
+            title_item.setToolTip(track.path)
+            cells = (
+                order_item,
+                title_item,
+                QTableWidgetItem(track.artist),
+                QTableWidgetItem(track.album),
+            )
+            for column, item in enumerate(cells):
+                self.playlist_tracks_table.setItem(row, column, item)
+        self.playlist_tracks_empty_label.setVisible(not self._playlist_tracks)
+        if playlist_id is None:
+            self.playlist_tracks_empty_label.setText(
+                "Create or select a playlist to browse its tracks."
+            )
+        else:
+            self.playlist_tracks_empty_label.setText(
+                "This playlist is empty. Add tracks from the Tracks, Albums or Artists tabs."
+            )
+        self.browse_tabs.setTabText(
+            self._playlist_tab_index, f"Playlist ({len(self._playlist_tracks):,})"
+        )
+        self._update_playlist_action_state()
+
+    def _selected_playlist_rows(self) -> list[int]:
+        return sorted(
+            {index.row() for index in self.playlist_tracks_table.selectionModel().selectedRows()}
+        )
+
+    def _selected_playlist_track_ids(self) -> list[int]:
+        selected: list[int] = []
+        for row in self._selected_playlist_rows():
+            item = self.playlist_tracks_table.item(row, 1)
+            if item is not None:
+                track_id = item.data(Qt.ItemDataRole.UserRole)
+                if track_id is not None:
+                    selected.append(int(track_id))
+        return selected
+
+    def _update_playlist_action_state(self, *_args) -> None:
+        has_playlist = self.playlist_combo.currentData() is not None
+        selected_rows = self._selected_playlist_rows()
+        single_row = selected_rows[0] if len(selected_rows) == 1 else None
+        self.play_playlist_button.setEnabled(has_playlist and bool(self._playlist_tracks))
+        self.delete_playlist_button.setEnabled(has_playlist)
+        self.remove_from_playlist_button.setEnabled(has_playlist and bool(selected_rows))
+        self.move_playlist_track_up_button.setEnabled(
+            has_playlist and single_row is not None and single_row > 0
+        )
+        self.move_playlist_track_down_button.setEnabled(
+            has_playlist
+            and single_row is not None
+            and single_row < len(self._playlist_tracks) - 1
+        )
+
     def _refresh_playlists(self) -> None:
         current_id = self.playlist_combo.currentData() if hasattr(self, "playlist_combo") else None
         playlists = self.playlist_service.list_playlists()
@@ -1104,8 +1232,7 @@ class MusicLibraryPage(QWidget):
         if selected_index >= 0:
             self.playlist_combo.setCurrentIndex(selected_index)
         self.playlist_combo.blockSignals(False)
-        self._update_album_action_state()
-        self._update_artist_action_state()
+        self._on_playlist_selection_changed()
 
     def _create_playlist(self) -> None:
         name, accepted = QInputDialog.getText(self, "Create playlist", "Playlist name:")
@@ -1141,20 +1268,35 @@ class MusicLibraryPage(QWidget):
 
     def _remove_selected_from_playlist(self) -> None:
         playlist_id = self.playlist_combo.currentData()
-        selected_ids = self._selected_track_ids()
+        selected_ids = self._selected_playlist_track_ids()
         if playlist_id is None or not selected_ids:
-            QMessageBox.information(
-                self,
-                "Choose a playlist and tracks",
-                "Select a playlist and one or more tracks to remove from it.",
-            )
             return
         removed = sum(
             self.playlist_service.remove_track(int(playlist_id), track_id)
             for track_id in selected_ids
         )
         self._refresh_playlists()
-        self.status_label.setText(f"Removed {removed} track(s) from the selected playlist.")
+        self.status_label.setText(f"Removed {removed:,} track(s) from the selected playlist.")
+
+    def _move_selected_playlist_track(self, offset: int) -> None:
+        playlist_id = self.playlist_combo.currentData()
+        selected_ids = self._selected_playlist_track_ids()
+        if playlist_id is None or len(selected_ids) != 1:
+            self._update_playlist_action_state()
+            return
+        track_id = selected_ids[0]
+        moved = self.playlist_service.move_track(int(playlist_id), track_id, offset)
+        if not moved:
+            self._update_playlist_action_state()
+            return
+        self._refresh_playlist_tracks()
+        row = next(
+            (index for index, track in enumerate(self._playlist_tracks) if track.id == track_id),
+            None,
+        )
+        if row is not None:
+            self.playlist_tracks_table.selectRow(row)
+        self.status_label.setText("Playlist order updated.")
 
     def _delete_selected_playlist(self) -> None:
         playlist_id = self.playlist_combo.currentData()
@@ -1180,12 +1322,20 @@ class MusicLibraryPage(QWidget):
         if playlist_id is None:
             QMessageBox.information(self, "Choose a playlist", "Select a playlist to play.")
             return
-        tracks = self.playlist_service.list_tracks(int(playlist_id))
+        tracks = list(self._playlist_tracks)
         if not tracks:
             self.status_label.setText("This playlist has no available tracks yet.")
             return
         self.playback_controller.play_queue(tracks, 0)
         self.status_label.setText(f"Playing playlist: {self.playlist_combo.currentText()}")
+
+    def _play_selected_playlist_row(self, row: int, _column: int) -> None:
+        if not 0 <= row < len(self._playlist_tracks):
+            return
+        self.playback_controller.play_queue(self._playlist_tracks, row)
+        self.status_label.setText(
+            f"Playing from playlist: {self._playlist_tracks[row].title}"
+        )
 
     def _choose_music_folder(self) -> None:
         directory = QFileDialog.getExistingDirectory(self, "Select a Music Folder", str(Path.home()))

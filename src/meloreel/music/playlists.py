@@ -137,6 +137,44 @@ class PlaylistService:
             session.delete(entry)
             return True
 
+    def move_track(self, playlist_id: int, track_id: int, offset: int) -> bool:
+        """Move an available playlist track one position up or down.
+
+        Unavailable entries keep their stored positions. The visible tracks swap
+        their existing position slots, so hidden files are never discarded or
+        silently reordered as a side effect.
+        """
+
+        if offset not in (-1, 1):
+            raise ValueError("Playlist movement offset must be -1 or 1.")
+        with self.database.session() as session:
+            if session.get(Playlist, playlist_id) is None:
+                return False
+            entries = session.scalars(
+                select(PlaylistTrack)
+                .join(PlaylistTrack.track)
+                .where(
+                    PlaylistTrack.playlist_id == playlist_id,
+                    Track.is_available.is_(True),
+                )
+                .order_by(PlaylistTrack.position, PlaylistTrack.id)
+            ).all()
+            current_index = next(
+                (index for index, entry in enumerate(entries) if entry.track_id == track_id),
+                None,
+            )
+            if current_index is None:
+                return False
+            target_index = current_index + offset
+            if not 0 <= target_index < len(entries):
+                return False
+            current_entry = entries[current_index]
+            target_entry = entries[target_index]
+            current_position = current_entry.position
+            current_entry.position = target_entry.position
+            target_entry.position = current_position
+            return True
+
     def delete_playlist(self, playlist_id: int) -> bool:
         with self.database.session() as session:
             playlist = session.get(Playlist, playlist_id)
