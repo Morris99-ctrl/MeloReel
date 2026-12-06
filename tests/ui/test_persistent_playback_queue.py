@@ -60,6 +60,7 @@ def test_main_window_restores_queue_without_starting_audio(
             shuffle_enabled=True,
             shuffle_current_queue=True,
             repeat_mode=RepeatMode.ALL,
+            position_ms=37_000,
         )
     )
 
@@ -77,6 +78,8 @@ def test_main_window_restores_queue_without_starting_audio(
         assert queue.current_track.id == first_id
         assert queue.shuffle_enabled is True
         assert queue.repeat_mode is RepeatMode.ALL
+        assert window.playback_controller.resume_position_ms == 37_000
+        assert window.player_bar.position_label.text() == "0:37"
         assert window.player_bar.track_title_label.text() == "Track 0"
         assert window.player_bar.play_pause_button.text() == "▶"
         assert window.playback_controller.player.source().isEmpty()
@@ -91,6 +94,7 @@ def test_main_window_restores_queue_without_starting_audio(
         assert saved.track_ids == (first_id, third_id)
         assert saved.order == (1, 0)
         assert saved.current_position == 1
+        assert saved.position_ms == 37_000
 
         # Queue control changes are persisted through controller signals.
         window.playback_controller.set_shuffle(False)
@@ -99,6 +103,7 @@ def test_main_window_restores_queue_without_starting_audio(
         assert saved.shuffle_current_queue is False
         assert saved.order == (0, 1)
         assert saved.current_position == 0
+        assert saved.position_ms == 37_000
 
         window.playback_controller.cycle_repeat_mode()
         assert queue_service.load().repeat_mode is RepeatMode.ONE
@@ -138,6 +143,7 @@ def test_missing_current_queue_track_advances_to_next_available_entry(
         assert queue.order_indices == (1, 0)
         assert queue.current_order_position == 0
         assert queue.current_track.id == third_id
+        assert window.playback_controller.resume_position_ms == 0
         assert queue.repeat_mode is RepeatMode.ONE
         assert window.player_bar.track_title_label.text() == "Track 2"
         assert window.playback_controller.player.source().isEmpty()

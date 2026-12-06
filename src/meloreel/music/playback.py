@@ -38,10 +38,12 @@ class PlaybackController(QObject):
         self.player.setAudioOutput(self.audio_output)
         self.queue = PlaybackQueue()
         self._volume_percent = 70
+        self._resume_position_ms = 0
+        self._pending_start_position_ms: int | None = None
         self.audio_output.setVolume(self._volume_percent / 100)
 
         self.player.playbackStateChanged.connect(self._on_playback_state_changed)
-        self.player.positionChanged.connect(self.position_changed)
+        self.player.positionChanged.connect(self._on_position_updated)
         self.player.durationChanged.connect(self.duration_changed)
         self.player.mediaStatusChanged.connect(self._on_media_status_changed)
         self.player.errorOccurred.connect(self._on_error_occurred)
@@ -75,6 +77,8 @@ class PlaybackController(QObject):
             start_index,
             shuffle=False if preserve_order else None,
         )
+        self._resume_position_ms = 0
+        self._pending_start_position_ms = None
         self._emit_queue_changed()
         self._load_current(autoplay=True)
 
@@ -87,12 +91,15 @@ class PlaybackController(QObject):
         shuffle_enabled: bool,
         shuffle_current_queue: bool,
         repeat_mode: RepeatMode,
+        resume_position_ms: int = 0,
     ) -> None:
         """Restore a saved queue and controls without automatically playing audio."""
 
         self.track_changing.emit()
         self.player.stop()
         self.player.setSource(QUrl())
+        self._resume_position_ms = max(0, int(resume_position_ms))
+        self._pending_start_position_ms = None
         current = self.queue.restore_state(
             tracks,
             order,
@@ -105,14 +112,34 @@ class PlaybackController(QObject):
         self._emit_queue_changed()
         self.shuffle_changed.emit(self.queue.shuffle_enabled)
         self.repeat_changed.emit(self.queue.repeat_mode.value)
-        self.position_changed.emit(0)
+        self.position_changed.emit(self._resume_position_ms)
         self.duration_changed.emit(0)
+
+    @property
+    def resume_position_ms(self) -> int:
+        """Last known playhead position for the selected queue track."""
+
+        return self._resume_position_ms
+
+    def set_resume_position_ms(self, position_ms: int) -> None:
+        """Update the saved playhead without requiring a loaded media source."""
+
+        self._resume_position_ms = max(0, int(position_ms))
+        self.position_changed.emit(self._resume_position_ms)
 
     def play(self) -> None:
         if self.queue.current_track is None:
             return
+        if self._pending_start_position_ms is not None:
+            if self.player.mediaStatus() in (
+                QMediaPlayer.MediaStatus.LoadedMedia,
+                QMediaPlayer.MediaStatus.BufferedMedia,
+            ):
+                self._start_pending_resume()
+            return
         if self.player.source().isEmpty():
-            self._load_current(autoplay=True)
+            resume_position = self._resume_position_ms
+            self._load_current(autoplay=True, start_position_ms=resume_position)
             return
         self.player.play()
 
@@ -123,11 +150,16 @@ class PlaybackController(QObject):
             self.play()
 
     def pause(self) -> None:
+        self._resume_position_ms = max(0, int(self.player.position()))
         self.player.pause()
 
     def stop(self) -> None:
+        self._resume_position_ms = 0
+        self._pending_start_position_ms = None
         self.track_changing.emit()
         self.player.stop()
+        if not self.player.source().isEmpty():
+            self.player.setPosition(0)
 
     def move_queue_item(self, order_position: int, target_position: int) -> None:
         """Reorder one displayed queue item without interrupting current playback."""
@@ -140,6 +172,9 @@ class PlaybackController(QObject):
 
         removing_current = self.queue.current_order_position == order_position
         was_playing = self.player.playbackState() == QMediaPlayer.PlaybackState.PlayingState
+        if removing_current:
+            self._resume_position_ms = 0
+            self._pending_start_position_ms = None
         self.queue.remove(order_position)
         if not self.queue.tracks:
             self.clear_queue()
@@ -152,8 +187,10 @@ class PlaybackController(QObject):
     def next_track(self) -> None:
         track = self.queue.next_track()
         if track is None:
+            self._resume_position_ms = 0
             self.player.stop()
             return
+        self._resume_position_ms = 0
         self._emit_queue_changed()
         self._load_current(autoplay=True)
 
@@ -164,14 +201,17 @@ class PlaybackController(QObject):
             return
         track = self.queue.previous_track()
         if track is None:
+            self._resume_position_ms = 0
             self.player.setPosition(0)
             return
+        self._resume_position_ms = 0
         self._emit_queue_changed()
         self._load_current(autoplay=True)
 
     def seek(self, position_ms: int) -> None:
         if self.player.isSeekable():
             position = max(0, min(int(position_ms), self.player.duration()))
+            self._resume_position_ms = position
             self.player.setPosition(position)
             self.seeked.emit(position)
 
@@ -195,31 +235,76 @@ class PlaybackController(QObject):
         self.player.stop()
         self.player.setSource(QUrl())
         self.queue.clear()
+        self._resume_position_ms = 0
+        self._pending_start_position_ms = None
         self.track_changed.emit(None)
         self._emit_queue_changed()
         self.position_changed.emit(0)
         self.duration_changed.emit(0)
 
-    def _load_current(self, *, autoplay: bool) -> None:
+    def _load_current(
+        self,
+        *,
+        autoplay: bool,
+        start_position_ms: int = 0,
+    ) -> None:
         track = self.queue.current_track
+        self._resume_position_ms = max(0, int(start_position_ms))
+        self._pending_start_position_ms = (
+            self._resume_position_ms if autoplay and self._resume_position_ms > 0 else None
+        )
         self.track_changing.emit()
         self.player.stop()
         if track is None:
+            self._resume_position_ms = 0
+            self._pending_start_position_ms = None
             self.track_changed.emit(None)
             return
         path = Path(track.path).expanduser()
         self.duration_changed.emit(0)
         self.track_changed.emit(track)
         if not path.is_file():
+            self._resume_position_ms = 0
+            self._pending_start_position_ms = None
             self.player.setSource(QUrl())
             message = f"This audio file is no longer available: {path}"
             self.error_occurred.emit(message)
             logger.warning(message)
             return
         self.player.setSource(QUrl.fromLocalFile(str(path.resolve())))
-        self.position_changed.emit(0)
+        self.position_changed.emit(self._resume_position_ms)
         if autoplay:
-            self.player.play()
+            if self._pending_start_position_ms is None:
+                self.player.play()
+            elif self.player.mediaStatus() in (
+                QMediaPlayer.MediaStatus.LoadedMedia,
+                QMediaPlayer.MediaStatus.BufferedMedia,
+            ):
+                self._start_pending_resume()
+
+    def _on_position_updated(self, position_ms: int) -> None:
+        self._resume_position_ms = max(0, int(position_ms))
+        self.position_changed.emit(self._resume_position_ms)
+
+    def _start_pending_resume(self) -> None:
+        """Seek to the saved position after media is loaded, then begin playback."""
+
+        requested_position = self._pending_start_position_ms
+        if requested_position is None:
+            return
+        self._pending_start_position_ms = None
+        duration = max(0, int(self.player.duration()))
+        position = requested_position
+        if duration > 0 and position >= duration:
+            position = max(0, duration - 1000)
+        if position > 0 and self.player.isSeekable():
+            self.player.setPosition(position)
+            self._resume_position_ms = position
+            self.seeked.emit(position)
+        else:
+            self._resume_position_ms = 0
+            self.position_changed.emit(0)
+        self.player.play()
 
     def _on_playback_state_changed(self, state: QMediaPlayer.PlaybackState) -> None:
         if state == QMediaPlayer.PlaybackState.PlayingState:
@@ -231,8 +316,15 @@ class PlaybackController(QObject):
         self.playback_state_changed.emit(label)
 
     def _on_media_status_changed(self, status: QMediaPlayer.MediaStatus) -> None:
+        if status in (
+            QMediaPlayer.MediaStatus.LoadedMedia,
+            QMediaPlayer.MediaStatus.BufferedMedia,
+        ) and self._pending_start_position_ms is not None:
+            self._start_pending_resume()
         if status != QMediaPlayer.MediaStatus.EndOfMedia:
             return
+        self._resume_position_ms = 0
+        self._pending_start_position_ms = None
         self.track_finished.emit()
         track = self.queue.next_track(natural_end=True)
         if track is None:
@@ -242,6 +334,8 @@ class PlaybackController(QObject):
         self._load_current(autoplay=True)
 
     def _on_error_occurred(self, _error: QMediaPlayer.Error, error_string: str) -> None:
+        self._pending_start_position_ms = None
+        self._resume_position_ms = 0
         message = error_string.strip() or "The media backend could not play this audio file."
         logger.error("Audio playback error: %s", message)
         self.error_occurred.emit(message)
