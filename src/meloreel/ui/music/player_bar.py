@@ -22,6 +22,122 @@ from PySide6.QtWidgets import (
 from meloreel.music.playback import PlaybackController
 
 
+class PlaybackQueueDialog(QDialog):
+    """Inspect and edit the active playback order without interrupting playback."""
+
+    def __init__(
+        self,
+        controller: PlaybackController,
+        parent: QWidget | None = None,
+    ) -> None:
+        super().__init__(parent)
+        self.controller = controller
+        self.setObjectName("playbackQueueDialog")
+        self.setWindowTitle("Playback queue")
+        self.setMinimumSize(520, 470)
+        self.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose, True)
+
+        layout = QVBoxLayout(self)
+        heading = QLabel("UP NEXT")
+        heading.setStyleSheet("color: #8D98A8; font-size: 10px; font-weight: 700;")
+        self.queue_list = QListWidget()
+        self.queue_list.setObjectName("playbackQueueList")
+        self.queue_list.currentRowChanged.connect(self._update_action_state)
+
+        reorder_actions = QHBoxLayout()
+        self.move_up_button = QPushButton("Move Up")
+        self.move_up_button.setObjectName("moveQueueItemUpButton")
+        self.move_up_button.clicked.connect(lambda: self._move_selected(-1))
+        self.move_down_button = QPushButton("Move Down")
+        self.move_down_button.setObjectName("moveQueueItemDownButton")
+        self.move_down_button.clicked.connect(lambda: self._move_selected(1))
+        self.remove_button = QPushButton("Remove Selected")
+        self.remove_button.setObjectName("removeQueueItemButton")
+        self.remove_button.clicked.connect(self._remove_selected)
+        for button in (
+            self.move_up_button,
+            self.move_down_button,
+            self.remove_button,
+        ):
+            reorder_actions.addWidget(button)
+
+        actions = QHBoxLayout()
+        self.clear_button = QPushButton("Clear Queue")
+        self.clear_button.setObjectName("clearPlaybackQueueButton")
+        self.clear_button.clicked.connect(self.controller.clear_queue)
+        self.play_selected_button = QPushButton("Play Selected")
+        self.play_selected_button.setObjectName("playSelectedQueueItemButton")
+        self.play_selected_button.clicked.connect(self._play_selected)
+        close_button = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
+        close_button.rejected.connect(self.reject)
+        actions.addWidget(self.clear_button)
+        actions.addStretch(1)
+        actions.addWidget(self.play_selected_button)
+        actions.addWidget(close_button)
+
+        layout.addWidget(heading)
+        layout.addWidget(self.queue_list, 1)
+        layout.addLayout(reorder_actions)
+        layout.addLayout(actions)
+        self.controller.queue_changed.connect(self._refresh_queue)
+        self._refresh_queue()
+
+    def _refresh_queue(self, *_args) -> None:
+        """Refresh queue rows and keep the current track visibly marked."""
+
+        tracks = list(self.controller.queue.ordered_tracks)
+        current_position = self.controller.queue.current_order_position
+        self.queue_list.blockSignals(True)
+        self.queue_list.clear()
+        for index, track in enumerate(tracks):
+            prefix = "▶  " if index == current_position else "   "
+            self.queue_list.addItem(f"{prefix}{track.title}  ·  {track.artist}")
+        if tracks:
+            selected_row = (
+                current_position
+                if 0 <= current_position < len(tracks)
+                else min(max(self.queue_list.currentRow(), 0), len(tracks) - 1)
+            )
+            self.queue_list.setCurrentRow(selected_row)
+        self.queue_list.blockSignals(False)
+        self._update_action_state()
+
+    def _update_action_state(self, *_args) -> None:
+        row = self.queue_list.currentRow()
+        count = self.queue_list.count()
+        self.move_up_button.setEnabled(0 < row < count)
+        self.move_down_button.setEnabled(0 <= row < count - 1)
+        self.remove_button.setEnabled(0 <= row < count)
+        self.play_selected_button.setEnabled(0 <= row < count)
+        self.clear_button.setEnabled(count > 0)
+
+    def _move_selected(self, offset: int) -> None:
+        row = self.queue_list.currentRow()
+        target = row + offset
+        if 0 <= row < self.queue_list.count() and 0 <= target < self.queue_list.count():
+            self.controller.move_queue_item(row, target)
+            self.queue_list.setCurrentRow(target)
+
+    def _remove_selected(self) -> None:
+        row = self.queue_list.currentRow()
+        if 0 <= row < self.queue_list.count():
+            self.controller.remove_queue_item(row)
+
+    def _play_selected(self) -> None:
+        row = self.queue_list.currentRow()
+        tracks = list(self.controller.queue.ordered_tracks)
+        if 0 <= row < len(tracks):
+            self.controller.play_queue(tracks, row, preserve_order=True)
+            self.accept()
+
+    def closeEvent(self, event) -> None:  # noqa: N802 - Qt virtual method name
+        try:
+            self.controller.queue_changed.disconnect(self._refresh_queue)
+        except (RuntimeError, TypeError):
+            pass
+        super().closeEvent(event)
+
+
 class PlaybackBar(QFrame):
     """A compact player that remains visible while navigating MeloReel."""
 
@@ -219,38 +335,10 @@ class PlaybackBar(QFrame):
         self.repeat_button.setStyleSheet("color: #63D6B0;" if mode != "off" else "")
 
     def _show_queue(self) -> None:
-        tracks = list(self.controller.queue.ordered_tracks)
-        if not tracks:
+        if not self.controller.queue.ordered_tracks:
             return
-        dialog = QDialog(self)
-        dialog.setWindowTitle("Playback queue")
-        dialog.setMinimumSize(460, 420)
-        layout = QVBoxLayout(dialog)
-        heading = QLabel("UP NEXT")
-        heading.setStyleSheet("color: #8D98A8; font-size: 10px; font-weight: 700;")
-        queue_list = QListWidget()
-        current_index = self.controller.queue.current_order_position
-        for index, track in enumerate(tracks):
-            prefix = "▶  " if index == current_index else "   "
-            queue_list.addItem(f"{prefix}{track.title}  ·  {track.artist}")
-        if current_index is not None:
-            queue_list.setCurrentRow(current_index)
-        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
-        play_selected = QPushButton("Play selected")
-        buttons.addButton(play_selected, QDialogButtonBox.ButtonRole.ActionRole)
-        play_selected.clicked.connect(
-            lambda: self._play_queue_row(dialog, queue_list.currentRow(), tracks)
-        )
-        buttons.rejected.connect(dialog.reject)
-        layout.addWidget(heading)
-        layout.addWidget(queue_list, 1)
-        layout.addWidget(buttons)
+        dialog = PlaybackQueueDialog(self.controller, self)
         dialog.exec()
-
-    def _play_queue_row(self, dialog: QDialog, row: int, tracks: list) -> None:
-        if 0 <= row < len(tracks):
-            self.controller.play_queue(tracks, row)
-            dialog.accept()
 
     def _on_playback_error(self, message: str) -> None:
         self.track_artist_label.setToolTip(message)
