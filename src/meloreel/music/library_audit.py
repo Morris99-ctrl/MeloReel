@@ -265,7 +265,7 @@ class MusicLibraryAuditService:
                         item.artist,
                         item.path,
                         "duplicate_content",
-                        f"Exact content match shared by {len(ordered)} files: {shared_paths}",
+                        f"SHA-256 {digest}; exact content match shared by {len(ordered)} files: {shared_paths}",
                     )
                 )
 
