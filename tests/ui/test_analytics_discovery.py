@@ -90,6 +90,5 @@ def test_analytics_discovery_filters_tracks_and_plays_selected_rows(
         seven_day_index = page.discovery_period_combo.findData(7)
         page.discovery_period_combo.setCurrentIndex(seven_day_index)
         assert page.discovery_table.rowCount() == 1
-        page.shutdown()
     finally:
         database.close()
