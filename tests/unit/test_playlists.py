@@ -89,14 +89,14 @@ def test_playlist_rename_rejects_duplicate_names_case_insensitively(
     service = PlaylistService(database)
     try:
         first_id = service.create_playlist("Favorites")
-        service.create_playlist("Road Trip")
+        second_id = service.create_playlist("Road Trip")
 
         with pytest.raises(ValueError, match="already exists"):
             service.rename_playlist(first_id, " road TRIP ")
 
         assert [(playlist.id, playlist.name) for playlist in service.list_playlists()] == [
             (first_id, "Favorites"),
-            (first_id + 1, "Road Trip"),
+            (second_id, "Road Trip"),
         ]
         assert service.rename_playlist(first_id, " favorites ") is True
         assert service.list_playlists()[0].name == "favorites"
@@ -106,7 +106,7 @@ def test_playlist_rename_rejects_duplicate_names_case_insensitively(
 
 @pytest.mark.parametrize(
     "invalid_name",
-    ["", "   ", "\\n\\t", "x" * 161],
+    ["", "   ", "\u2003", "x" * 161],
 )
 def test_playlist_rename_rejects_blank_and_overlong_names(
     tmp_path: Path,
