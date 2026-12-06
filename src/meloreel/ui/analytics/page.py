@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 import calendar
-from datetime import datetime
+from datetime import UTC, datetime, timedelta
 
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
+    QAbstractItemView,
+    QComboBox,
     QFrame,
     QHBoxLayout,
     QLabel,
@@ -20,16 +22,25 @@ from PySide6.QtWidgets import (
 )
 
 from meloreel.analytics.service import ListeningAnalyticsService, MonthlyListeningReport
+from meloreel.music.playback import PlaybackController
 from meloreel.database.connection import Database
 
 
 class AnalyticsPage(QWidget):
     """Show listening time, qualified plays and monthly listening rankings."""
 
-    def __init__(self, database: Database, parent: QWidget | None = None) -> None:
+    def __init__(
+        self,
+        database: Database,
+        parent: QWidget | None = None,
+        *,
+        playback_controller: PlaybackController | None = None,
+    ) -> None:
         super().__init__(parent)
         self.setObjectName("analyticsPage")
         self.service = ListeningAnalyticsService(database)
+        self.playback_controller = playback_controller
+        self._discovery_tracks = []
         now = datetime.now().astimezone()
         self.year = now.year
         self.month = now.month
@@ -133,6 +144,70 @@ class AnalyticsPage(QWidget):
 
         self.daily_table = self._create_table("dailyListeningTable", ["DAY", "LISTENING TIME"])
         layout.addWidget(self._section_panel("DAILY LISTENING", self.daily_table))
+
+        discovery_content = QWidget()
+        discovery_layout = QVBoxLayout(discovery_content)
+        discovery_layout.setContentsMargins(0, 0, 0, 0)
+        discovery_layout.setSpacing(10)
+        discovery_controls = QHBoxLayout()
+        self.discovery_view_combo = QComboBox()
+        self.discovery_view_combo.setObjectName("listeningDiscoveryViewCombo")
+        for label, value in (
+            ("Recently Played", "recently_played"),
+            ("Most Played", "most_played"),
+            ("Least Played", "least_played"),
+            ("Never Played", "never_played"),
+            ("Most Listened", "most_listened"),
+        ):
+            self.discovery_view_combo.addItem(label, value)
+        self.discovery_period_combo = QComboBox()
+        self.discovery_period_combo.setObjectName("listeningDiscoveryPeriodCombo")
+        for label, value in (
+            ("All Time", None),
+            ("Last 7 Days", 7),
+            ("Last 30 Days", 30),
+            ("Last 90 Days", 90),
+        ):
+            self.discovery_period_combo.addItem(label, value)
+        self.refresh_discovery_button = QPushButton("Refresh")
+        self.refresh_discovery_button.setObjectName("refreshListeningDiscoveryButton")
+        self.refresh_discovery_button.clicked.connect(self.refresh_discovery)
+        self.play_discovery_button = QPushButton("Play Selected")
+        self.play_discovery_button.setObjectName("playSelectedDiscoveryButton")
+        self.play_discovery_button.setEnabled(False)
+        self.play_discovery_button.clicked.connect(self.play_selected_discovery_tracks)
+        discovery_controls.addWidget(self.discovery_view_combo, 2)
+        discovery_controls.addWidget(self.discovery_period_combo, 1)
+        discovery_controls.addWidget(self.refresh_discovery_button)
+        discovery_controls.addWidget(self.play_discovery_button)
+        discovery_layout.addLayout(discovery_controls)
+
+        self.discovery_table = self._create_table(
+            "listeningDiscoveryTable",
+            ["TRACK", "ARTIST", "PLAYS", "LISTENED", "LAST PLAYED"],
+        )
+        self.discovery_table.setSelectionBehavior(
+            QAbstractItemView.SelectionBehavior.SelectRows
+        )
+        self.discovery_table.setSelectionMode(
+            QAbstractItemView.SelectionMode.ExtendedSelection
+        )
+        self.discovery_table.setMinimumHeight(230)
+        self.discovery_table.itemSelectionChanged.connect(
+            self._update_discovery_play_button
+        )
+        self.discovery_table.cellDoubleClicked.connect(self.play_discovery_row)
+        discovery_layout.addWidget(self.discovery_table)
+        self.discovery_status_label = QLabel(
+            "Play counts use qualified listens. Date windows use recorded playback sessions."
+        )
+        self.discovery_status_label.setObjectName("analyticsSubtitle")
+        self.discovery_status_label.setWordWrap(True)
+        discovery_layout.addWidget(self.discovery_status_label)
+        self.discovery_view_combo.currentIndexChanged.connect(self.refresh_discovery)
+        self.discovery_period_combo.currentIndexChanged.connect(self.refresh_discovery)
+        layout.addWidget(self._section_panel("LISTENING LIBRARY", discovery_content))
+
         layout.addStretch(1)
         scroll.setWidget(content)
         outer.addWidget(scroll)
@@ -238,11 +313,103 @@ class AnalyticsPage(QWidget):
             ],
         )
         self._populate_genres(report)
+        self.refresh_discovery()
         self._populate_table(
             self.daily_table,
             [[item.day.strftime("%a, %d %b"), _format_duration(item.listened_seconds)] for item in report.daily],
         )
         return report
+
+    def refresh_discovery(self, *_args) -> None:
+        view = str(self.discovery_view_combo.currentData() or "recently_played")
+        days = self.discovery_period_combo.currentData()
+        played_since = (
+            datetime.now(UTC) - timedelta(days=int(days))
+            if days is not None
+            else None
+        )
+        insights = self.service.track_insights(
+            view=view,
+            limit=100,
+            played_since=played_since,
+        )
+        self._discovery_tracks = [item.track for item in insights]
+        self.discovery_table.setSortingEnabled(False)
+        self.discovery_table.setRowCount(len(insights))
+        for row_index, insight in enumerate(insights):
+            last_played = (
+                insight.last_played_at.astimezone().strftime("%Y-%m-%d %H:%M")
+                if insight.last_played_at is not None
+                else "Never"
+            )
+            values = [
+                insight.track.title,
+                insight.track.artist,
+                f"{insight.play_count:,}",
+                _format_duration(insight.listened_seconds),
+                last_played,
+            ]
+            for column_index, value in enumerate(values):
+                self.discovery_table.setItem(
+                    row_index,
+                    column_index,
+                    QTableWidgetItem(value),
+                )
+        self.discovery_table.resizeColumnsToContents()
+        self._update_discovery_play_button()
+
+        view_label = self.discovery_view_combo.currentText()
+        period_label = self.discovery_period_combo.currentText()
+        if insights:
+            self.discovery_status_label.setText(
+                f"{len(insights):,} tracks shown · {view_label} · {period_label}. "
+                "Play counts use qualified plays; listening time includes all recorded progress."
+            )
+        elif view == "never_played":
+            self.discovery_status_label.setText(
+                "No tracks match this view. With a date window selected, this means no "
+                "recorded listening session in that period."
+            )
+        else:
+            self.discovery_status_label.setText(
+                f"No tracks found for {view_label.casefold()} in {period_label.casefold()}."
+            )
+
+    def _update_discovery_play_button(self) -> None:
+        selected = bool(self.discovery_table.selectionModel().selectedRows())
+        self.play_discovery_button.setEnabled(
+            selected and self.playback_controller is not None
+        )
+
+    def play_selected_discovery_tracks(self) -> None:
+        if self.playback_controller is None:
+            return
+        selected_rows = sorted(
+            {index.row() for index in self.discovery_table.selectionModel().selectedRows()}
+        )
+        tracks = [
+            self._discovery_tracks[index]
+            for index in selected_rows
+            if 0 <= index < len(self._discovery_tracks)
+        ]
+        if not tracks:
+            return
+        self.playback_controller.play_queue(tracks, 0, preserve_order=True)
+        self.discovery_status_label.setText(
+            f"Queued {len(tracks):,} selected track(s) in the displayed order."
+        )
+
+    def play_discovery_row(self, row: int, _column: int = 0) -> None:
+        if self.playback_controller is None or not 0 <= row < len(self._discovery_tracks):
+            return
+        self.playback_controller.play_queue(
+            list(self._discovery_tracks),
+            row,
+            preserve_order=True,
+        )
+        self.discovery_status_label.setText(
+            f"Playing from listening discovery: {self._discovery_tracks[row].title}"
+        )
 
     @staticmethod
     def _populate_table(table: QTableWidget, rows: list[list[str]]) -> None:

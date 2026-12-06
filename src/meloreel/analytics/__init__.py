@@ -5,6 +5,7 @@ from meloreel.analytics.service import (
     ListeningAnalyticsService,
     MonthlyListeningReport,
     RankedListeningItem,
+    TrackListeningInsight,
 )
 
 __all__ = [
@@ -12,4 +13,5 @@ __all__ = [
     "ListeningAnalyticsService",
     "MonthlyListeningReport",
     "RankedListeningItem",
+    "TrackListeningInsight",
 ]

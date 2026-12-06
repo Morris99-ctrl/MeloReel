@@ -63,7 +63,9 @@ class _RuleEditorRow(QWidget):
         operator = self.operator_combo.currentData()
         self.value_edit.setEnabled(operator != "is_set")
         self.value_edit.setPlaceholderText(
-            "true or false"
+            "Number of days, e.g. 30"
+            if field == "last_played" and operator in {"within_days", "older_than_days"}
+            else "true or false"
             if field == "lossless"
             else "minimum, maximum"
             if operator == "between"
