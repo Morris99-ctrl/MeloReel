@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import os
 from dataclasses import dataclass
+from pathlib import Path
 
 from sqlalchemy import func, select
 from sqlalchemy.orm import joinedload, selectinload
@@ -17,6 +19,30 @@ class PlaylistSummary:
     id: int
     name: str
     track_count: int
+
+
+@dataclass(frozen=True, slots=True)
+class PlaylistImportSummary:
+    playlist_id: int
+    playlist_name: str
+    added_count: int
+    duplicate_count: int
+    missing_paths: tuple[str, ...]
+    unavailable_paths: tuple[str, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class PlaylistExportTrack:
+    path: str
+    title: str
+    artist: str
+    duration_seconds: float | None
+    is_available: bool
+
+
+def _path_key(value: str | Path) -> str:
+    resolved = Path(value).expanduser().resolve(strict=False)
+    return os.path.normcase(os.path.normpath(str(resolved)))
 
 
 class PlaylistService:
@@ -65,6 +91,106 @@ class PlaylistService:
             playlist.name = cleaned
             playlist.name_key = key
             return True
+
+    def create_playlist_from_paths(
+        self, name: str, paths: list[Path]
+    ) -> PlaylistImportSummary:
+        """Create a playlist from paths already present in the local library.
+
+        The operation is a single transaction. It never scans, copies, moves or
+        imports media files. Unknown and unavailable paths are reported, and
+        repeated paths are skipped to preserve the database membership rule.
+        """
+
+        cleaned = " ".join(name.split()).strip()
+        if not cleaned:
+            raise ValueError("Playlist name cannot be empty.")
+        if len(cleaned) > 160:
+            raise ValueError("Playlist names cannot exceed 160 characters.")
+        if not paths:
+            raise ValueError("The imported playlist does not contain any local track paths.")
+
+        normalized_paths = [Path(path).expanduser().resolve(strict=False) for path in paths]
+        key = cleaned.casefold()
+        with self.database.session() as session:
+            existing = session.scalar(select(Playlist).where(Playlist.name_key == key))
+            if existing is not None:
+                raise ValueError(f'A playlist named "{cleaned}" already exists.')
+
+            track_rows = session.execute(
+                select(Track.id, Track.path, Track.is_available)
+            ).all()
+            tracks_by_path = {
+                _path_key(row.path): (int(row.id), bool(row.is_available))
+                for row in track_rows
+            }
+
+            playlist = Playlist(name=cleaned, name_key=key)
+            session.add(playlist)
+            session.flush()
+
+            seen_paths: set[str] = set()
+            added_count = 0
+            duplicate_count = 0
+            missing_paths: list[str] = []
+            unavailable_paths: list[str] = []
+            for path in normalized_paths:
+                path_key = _path_key(path)
+                if path_key in seen_paths:
+                    duplicate_count += 1
+                    continue
+                seen_paths.add(path_key)
+
+                match = tracks_by_path.get(path_key)
+                if match is None:
+                    missing_paths.append(str(path))
+                    continue
+                track_id, is_available = match
+                if not is_available:
+                    unavailable_paths.append(str(path))
+                    continue
+
+                session.add(
+                    PlaylistTrack(
+                        playlist_id=playlist.id,
+                        track_id=track_id,
+                        position=added_count,
+                    )
+                )
+                added_count += 1
+
+            return PlaylistImportSummary(
+                playlist_id=playlist.id,
+                playlist_name=cleaned,
+                added_count=added_count,
+                duplicate_count=duplicate_count,
+                missing_paths=tuple(missing_paths),
+                unavailable_paths=tuple(unavailable_paths),
+            )
+
+    def list_export_tracks(self, playlist_id: int) -> list[PlaylistExportTrack]:
+        """Return all playlist memberships in stored order, including unavailable files."""
+
+        with self.database.session() as session:
+            entries = session.scalars(
+                select(PlaylistTrack)
+                .options(
+                    joinedload(PlaylistTrack.track).joinedload(Track.artist),
+                )
+                .where(PlaylistTrack.playlist_id == playlist_id)
+                .join(PlaylistTrack.track)
+                .order_by(PlaylistTrack.position, PlaylistTrack.id)
+            ).all()
+            return [
+                PlaylistExportTrack(
+                    path=entry.track.path,
+                    title=entry.track.title,
+                    artist=entry.track.artist.name if entry.track.artist else "Unknown Artist",
+                    duration_seconds=entry.track.duration_seconds,
+                    is_available=entry.track.is_available,
+                )
+                for entry in entries
+            ]
 
     def list_playlists(self) -> list[PlaylistSummary]:
         with self.database.session() as session:

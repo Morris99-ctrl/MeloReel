@@ -2,7 +2,7 @@ from pathlib import Path
 
 import pytest
 from PySide6.QtGui import QPixmap
-from PySide6.QtWidgets import QHeaderView
+from PySide6.QtWidgets import QFileDialog, QHeaderView, QMessageBox
 
 from meloreel.database.connection import Database
 from meloreel.database.models import LibraryLocation, Track
@@ -698,4 +698,88 @@ def test_playlist_can_be_renamed_without_losing_its_tracks(
     ]
     assert page.browse_tabs.tabText(page._playlist_tab_index) == "Playlist (2)"
     assert 'Playlist "Night Drive Mix" renamed.' == page.status_label.text()
+    database.close()
+
+
+
+@pytest.mark.ui
+def test_playlist_import_and_export_round_trip_through_library_actions(
+    qtbot,
+    tmp_path: Path,
+    monkeypatch,
+) -> None:
+    database = Database.from_path(tmp_path / "meloreel.db")
+    database.initialize()
+    track_ids: list[int] = []
+    music_directory = tmp_path / "music"
+    music_directory.mkdir()
+    with database.session() as session:
+        location = LibraryLocation(path=str(music_directory), media_type="music")
+        session.add(location)
+        session.flush()
+        for index, title in enumerate(("First Song", "Second Song"), start=1):
+            track = Track(
+                library_location_id=location.id,
+                path=str(music_directory / f"{index}.mp3"),
+                file_size=100,
+                modified_at_ns=index,
+                title=title,
+            )
+            session.add(track)
+            session.flush()
+            track_ids.append(track.id)
+
+    source = music_directory / "Imported Mix.m3u8"
+    source.write_text(
+        "#EXTM3U\n"
+        "#EXTINF:180,Artist - Second Song\n"
+        "2.mp3\n"
+        "not-in-library.mp3\n"
+        "2.mp3\n"
+        "#EXTINF:200,Artist - First Song\n"
+        "1.mp3\n",
+        encoding="utf-8",
+    )
+    page = MusicLibraryPage(database, tmp_path / "artwork")
+    qtbot.addWidget(page)
+
+    monkeypatch.setattr(
+        QFileDialog,
+        "getOpenFileName",
+        lambda *_args, **_kwargs: (str(source), "M3U playlists (*.m3u *.m3u8)"),
+    )
+    monkeypatch.setattr(QMessageBox, "information", lambda *_args, **_kwargs: None)
+    monkeypatch.setattr(QMessageBox, "warning", lambda *_args, **_kwargs: None)
+
+    assert page.import_playlist_button.isEnabled()
+    page.import_playlist_button.click()
+
+    playlist_id = page.playlist_combo.currentData()
+    assert playlist_id is not None
+    assert page.playlist_combo.currentText() == "Imported Mix  (2)"
+    assert [track.id for track in page.playlist_service.list_tracks(int(playlist_id))] == [
+        track_ids[1],
+        track_ids[0],
+    ]
+    assert "Added 2 track(s)" in page.status_label.text()
+    assert "skipped 2 entry/entries" in page.status_label.text()
+    assert page.export_playlist_button.isEnabled()
+
+    destination = tmp_path / "exports" / "Imported Mix.m3u8"
+    monkeypatch.setattr(
+        QFileDialog,
+        "getSaveFileName",
+        lambda *_args, **_kwargs: (
+            str(destination),
+            "M3U8 playlist (*.m3u8)",
+        ),
+    )
+    page.export_playlist_button.click()
+
+    assert destination.is_file()
+    exported = destination.read_text(encoding="utf-8")
+    assert exported.startswith("#EXTM3U\n")
+    assert "Second Song" in exported
+    assert "First Song" in exported
+    assert page.status_label.text().startswith('Exported "Imported Mix" with 2 track path(s).')
     database.close()

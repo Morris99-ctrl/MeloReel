@@ -32,6 +32,7 @@ from meloreel.music.genres.model_manager import GenreModelManager, MODEL_SIZE_NO
 from meloreel.music.library import MusicLibraryService, ScanProgress, ScanResult, TrackListItem
 from meloreel.music.playback import PlaybackController
 from meloreel.music.playlists import PlaylistService
+from meloreel.music.playlist_files import read_playlist_file, write_playlist_file
 from meloreel.ui.music.genre_worker import GenreClassificationWorker, GenreModelInstallWorker
 from meloreel.ui.music.scan_worker import ScanWorker
 
@@ -190,6 +191,20 @@ class MusicLibraryPage(QWidget):
         playlist_actions.addWidget(self.delete_playlist_button)
         playlist_actions.addStretch(1)
         layout.addLayout(playlist_actions)
+
+        playlist_file_actions = QHBoxLayout()
+        playlist_file_actions.setSpacing(9)
+        self.import_playlist_button = QPushButton("Import Playlist")
+        self.import_playlist_button.setObjectName("importPlaylistButton")
+        self.import_playlist_button.clicked.connect(self._import_playlist_file)
+        self.export_playlist_button = QPushButton("Export Playlist")
+        self.export_playlist_button.setObjectName("exportPlaylistButton")
+        self.export_playlist_button.setEnabled(False)
+        self.export_playlist_button.clicked.connect(self._export_selected_playlist)
+        playlist_file_actions.addWidget(self.import_playlist_button)
+        playlist_file_actions.addWidget(self.export_playlist_button)
+        playlist_file_actions.addStretch(1)
+        layout.addLayout(playlist_file_actions)
 
         self.scan_progress = QProgressBar()
         self.scan_progress.setObjectName("musicScanProgress")
@@ -1212,6 +1227,7 @@ class MusicLibraryPage(QWidget):
         selected_rows = self._selected_playlist_rows()
         single_row = selected_rows[0] if len(selected_rows) == 1 else None
         self.play_playlist_button.setEnabled(has_playlist and bool(self._playlist_tracks))
+        self.export_playlist_button.setEnabled(has_playlist)
         self.delete_playlist_button.setEnabled(has_playlist)
         self.rename_playlist_button.setEnabled(has_playlist)
         self.remove_from_playlist_button.setEnabled(has_playlist and bool(selected_rows))
@@ -1285,6 +1301,104 @@ class MusicLibraryPage(QWidget):
         cleaned_name = " ".join(name.split()).strip()
         self._refresh_playlists()
         self.status_label.setText(f'Playlist "{cleaned_name}" renamed.')
+
+    def _import_playlist_file(self) -> None:
+        source_path, _selected_filter = QFileDialog.getOpenFileName(
+            self,
+            "Import playlist",
+            str(Path.home()),
+            "M3U playlists (*.m3u *.m3u8)",
+        )
+        if not source_path:
+            return
+
+        try:
+            parsed = read_playlist_file(Path(source_path))
+            if not parsed.entries:
+                detail = (
+                    f" The file contained {len(parsed.skipped_entries)} unsupported or remote "
+                    "entry/entries."
+                    if parsed.skipped_entries
+                    else ""
+                )
+                raise ValueError("No local playlist entries could be imported." + detail)
+            playlist_name = Path(source_path).stem.strip() or "Imported Playlist"
+            summary = self.playlist_service.create_playlist_from_paths(
+                playlist_name,
+                [entry.path for entry in parsed.entries],
+            )
+        except (OSError, ValueError) as exc:
+            QMessageBox.warning(self, "Could not import playlist", str(exc))
+            return
+
+        self._refresh_playlists()
+        selected_index = self.playlist_combo.findData(summary.playlist_id)
+        if selected_index >= 0:
+            self.playlist_combo.setCurrentIndex(selected_index)
+
+        skipped_count = (
+            summary.duplicate_count
+            + len(summary.missing_paths)
+            + len(summary.unavailable_paths)
+            + len(parsed.skipped_entries)
+        )
+        message = (
+            f'Imported "{summary.playlist_name}". Added {summary.added_count:,} track(s); '
+            f"skipped {skipped_count:,} entry/entries."
+        )
+        details = []
+        if summary.duplicate_count:
+            details.append(f"Duplicate entries: {summary.duplicate_count:,}")
+        if summary.missing_paths:
+            details.append(f"Not found in library: {len(summary.missing_paths):,}")
+        if summary.unavailable_paths:
+            details.append(f"Unavailable in library: {len(summary.unavailable_paths):,}")
+        if parsed.skipped_entries:
+            details.append(f"Non-local entries skipped: {len(parsed.skipped_entries):,}")
+        if details:
+            message += "\n\n" + "\n".join(details)
+        self.status_label.setText(message.split("\n", maxsplit=1)[0])
+        QMessageBox.information(self, "Playlist imported", message)
+
+    def _export_selected_playlist(self) -> None:
+        playlist_id = self.playlist_combo.currentData()
+        if playlist_id is None:
+            return
+        playlist_name = self.playlist_combo.currentText().rsplit("  (", 1)[0]
+        destination, selected_filter = QFileDialog.getSaveFileName(
+            self,
+            "Export playlist",
+            str(Path.home() / f"{playlist_name}.m3u8"),
+            "M3U8 playlist (*.m3u8);;M3U playlist (*.m3u)",
+        )
+        if not destination:
+            return
+
+        target = Path(destination)
+        if not target.suffix:
+            extension = ".m3u" if selected_filter.startswith("M3U playlist") else ".m3u8"
+            target = target.with_suffix(extension)
+        try:
+            tracks = self.playlist_service.list_export_tracks(int(playlist_id))
+            exported_count = write_playlist_file(target, tracks)
+        except (OSError, ValueError) as exc:
+            QMessageBox.warning(self, "Could not export playlist", str(exc))
+            return
+
+        unavailable_count = sum(not track.is_available for track in tracks)
+        self.status_label.setText(
+            f'Exported "{playlist_name}" with {exported_count:,} track path(s).'
+        )
+        detail = (
+            f"\n{unavailable_count:,} unavailable file path(s) were retained in the export."
+            if unavailable_count
+            else ""
+        )
+        QMessageBox.information(
+            self,
+            "Playlist exported",
+            f'Exported "{playlist_name}" with {exported_count:,} track path(s) to:\n{target}{detail}',
+        )
 
     def _add_selected_to_playlist(self) -> None:
         playlist_id = self.playlist_combo.currentData()

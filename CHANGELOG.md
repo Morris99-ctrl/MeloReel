@@ -22,6 +22,7 @@
 - Add full artist playback and artist-to-playlist actions, ordered by release year, album, disc and track.
 - Add a dedicated playlist browser with persistent track reordering, direct playback and playlist-only removal.
 - Add playlist renaming with whitespace normalization and case-insensitive duplicate protection.
+- Add local M3U/M3U8 playlist import and export with UTF-8 metadata, relative path handling and explicit missing, unavailable, duplicate and non-local entry reporting.
 
 
 ## 0.6.0 - Cinema engine

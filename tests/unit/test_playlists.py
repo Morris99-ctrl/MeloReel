@@ -220,3 +220,83 @@ def test_playlist_move_rejects_invalid_offsets_and_unknown_entries(tmp_path: Pat
         assert service.move_track(999999, track_ids[0], 1) is False
     finally:
         database.close()
+
+
+
+def test_import_playlist_paths_preserves_order_and_reports_unmatched_entries(
+    tmp_path: Path,
+) -> None:
+    database, track_ids = _database_with_tracks(tmp_path)
+    service = PlaylistService(database)
+    unavailable_path = tmp_path / "music" / "3.mp3"
+    missing_path = tmp_path / "outside" / "missing.mp3"
+    try:
+        with database.session() as session:
+            unavailable = session.get(Track, track_ids[2])
+            assert unavailable is not None
+            unavailable.is_available = False
+
+        summary = service.create_playlist_from_paths(
+            "Imported Mix",
+            [
+                tmp_path / "music" / "2.mp3",
+                missing_path,
+                unavailable_path,
+                tmp_path / "music" / "2.mp3",
+                tmp_path / "music" / "1.mp3",
+            ],
+        )
+
+        assert summary.playlist_name == "Imported Mix"
+        assert summary.added_count == 2
+        assert summary.duplicate_count == 1
+        assert summary.missing_paths == (str(missing_path.resolve()),)
+        assert summary.unavailable_paths == (str(unavailable_path.resolve()),)
+        assert [track.id for track in service.list_tracks(summary.playlist_id)] == [
+            track_ids[1],
+            track_ids[0],
+        ]
+    finally:
+        database.close()
+
+
+def test_playlist_export_tracks_include_unavailable_memberships_in_order(
+    tmp_path: Path,
+) -> None:
+    database, track_ids = _database_with_tracks(tmp_path)
+    service = PlaylistService(database)
+    try:
+        playlist_id = service.create_playlist("Export Mix")
+        service.add_tracks(playlist_id, [track_ids[1], track_ids[0]])
+        with database.session() as session:
+            unavailable = session.get(Track, track_ids[1])
+            assert unavailable is not None
+            unavailable.is_available = False
+
+        exported = service.list_export_tracks(playlist_id)
+        assert [track.path for track in exported] == [
+            str(tmp_path / "music" / "2.mp3"),
+            str(tmp_path / "music" / "1.mp3"),
+        ]
+        assert [track.is_available for track in exported] == [False, True]
+    finally:
+        database.close()
+
+
+def test_import_playlist_paths_rejects_empty_input_and_duplicate_playlist_name(
+    tmp_path: Path,
+) -> None:
+    database, _track_ids = _database_with_tracks(tmp_path)
+    service = PlaylistService(database)
+    try:
+        service.create_playlist("Favorites")
+        with pytest.raises(ValueError, match="does not contain"):
+            service.create_playlist_from_paths("Empty Import", [])
+        with pytest.raises(ValueError, match="already exists"):
+            service.create_playlist_from_paths(
+                "favorites",
+                [tmp_path / "music" / "1.mp3"],
+            )
+        assert [playlist.name for playlist in service.list_playlists()] == ["Favorites"]
+    finally:
+        database.close()
