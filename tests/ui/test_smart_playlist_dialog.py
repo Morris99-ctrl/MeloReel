@@ -89,3 +89,61 @@ def test_smart_playlist_dialog_previews_saves_and_plays_live_matches(
     assert {track.id for track in playback.tracks} == {first_track_id, second_track_id}
     assert playback.preserve_order is True
     database.close()
+
+
+
+@pytest.mark.ui
+def test_smart_playlist_dialog_persists_sorting_and_result_limit(
+    qtbot,
+    tmp_path: Path,
+) -> None:
+    database = Database.from_path(tmp_path / "meloreel.db")
+    database.initialize()
+    music_dir = tmp_path / "music"
+    music_dir.mkdir()
+    with database.session() as session:
+        session.add(LibraryLocation(path=str(music_dir), media_type="music"))
+        session.flush()
+    alpha_id = _add_track(database, tmp_path, "Ambient Alpha", "alpha.mp3")
+    zulu_id = _add_track(database, tmp_path, "Ambient Zulu", "zulu.mp3")
+
+    service = SmartPlaylistService(database)
+    playback = _PlaybackRecorder()
+    dialog = SmartPlaylistDialog(service, playback)
+    qtbot.addWidget(dialog)
+
+    dialog.name_edit.setText("Limited Ambient")
+    rule = dialog.rule_rows[0]
+    rule.field_combo.setCurrentIndex(rule.field_combo.findData("title"))
+    rule.operator_combo.setCurrentIndex(rule.operator_combo.findData("contains"))
+    rule.value_edit.setText("ambient")
+    dialog.sort_combo.setCurrentIndex(dialog.sort_combo.findData("title"))
+    dialog.sort_direction_combo.setCurrentIndex(
+        dialog.sort_direction_combo.findData(True)
+    )
+    dialog.limit_results_checkbox.setChecked(True)
+    dialog.result_limit_spin.setValue(1)
+
+    dialog.preview_button.click()
+    assert dialog.preview_table.rowCount() == 1
+    assert dialog.preview_table.item(0, 0).text() == "Ambient Zulu"
+    assert "showing the first 1" in dialog.preview_count_label.text()
+
+    dialog.save_button.click()
+    summary = service.list_smart_playlists()[0]
+    assert summary.sort_by == "title"
+    assert summary.sort_descending is True
+    assert summary.result_limit == 1
+
+    # Reopening the saved definition restores its advanced settings.
+    dialog.saved_combo.setCurrentIndex(dialog.saved_combo.findData(summary.id))
+    assert dialog.sort_combo.currentData() == "title"
+    assert dialog.sort_direction_combo.currentData() is True
+    assert dialog.limit_results_checkbox.isChecked()
+    assert dialog.result_limit_spin.value() == 1
+
+    dialog.play_button.click()
+    assert [track.id for track in playback.tracks] == [zulu_id]
+    assert playback.preserve_order is True
+    assert alpha_id != zulu_id
+    database.close()

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
@@ -10,6 +11,7 @@ from meloreel.database.models import (
     Artist,
     Genre,
     LibraryLocation,
+    ListeningSession,
     SmartPlaylist,
     Track,
     TrackGenre,
@@ -287,5 +289,199 @@ def test_smart_playlist_preview_reports_truncation_and_rejects_bad_limits(
 
         with pytest.raises(ValueError, match="between 1 and 5,000"):
             service.preview_rules([SmartPlaylistRule("title", "is_set")], limit=0)
+    finally:
+        database.close()
+
+
+
+def test_smart_playlist_supports_minimum_rule_matching_and_saved_result_options(
+    tmp_path: Path,
+) -> None:
+    database, track_ids = _database_with_music(tmp_path)
+    service = SmartPlaylistService(database)
+    rules = [
+        SmartPlaylistRule("artist", "contains", "ambient"),
+        SmartPlaylistRule("title", "contains", "night"),
+        SmartPlaylistRule("lossless", "is", True),
+    ]
+    try:
+        playlist_id = service.create_smart_playlist(
+            "Two Rule Match",
+            rules,
+            minimum_matches=2,
+            sort_by="title",
+            sort_descending=True,
+            result_limit=1,
+        )
+        summary = service.get_smart_playlist(playlist_id)
+        assert summary is not None
+        assert summary.minimum_matches == 2
+        assert summary.match_all is False
+        assert summary.sort_by == "title"
+        assert summary.sort_descending is True
+        assert summary.result_limit == 1
+
+        preview = service.preview_smart_playlist(playlist_id, limit=None)
+        assert preview.total_count == 2
+        assert [track.id for track in preview.tracks] == [track_ids[0]]
+        assert preview.truncated is True
+
+        assert service.update_smart_playlist(
+            playlist_id,
+            "Two Rule Match",
+            rules,
+            minimum_matches=3,
+            sort_by="year",
+            sort_descending=False,
+            result_limit=None,
+        )
+        updated = service.get_smart_playlist(playlist_id)
+        assert updated is not None
+        assert updated.minimum_matches == 3
+        assert updated.sort_by == "year"
+        assert updated.sort_descending is False
+        assert updated.result_limit is None
+        assert service.preview_smart_playlist(playlist_id).total_count == 0
+    finally:
+        database.close()
+
+
+def test_smart_playlist_sorting_supports_metadata_listening_and_random_modes(
+    tmp_path: Path,
+) -> None:
+    database, track_ids = _database_with_music(tmp_path)
+    service = SmartPlaylistService(database)
+    try:
+        with database.session() as session:
+            track_by_id = {
+                track.id: track
+                for track in session.query(Track).filter(Track.id.in_(track_ids)).all()
+            }
+            session.add_all(
+                [
+                    ListeningSession(
+                        track_id=track_ids[0],
+                        track_title=track_by_id[track_ids[0]].title,
+                        artist_name="Ambient Signal",
+                        album_title="Night Horizons",
+                        path_snapshot=track_by_id[track_ids[0]].path,
+                        started_at=datetime(2026, 1, 1, tzinfo=UTC),
+                        listened_seconds=120.0,
+                        qualified_play=True,
+                    ),
+                    ListeningSession(
+                        track_id=track_ids[1],
+                        track_title=track_by_id[track_ids[1]].title,
+                        artist_name="Ambient Signal",
+                        album_title="Night Horizons",
+                        path_snapshot=track_by_id[track_ids[1]].path,
+                        started_at=datetime(2026, 1, 2, tzinfo=UTC),
+                        listened_seconds=240.0,
+                        qualified_play=True,
+                    ),
+                    ListeningSession(
+                        track_id=track_ids[1],
+                        track_title=track_by_id[track_ids[1]].title,
+                        artist_name="Ambient Signal",
+                        album_title="Night Horizons",
+                        path_snapshot=track_by_id[track_ids[1]].path,
+                        started_at=datetime(2026, 1, 3, tzinfo=UTC),
+                        listened_seconds=180.0,
+                        qualified_play=True,
+                    ),
+                ]
+            )
+
+        rules = [SmartPlaylistRule("title", "is_set")]
+        by_year = service.preview_rules(
+            rules,
+            sort_by="year",
+            sort_descending=True,
+            limit=None,
+        )
+        assert [track.id for track in by_year.tracks] == [
+            track_ids[1],
+            track_ids[0],
+            track_ids[2],
+        ]
+
+        by_play_count = service.preview_rules(
+            rules,
+            sort_by="play_count",
+            sort_descending=True,
+            limit=None,
+        )
+        assert [track.id for track in by_play_count.tracks] == [
+            track_ids[1],
+            track_ids[0],
+            track_ids[2],
+        ]
+
+        random_preview = service.preview_rules(
+            rules,
+            sort_by="random",
+            result_limit=2,
+            limit=None,
+        )
+        assert random_preview.total_count == 3
+        assert len(random_preview.tracks) == 2
+        assert {track.id for track in random_preview.tracks}.issubset(set(track_ids))
+        assert random_preview.truncated is True
+    finally:
+        database.close()
+
+
+def test_smart_playlist_reads_existing_version_one_definitions(tmp_path: Path) -> None:
+    database, _track_ids = _database_with_music(tmp_path)
+    service = SmartPlaylistService(database)
+    try:
+        playlist_id = service.create_smart_playlist(
+            "Legacy Definition",
+            [SmartPlaylistRule("title", "contains", "night")],
+        )
+        with database.session() as session:
+            row = session.get(SmartPlaylist, playlist_id)
+            assert row is not None
+            row.rules_json = (
+                '{"version":1,"rules":['
+                '{"field":"title","operator":"contains","value":"night"}]}'
+            )
+
+        summary = service.get_smart_playlist(playlist_id)
+        assert summary is not None
+        assert summary.rules == (SmartPlaylistRule("title", "contains", "night"),)
+        assert summary.minimum_matches is None
+        assert summary.sort_by == "title"
+        assert summary.sort_descending is False
+        assert summary.result_limit is None
+        assert service.preview_smart_playlist(playlist_id).total_count == 1
+    finally:
+        database.close()
+
+
+@pytest.mark.parametrize(
+    "options, message",
+    [
+        ({"sort_by": "unsupported"}, "sort field"),
+        ({"sort_descending": "yes"}, "sort direction"),
+        ({"result_limit": 0}, "result limit"),
+        ({"result_limit": 5001}, "result limit"),
+        ({"minimum_matches": 2}, "Minimum matching rules"),
+    ],
+)
+def test_smart_playlist_rejects_invalid_advanced_options(
+    tmp_path: Path,
+    options: dict[str, object],
+    message: str,
+) -> None:
+    database, _track_ids = _database_with_music(tmp_path)
+    service = SmartPlaylistService(database)
+    try:
+        with pytest.raises(ValueError, match=message):
+            service.create_smart_playlist(
+                "Invalid Options",
+                [SmartPlaylistRule("title", "is_set")],
+                **options,
+            )
     finally:
         database.close()
