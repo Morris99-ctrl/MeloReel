@@ -38,7 +38,7 @@ The library scanner registers folders, extracts embedded metadata, normalises ex
 - [x] Movie-folder registration and background scanning
 - [x] Filename and local Kodi-style NFO metadata extraction
 - [x] Local poster discovery and content-addressed artwork caching
-- [x] Movie search, filters, watchlist and personal ratings
+- [x] Movie search, Continue Watching, watchlist and personal ratings
 - [x] Local video playback with seek, volume, fullscreen and resume
 - [x] Embedded subtitle-track selection and external SRT subtitle overlay
 - [x] Durable watch sessions, viewing progress and crash recovery
@@ -115,7 +115,7 @@ Folder roots may not overlap. Register one parent folder or its subfolders, not 
 4. It looks for local poster sidecars such as `<movie filename>-poster.jpg`, `poster.jpg`, `folder.jpg` and `cover.jpg`, then caches valid artwork inside MeloReel.
 5. Select a movie and choose **Play movie**. Playback opens in a separate video window; the persistent music player remains available and pauses while movie audio is playing.
 6. Use the player controls to seek, change volume, enter fullscreen, select embedded subtitles or load an external `.srt` subtitle file.
-7. The movie's last position is saved automatically. Use the Cinema filters and detail panel to manage your watchlist, watched state and personal 0–10 rating. **Watch history** shows prior sessions.
+7. The movie's last position is saved automatically. Use **Continue Watching** to find unfinished movies, with elapsed time and percentage progress. The detail panel shows the saved resume point and remaining runtime when known. Manage your watchlist, watched state and personal 0–10 rating; **Watch history** shows prior sessions.
 
 Cinema metadata lookup is local-only in this release. It does not contact TMDB or IMDb. Runtime can be read from NFO or learned from Qt Multimedia after first playback. Actual codec support depends on the FFmpeg backend bundled with the installed Qt runtime.
 
@@ -168,7 +168,7 @@ Open **Settings** to choose the section MeloReel opens on launch and set the def
 
 ## Keyboard navigation
 
-Use **Ctrl+1** through **Ctrl+5** to open Home, Music, Cinema, Analytics and Settings in sidebar order. Press **Ctrl+K** from anywhere in the main window to open Music and focus its search field. The keyboard shortcuts do not change playback or modify media files.
+Use **Ctrl+1** through **Ctrl+5** to open Home, Music, Cinema, Analytics and Settings in sidebar order. Press **Ctrl+K** from anywhere in the main window to open Music and focus its search field. Playback shortcuts are **Ctrl+Alt+Space** for play/pause, **Ctrl+Alt+Left** for previous track and **Ctrl+Alt+Right** for next track. These controls do not modify media files.
 
 ## Architecture
 

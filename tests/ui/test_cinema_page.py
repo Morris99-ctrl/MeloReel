@@ -49,3 +49,51 @@ def test_cinema_page_refreshes_scanned_movie_into_table(qtbot, tmp_path: Path) -
     finally:
         page.shutdown()
         database.close()
+
+
+@pytest.mark.ui
+def test_cinema_continue_watching_filter_shows_progress_and_resume_position(
+    qtbot,
+    tmp_path: Path,
+) -> None:
+    from meloreel.cinema.watch_history import MovieWatchService
+
+    root = tmp_path / "Movies"
+    root.mkdir()
+    (root / "Arrival (2016).mkv").write_bytes(b"movie")
+    (root / "Fresh Film (2024).mp4").write_bytes(b"new movie")
+    database = Database.from_path(tmp_path / "meloreel.db")
+    database.initialize()
+    service = MovieLibraryService(database, tmp_path / "artwork" / "movies")
+    location_id = service.add_location(root)
+    service.scan_location(location_id)
+    movies = {movie.title: movie for movie in service.list_movies(location_id=location_id)}
+    movie = movies["Arrival"]
+    watch_service = MovieWatchService(database)
+    session_id = watch_service.begin(movie.id, 3600.0)
+    watch_service.finish(
+        session_id, 3600.0, completed=False, duration_seconds=7200.0
+    )
+    watch_service.update_runtime(movie.id, 7200.0)
+
+    page = CinemaLibraryPage(database, tmp_path / "artwork")
+    qtbot.addWidget(page)
+    page.show()
+    try:
+        continue_index = page.filter_combo.findData("continue_watching")
+        assert continue_index >= 0
+        page.filter_combo.setCurrentIndex(continue_index)
+
+        assert page.movies_table.rowCount() == 1
+        assert page.movies_table.item(0, 0).text() == "Arrival"
+        assert page.movies_table.item(0, 4).text() == "50% · 1:00:00 / 2:00:00"
+        assert "50% watched" in page.movies_table.item(0, 4).toolTip()
+        assert page.play_button.text() == "▶  Resume movie"
+        assert page.resume_progress_label.text() == (
+            "Resume at 1:00:00 · 1:00:00 remaining"
+        )
+        assert page.resume_progress_bar.value() == 50
+        assert page.resume_progress_bar.isVisible()
+    finally:
+        page.shutdown()
+        database.close()

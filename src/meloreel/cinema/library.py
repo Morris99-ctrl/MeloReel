@@ -117,6 +117,10 @@ class MovieLibraryService:
                 statement = statement.where(Movie.is_watched.is_(True))
             elif filter_mode == "unwatched":
                 statement = statement.where(Movie.is_watched.is_(False))
+            elif filter_mode == "continue_watching":
+                statement = statement.where(
+                    Movie.is_watched.is_(False), Movie.last_position_seconds > 0
+                )
             query = search.strip()
             if query:
                 pattern = f"%{query}%"

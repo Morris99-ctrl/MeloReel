@@ -175,3 +175,42 @@ def test_scanner_caches_generic_poster_jpg(tmp_path: Path) -> None:
         assert Path(movie.poster_path).is_file()
     finally:
         database.close()
+
+
+def test_continue_watching_filter_returns_only_unwatched_movies_with_progress(
+    tmp_path: Path,
+) -> None:
+    from meloreel.cinema.watch_history import MovieWatchService
+
+    root = tmp_path / "Movies"
+    root.mkdir()
+    (root / "In Progress (2020).mp4").write_bytes(b"in progress")
+    (root / "Completed (2021).mp4").write_bytes(b"completed")
+    (root / "Not Started (2022).mp4").write_bytes(b"not started")
+    database, service = make_service(tmp_path)
+    try:
+        location_id = service.add_location(root)
+        service.scan_location(location_id)
+        movies = {movie.title: movie for movie in service.list_movies(location_id=location_id)}
+        watch_service = MovieWatchService(database)
+
+        in_progress = movies["In Progress"]
+        session_id = watch_service.begin(in_progress.id, 900.0)
+        watch_service.finish(
+            session_id, 900.0, completed=False, duration_seconds=3600.0
+        )
+
+        completed = movies["Completed"]
+        session_id = watch_service.begin(completed.id, 1800.0)
+        watch_service.finish(
+            session_id, 3600.0, completed=True, duration_seconds=3600.0
+        )
+
+        continuing = service.list_movies(
+            location_id=location_id, filter_mode="continue_watching"
+        )
+        assert [movie.title for movie in continuing] == ["In Progress"]
+        assert continuing[0].last_position_seconds == 900.0
+        assert continuing[0].is_watched is False
+    finally:
+        database.close()
