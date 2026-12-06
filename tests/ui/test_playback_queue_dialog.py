@@ -131,3 +131,54 @@ def test_playback_queue_dialog_plays_selected_track_in_visible_order(
     assert start_index == 2
     assert preserve_order is True
     assert dialog.result() == QDialog.DialogCode.Accepted
+
+
+@pytest.mark.ui
+def test_queue_context_menu_moves_selected_entry_to_play_next_and_removes_items(
+    qtbot,
+) -> None:
+    controller = _QueueController()
+    dialog = PlaybackQueueDialog(controller)
+    qtbot.addWidget(dialog)
+
+    menu = dialog._build_queue_context_menu(0)
+    actions = {action.text(): action for action in menu.actions() if action.text()}
+    assert set(actions) == {"Play Now", "Play Next", "Remove from Queue"}
+    assert actions["Play Next"].isEnabled()
+
+    actions["Play Next"].trigger()
+    assert [track.title for track in controller.queue.ordered_tracks] == [
+        "Second",
+        "First",
+        "Third",
+    ]
+    assert controller.queue.current_track.title == "Second"
+    assert controller.queue.current_order_position == 0
+    assert dialog.queue_list.currentRow() == 1
+
+    remove_menu = dialog._build_queue_context_menu(2)
+    remove_actions = {
+        action.text(): action for action in remove_menu.actions() if action.text()
+    }
+    remove_actions["Remove from Queue"].trigger()
+    assert [track.title for track in controller.queue.ordered_tracks] == [
+        "Second",
+        "First",
+    ]
+
+
+@pytest.mark.ui
+def test_queue_context_menu_play_now_starts_from_selected_row(qtbot) -> None:
+    controller = _QueueController()
+    dialog = PlaybackQueueDialog(controller)
+    qtbot.addWidget(dialog)
+
+    menu = dialog._build_queue_context_menu(2)
+    actions = {action.text(): action for action in menu.actions() if action.text()}
+    actions["Play Now"].trigger()
+
+    assert controller.played is not None
+    tracks, start_index, preserve_order = controller.played
+    assert [track.title for track in tracks] == ["First", "Second", "Third"]
+    assert start_index == 2
+    assert preserve_order is True

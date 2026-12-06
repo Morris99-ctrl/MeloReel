@@ -91,3 +91,95 @@ def test_selected_tracks_can_be_added_to_queue_or_inserted_next(
     finally:
         page.close()
         database.close()
+
+
+@pytest.mark.ui
+def test_album_and_artist_collections_support_queue_insertion(
+    qtbot,
+    tmp_path: Path,
+) -> None:
+    database = Database.from_path(tmp_path / "meloreel.db")
+    database.initialize()
+    page = MusicLibraryPage(database, tmp_path / "artwork")
+    qtbot.addWidget(page)
+    page.show()
+
+    tracks = [
+        TrackListItem(
+            id=102,
+            title="Second Track",
+            artist="Collection Artist",
+            album="Collection Album",
+            genres="",
+            duration_seconds=180.0,
+            path=str(tmp_path / "second.mp3"),
+            artwork_path=None,
+            mime_type="audio/mpeg",
+            codec="mp3",
+            album_artist="Collection Artist",
+            release_year=2020,
+            track_number=2,
+        ),
+        TrackListItem(
+            id=101,
+            title="First Track",
+            artist="Collection Artist",
+            album="Collection Album",
+            genres="",
+            duration_seconds=180.0,
+            path=str(tmp_path / "first.mp3"),
+            artwork_path=None,
+            mime_type="audio/mpeg",
+            codec="mp3",
+            album_artist="Collection Artist",
+            release_year=2020,
+            track_number=1,
+        ),
+    ]
+    page._all_tracks = tracks
+    page._tracks_by_id = {track.id: track for track in tracks}
+    page.playback_controller.queue.set_tracks([tracks[0]])
+    calls = []
+    page.playback_controller.enqueue_tracks = (
+        lambda added_tracks, *, play_next=False: calls.append(
+            ([track.id for track in added_tracks], play_next)
+        ) or len(added_tracks)
+    )
+
+    try:
+        page.albums_table.setRowCount(1)
+        album_item = QTableWidgetItem("Collection Album")
+        album_item.setData(
+            Qt.ItemDataRole.UserRole,
+            ("collection artist", "collection album"),
+        )
+        page.albums_table.setItem(0, 0, album_item)
+        page.albums_table.selectRow(0)
+        qtbot.waitUntil(lambda: page.add_album_to_queue_button.isEnabled())
+        assert page.play_album_next_button.isEnabled()
+
+        page._add_selected_album_to_queue()
+        page._play_selected_album_next()
+
+        page.artists_table.setRowCount(1)
+        artist_item = QTableWidgetItem("Collection Artist")
+        artist_item.setData(Qt.ItemDataRole.UserRole, "collection artist")
+        page.artists_table.setItem(0, 0, artist_item)
+        page.artists_table.selectRow(0)
+        qtbot.waitUntil(lambda: page.add_artist_to_queue_button.isEnabled())
+        assert page.play_artist_next_button.isEnabled()
+
+        page._add_selected_artist_to_queue()
+        page._play_selected_artist_next()
+
+        expected_order = [101, 102]
+        assert calls == [
+            (expected_order, False),
+            (expected_order, True),
+            (expected_order, False),
+            (expected_order, True),
+        ]
+        assert "play next." in page.status_label.text()
+    finally:
+        page.close()
+        database.close()
