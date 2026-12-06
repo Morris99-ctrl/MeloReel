@@ -5,6 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from PySide6.QtCore import Qt
+from PySide6.QtGui import QKeySequence, QShortcut
 from PySide6.QtWidgets import (
     QFrame,
     QHBoxLayout,
@@ -66,12 +67,14 @@ class MainWindow(QMainWindow):
         self.cinema_page: CinemaLibraryPage | None = None
         self.settings_page: SettingsPage | None = None
         self.navigation_buttons: dict[str, QPushButton] = {}
+        self._navigation_shortcuts: list[QShortcut] = []
 
         self.setWindowTitle("MeloReel")
         self.setMinimumSize(900, 600)
         self.resize(1240, 780)
         self._build_interface()
         self._apply_styles()
+        self._install_navigation_shortcuts()
         self._show_page(self.preferences.start_page)
         self.statusBar().showMessage(f"Local database ready  •  {database_path}")
 
@@ -116,11 +119,12 @@ class MainWindow(QMainWindow):
         section_label.setObjectName("sectionLabel")
         layout.addWidget(section_label)
 
-        for name, _description in self.NAVIGATION_ITEMS:
+        for shortcut_number, (name, _description) in enumerate(self.NAVIGATION_ITEMS, start=1):
             button = QPushButton(name)
             button.setObjectName("navigationButton")
             button.setCheckable(True)
             button.setCursor(Qt.CursorShape.PointingHandCursor)
+            button.setToolTip(f"Open {name} (Ctrl+{shortcut_number})")
             button.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
             button.clicked.connect(lambda checked=False, page=name: self._show_page(page))
             self.navigation_buttons[name] = button
@@ -132,6 +136,33 @@ class MainWindow(QMainWindow):
         footer.setWordWrap(True)
         layout.addWidget(footer)
         return sidebar
+
+    def _install_navigation_shortcuts(self) -> None:
+        """Install predictable section shortcuts and a direct Music search shortcut."""
+
+        for shortcut_number, (page_name, _description) in enumerate(
+            self.NAVIGATION_ITEMS, start=1
+        ):
+            shortcut = QShortcut(QKeySequence(f"Ctrl+{shortcut_number}"), self)
+            shortcut.setContext(Qt.ShortcutContext.WindowShortcut)
+            shortcut.activated.connect(
+                lambda page=page_name: self._show_page(page)
+            )
+            self._navigation_shortcuts.append(shortcut)
+
+        search_shortcut = QShortcut(QKeySequence("Ctrl+K"), self)
+        search_shortcut.setContext(Qt.ShortcutContext.WindowShortcut)
+        search_shortcut.setToolTip("Open Music and focus its search field")
+        search_shortcut.activated.connect(self._focus_music_search)
+        self._navigation_shortcuts.append(search_shortcut)
+
+    def _focus_music_search(self) -> None:
+        """Open Music and move keyboard focus directly to the search field."""
+
+        self._show_page("Music")
+        if self.music_page is not None:
+            self.music_page.search_edit.setFocus(Qt.FocusReason.ShortcutFocusReason)
+            self.music_page.search_edit.selectAll()
 
     def _build_pages(self) -> None:
         for name, description in self.NAVIGATION_ITEMS:
