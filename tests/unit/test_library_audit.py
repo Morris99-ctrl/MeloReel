@@ -24,7 +24,7 @@ def _create_audit_library(tmp_path: Path) -> tuple[Database, dict[str, object]]:
     artwork.write_bytes(b"local-artwork")
 
     duplicate_bytes = b"identical-audio"
-    different_bytes = b"other-audio!!!"
+    different_bytes = b"other-audio!!!!"
     assert len(duplicate_bytes) == len(different_bytes)
 
     first_path = music / "first.mp3"
@@ -130,6 +130,11 @@ def _create_audit_library(tmp_path: Path) -> tuple[Database, dict[str, object]]:
             file_size=100,
             modified_at_ns=1,
             title="Unavailable Track",
+            artist_id=artist.id,
+            album_id=album.id,
+            duration_seconds=150.0,
+            release_year=2022,
+            codec="mp3",
             is_available=False,
         )
         session.add_all([first, second, different, incomplete, broken_art, unavailable])
@@ -138,6 +143,7 @@ def _create_audit_library(tmp_path: Path) -> tuple[Database, dict[str, object]]:
             TrackGenre(track_id=first.id, genre_id=genre.id),
             TrackGenre(track_id=second.id, genre_id=genre.id),
             TrackGenre(track_id=different.id, genre_id=genre.id),
+            TrackGenre(track_id=unavailable.id, genre_id=genre.id),
         ])
         ids.update({
             "first_id": first.id,
