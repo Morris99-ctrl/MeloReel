@@ -1,3 +1,4 @@
+from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
@@ -5,7 +6,7 @@ from sqlalchemy import select
 
 from meloreel.cinema.library import MovieLibraryService
 from meloreel.database.connection import Database
-from meloreel.database.models import LibraryLocation, Movie
+from meloreel.database.models import LibraryLocation, Movie, MovieWatchSession
 
 
 def make_service(tmp_path: Path) -> tuple[Database, MovieLibraryService]:
@@ -212,5 +213,100 @@ def test_continue_watching_filter_returns_only_unwatched_movies_with_progress(
         assert [movie.title for movie in continuing] == ["In Progress"]
         assert continuing[0].last_position_seconds == 900.0
         assert continuing[0].is_watched is False
+    finally:
+        database.close()
+
+
+
+def test_library_facets_filter_and_sort_using_existing_movie_metadata(tmp_path: Path) -> None:
+    root = tmp_path / "Movies"
+    root.mkdir()
+    for filename in ("Alpha (2001).mp4", "Bravo (2002).mkv", "Charlie (2003).mp4"):
+        (root / filename).write_bytes(filename.encode())
+    database, service = make_service(tmp_path)
+    try:
+        location_id = service.add_location(root)
+        service.scan_location(location_id)
+        with database.session() as session:
+            movies = {movie.title: movie for movie in session.scalars(select(Movie)).all()}
+            movies["Alpha"].genres_json = '["Drama", "Thriller"]'
+            movies["Bravo"].genres_json = '["Drama", "Sci-Fi"]'
+            movies["Charlie"].genres_json = '["Dramedy"]'
+            movies["Alpha"].added_at = datetime(2026, 1, 1, tzinfo=UTC)
+            movies["Bravo"].added_at = datetime(2026, 2, 1, tzinfo=UTC)
+            movies["Charlie"].added_at = datetime(2026, 3, 1, tzinfo=UTC)
+            movies["Alpha"].user_rating, movies["Bravo"].user_rating = 7.0, 9.0
+            movies["Charlie"].user_rating = 8.0
+            records = (
+                ("Alpha", datetime(2026, 4, 1, tzinfo=UTC), 1, 900.0),
+                ("Bravo", datetime(2026, 5, 1, tzinfo=UTC), 2, 3600.0),
+                ("Charlie", datetime(2026, 6, 1, tzinfo=UTC), 1, 1800.0),
+            )
+            for title, watched_at, count, seconds in records:
+                movie = movies[title]
+                movie.last_watched_at = watched_at
+                for _ in range(count):
+                    session.add(MovieWatchSession(
+                        movie_id=movie.id, started_at=watched_at, ended_at=watched_at,
+                        watched_seconds=seconds / count,
+                    ))
+        assert service.list_genres(location_id=location_id) == [
+            "Drama", "Dramedy", "Sci-Fi", "Thriller"
+        ]
+        assert service.list_years(location_id=location_id) == [2003, 2002, 2001]
+        assert [m.title for m in service.list_movies(location_id=location_id, genre="Drama")] == [
+            "Alpha", "Bravo"
+        ]
+        assert service.list_movies(location_id=location_id, genre="Dram", year=2003) == []
+        assert [m.title for m in service.list_movies(location_id=location_id, year=2002)] == ["Bravo"]
+        assert [m.title for m in service.list_movies(location_id=location_id, sort_by="recently_added")] == [
+            "Charlie", "Bravo", "Alpha"
+        ]
+        assert [m.title for m in service.list_movies(location_id=location_id, sort_by="recently_watched")] == [
+            "Charlie", "Bravo", "Alpha"
+        ]
+        most_watched = service.list_movies(location_id=location_id, sort_by="most_watched")
+        assert [m.title for m in most_watched] == ["Bravo", "Charlie", "Alpha"]
+        assert most_watched[0].watch_count == 2
+        assert most_watched[0].total_watched_seconds == 3600.0
+        assert [m.title for m in service.list_movies(location_id=location_id, sort_by="highest_rated")] == [
+            "Bravo", "Charlie", "Alpha"
+        ]
+        assert [m.title for m in service.list_movies(location_id=location_id, sort_by="year")] == [
+            "Charlie", "Bravo", "Alpha"
+        ]
+    finally:
+        database.close()
+
+
+def test_library_statistics_aggregate_only_available_movies_and_real_sessions(
+    tmp_path: Path,
+) -> None:
+    root = tmp_path / "Movies"
+    root.mkdir()
+    first_path, second_path = root / "First (2020).mp4", root / "Second (2021).mp4"
+    first_path.write_bytes(b"first")
+    second_path.write_bytes(b"second")
+    database, service = make_service(tmp_path)
+    try:
+        location_id = service.add_location(root)
+        service.scan_location(location_id)
+        movies = {movie.title: movie for movie in service.list_movies(location_id=location_id)}
+        service.mark_watched(movies["First"].id, True)
+        service.set_watchlisted(movies["Second"].id, True)
+        with database.session() as session:
+            session.add_all([
+                MovieWatchSession(movie_id=movies["First"].id, watched_seconds=1200.0),
+                MovieWatchSession(movie_id=movies["First"].id, watched_seconds=300.0),
+            ])
+        stats = service.get_statistics(location_id=location_id)
+        assert (stats.movie_count, stats.watched_count, stats.watchlist_count) == (2, 1, 1)
+        assert stats.session_count == 2
+        assert stats.total_watched_seconds == 1500.0
+        first_path.unlink()
+        service.scan_location(location_id)
+        available_stats = service.get_statistics(location_id=location_id)
+        assert available_stats.movie_count == 1
+        assert available_stats.session_count == 0
     finally:
         database.close()

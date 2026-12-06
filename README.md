@@ -211,3 +211,6 @@ MeloReel applies versioned Alembic migrations during startup. Existing databases
 The first migration records the database tables implemented in version 0.6.0. This is a compatibility baseline, not a declaration that the Cinema architecture is complete. Future Cinema design changes must be introduced as focused migrations after the architecture is agreed.
 
 See [docs/migrations README](src/meloreel/database/migrations/README.md) for developer commands, legacy adoption behaviour and rollback precautions.
+
+
+Cinema library browsing also supports genre and release-year filters, recently added and recently watched ordering, most-watched and highest-rated views, and library-wide viewing statistics. All of these features use local records only.

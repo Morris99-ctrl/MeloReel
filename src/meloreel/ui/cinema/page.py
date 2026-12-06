@@ -113,9 +113,36 @@ class CinemaLibraryPage(QWidget):
         self.filter_combo.addItem("Watched", "watched")
         self.filter_combo.addItem("Not watched", "unwatched")
         self.filter_combo.currentIndexChanged.connect(self._refresh_movies)
+        self.genre_combo = QComboBox(self)
+        self.genre_combo.setObjectName("movieGenreCombo")
+        self.genre_combo.setMinimumWidth(115)
+        self.genre_combo.addItem("All genres", None)
+        self.genre_combo.currentIndexChanged.connect(self._refresh_movies)
+        self.year_combo = QComboBox(self)
+        self.year_combo.setObjectName("movieYearCombo")
+        self.year_combo.setMinimumWidth(95)
+        self.year_combo.addItem("All years", None)
+        self.year_combo.currentIndexChanged.connect(self._refresh_movies)
+        self.sort_combo = QComboBox(self)
+        self.sort_combo.setObjectName("movieSortCombo")
+        self.sort_combo.setMinimumWidth(135)
+        self.sort_combo.addItem("Title (A–Z)", "title")
+        self.sort_combo.addItem("Recently added", "recently_added")
+        self.sort_combo.addItem("Recently watched", "recently_watched")
+        self.sort_combo.addItem("Most watched", "most_watched")
+        self.sort_combo.addItem("Highest rated", "highest_rated")
+        self.sort_combo.addItem("Release year", "year")
+        self.sort_combo.currentIndexChanged.connect(self._refresh_movies)
         filters.addWidget(self.search_input, 1)
         filters.addWidget(self.filter_combo)
+        filters.addWidget(self.genre_combo)
+        filters.addWidget(self.year_combo)
+        filters.addWidget(self.sort_combo)
         root.addLayout(filters)
+
+        self.stats_label = QLabel("")
+        self.stats_label.setObjectName("movieStatsLabel")
+        root.addWidget(self.stats_label)
 
         self.scan_progress = QProgressBar(self)
         self.scan_progress.setObjectName("movieScanProgress")
@@ -134,21 +161,23 @@ class CinemaLibraryPage(QWidget):
         table_frame.setObjectName("movieTableFrame")
         table_layout = QVBoxLayout(table_frame)
         table_layout.setContentsMargins(10, 10, 10, 10)
-        self.movies_table = QTableWidget(0, 6, table_frame)
+        self.movies_table = QTableWidget(0, 8, table_frame)
         self.movies_table.setObjectName("moviesTable")
         self.movies_table.setHorizontalHeaderLabels(
-            ["Movie", "Year", "Runtime", "Genres", "Progress", "Rating"]
+            ["Movie", "Year", "Runtime", "Genres", "Progress", "Rating", "Sessions", "Time watched"]
         )
         self.movies_table.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
         self.movies_table.setSelectionMode(QTableWidget.SelectionMode.SingleSelection)
         self.movies_table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
         self.movies_table.setAlternatingRowColors(True)
         self.movies_table.setSortingEnabled(True)
+        self.movies_table.sortItems(-1)
         self.movies_table.verticalHeader().setVisible(False)
         header = self.movies_table.horizontalHeader()
         header.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
-        for index in range(1, 6):
+        for index in range(1, 8):
             header.setSectionResizeMode(index, QHeaderView.ResizeMode.ResizeToContents)
+        header.setSectionsClickable(False)
         self.movies_table.itemSelectionChanged.connect(self._selection_changed)
         self.movies_table.cellDoubleClicked.connect(lambda _row, _column: self._play_selected())
         table_layout.addWidget(self.movies_table)
@@ -222,7 +251,7 @@ class CinemaLibraryPage(QWidget):
             "QLabel#pageSubtitle { color: #A5AFBC; font-size: 13px; }"
             "QLabel#moviePoster { background: #222B36; color: #718096; border-radius: 7px; font-size: 32px; }"
             "QLabel#movieDetailTitle { color: #FFFFFF; font-size: 17px; font-weight: 700; }"
-            "QLabel#movieDetailMeta, QLabel#movieDetailOverview, QLabel#movieStatusLabel { color: #A5AFBC; font-size: 11px; }"
+            "QLabel#movieDetailMeta, QLabel#movieDetailOverview, QLabel#movieStatusLabel, QLabel#movieStatsLabel { color: #A5AFBC; font-size: 11px; }"
             "QPushButton, QComboBox, QLineEdit { background: #222A35; color: #E8EDF3; border: 1px solid #354151; border-radius: 6px; padding: 8px; }"
             "QPushButton:hover { background: #2C3948; }"
             "QPushButton:disabled { color: #697586; background: #1B212A; }"
@@ -248,20 +277,57 @@ class CinemaLibraryPage(QWidget):
         self.scan_button.setEnabled(
             self.location_combo.currentData() is not None and self._active_worker is None
         )
+        self._refresh_filter_options()
+
+    def _refresh_filter_options(self) -> None:
+        location_id = self.location_combo.currentData()
+        selected_location = int(location_id) if location_id is not None else None
+        current_genre, current_year = self.genre_combo.currentData(), self.year_combo.currentData()
+
+        self.genre_combo.blockSignals(True)
+        self.genre_combo.clear()
+        self.genre_combo.addItem("All genres", None)
+        for genre in self.service.list_genres(location_id=selected_location):
+            self.genre_combo.addItem(genre, genre)
+        genre_index = self.genre_combo.findData(current_genre)
+        self.genre_combo.setCurrentIndex(genre_index if genre_index >= 0 else 0)
+        self.genre_combo.blockSignals(False)
+
+        self.year_combo.blockSignals(True)
+        self.year_combo.clear()
+        self.year_combo.addItem("All years", None)
+        for year in self.service.list_years(location_id=selected_location):
+            self.year_combo.addItem(str(year), year)
+        year_index = self.year_combo.findData(current_year)
+        self.year_combo.setCurrentIndex(year_index if year_index >= 0 else 0)
+        self.year_combo.blockSignals(False)
 
     def _on_location_changed(self, *_args) -> None:
         self.scan_button.setEnabled(
             self.location_combo.currentData() is not None and self._active_worker is None
         )
+        self._refresh_filter_options()
         self._refresh_movies()
 
     def _refresh_movies(self, *_args) -> None:
         location_id = self.location_combo.currentData()
+        selected_location = int(location_id) if location_id is not None else None
         filter_mode = str(self.filter_combo.currentData() or "all")
+        genre_value, year_value = self.genre_combo.currentData(), self.year_combo.currentData()
+        sort_by = str(self.sort_combo.currentData() or "title")
         movies = self.service.list_movies(
-            location_id=int(location_id) if location_id is not None else None,
+            location_id=selected_location,
             filter_mode=filter_mode,
             search=self.search_input.text() if hasattr(self, "search_input") else "",
+            genre=str(genre_value) if genre_value else None,
+            year=int(year_value) if year_value is not None else None,
+            sort_by=sort_by,
+        )
+        stats = self.service.get_statistics(location_id=selected_location)
+        self.stats_label.setText(
+            f"{stats.movie_count:,} movies  ·  {stats.watched_count:,} watched  ·  "
+            f"{stats.watchlist_count:,} watchlisted  ·  {stats.session_count:,} sessions  ·  "
+            f"{_format_runtime(stats.total_watched_seconds)} total watched"
         )
         selected_id = self._selected_movie_id()
         self._movies = {movie.id: movie for movie in movies}
@@ -272,6 +338,15 @@ class CinemaLibraryPage(QWidget):
             title_item.setData(Qt.ItemDataRole.UserRole, movie.id)
             progress_item = QTableWidgetItem(_movie_progress_text(movie))
             progress_item.setToolTip(_movie_progress_tooltip(movie))
+            sessions_item = QTableWidgetItem(str(movie.watch_count) if movie.watch_count else "—")
+            sessions_item.setToolTip(f"{movie.watch_count:,} recorded watch session(s).")
+            watched_time_item = QTableWidgetItem(
+                _format_runtime(movie.total_watched_seconds)
+                if movie.total_watched_seconds > 0 else "—"
+            )
+            watched_time_item.setToolTip(
+                f"{movie.total_watched_seconds:,.0f} seconds of recorded watch time."
+            )
             values = [
                 title_item,
                 QTableWidgetItem(str(movie.year) if movie.year else "—"),
@@ -279,6 +354,8 @@ class CinemaLibraryPage(QWidget):
                 QTableWidgetItem(", ".join(movie.genres) if movie.genres else "—"),
                 progress_item,
                 QTableWidgetItem(f"{movie.user_rating:.1f}/10" if movie.user_rating is not None else "—"),
+                sessions_item,
+                watched_time_item,
             ]
             for column, item in enumerate(values):
                 if column > 0:
@@ -375,6 +452,14 @@ class CinemaLibraryPage(QWidget):
             meta.append(", ".join(movie.genres))
         if movie.user_rating is not None:
             meta.append(f"Your rating: {movie.user_rating:.1f}/10")
+        if movie.watch_count:
+            meta.append(f"Watch sessions: {movie.watch_count:,}")
+        if movie.total_watched_seconds > 0:
+            meta.append(f"Time watched: {_format_runtime(movie.total_watched_seconds)}")
+        if movie.last_watched_at is not None:
+            meta.append(
+                f"Last watched: {movie.last_watched_at.astimezone().strftime('%Y-%m-%d')}"
+            )
         self.detail_meta.setText(" · ".join(value for value in meta if value) or "Local movie")
         self.detail_overview.setText(movie.overview or "No local description available.")
         self.watchlist_button.setText("Remove from watchlist" if movie.is_watchlisted else "Add to watchlist")
@@ -426,6 +511,7 @@ class CinemaLibraryPage(QWidget):
         self._active_worker = None
         self._set_scan_controls(True)
         self.scan_progress.hide()
+        self._refresh_filter_options()
         self._refresh_movies()
         self.status_label.setText(
             f"Scan complete: {result.files_added:,} added, {result.files_updated:,} updated, "
