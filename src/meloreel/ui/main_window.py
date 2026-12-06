@@ -85,7 +85,7 @@ class MainWindow(QMainWindow):
         self._show_page(self.preferences.start_page)
         if restored_tracks:
             self.statusBar().showMessage(
-                f"Previous queue restored with {restored_tracks:,} track(s). Press Play to continue.",
+                f"Previous queue restored with {restored_tracks:,} track(s). Press Play to start the current track.",
                 10_000,
             )
         else:
