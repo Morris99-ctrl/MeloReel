@@ -78,6 +78,34 @@ class PlaybackController(QObject):
         self._emit_queue_changed()
         self._load_current(autoplay=True)
 
+    def restore_queue(
+        self,
+        tracks: list,
+        order: list[int] | tuple[int, ...],
+        current_position: int,
+        *,
+        shuffle_enabled: bool,
+        repeat_mode: RepeatMode,
+    ) -> None:
+        """Restore a saved queue and controls without automatically playing audio."""
+
+        self.track_changing.emit()
+        self.player.stop()
+        self.player.setSource(QUrl())
+        current = self.queue.restore_state(
+            tracks,
+            order,
+            current_position,
+            shuffle_enabled=shuffle_enabled,
+            repeat_mode=repeat_mode,
+        )
+        self.track_changed.emit(current)
+        self._emit_queue_changed()
+        self.shuffle_changed.emit(self.queue.shuffle_enabled)
+        self.repeat_changed.emit(self.queue.repeat_mode.value)
+        self.position_changed.emit(0)
+        self.duration_changed.emit(0)
+
     def play(self) -> None:
         if self.queue.current_track is None:
             return
