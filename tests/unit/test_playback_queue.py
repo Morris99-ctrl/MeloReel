@@ -174,3 +174,76 @@ def test_queue_reorder_and_removal_keep_shuffled_current_track() -> None:
     assert queue.remove(current_position) == queue.current_track
     assert len(queue.tracks) == 3
     assert len(queue.ordered_tracks) == 3
+
+
+
+def test_append_preserves_current_track_and_adds_entries_to_queue_end() -> None:
+    queue = PlaybackQueue[str]()
+    queue.set_tracks(["A", "B"], start_index=0)
+
+    assert queue.append(["C", "D"]) == "A"
+    assert queue.ordered_tracks == ("A", "B", "C", "D")
+    assert queue.current_track == "A"
+    assert queue.next_track() == "B"
+    assert queue.next_track() == "C"
+
+
+def test_insert_next_places_entries_after_current_without_reordering_existing_items() -> None:
+    queue = PlaybackQueue[str]()
+    queue.set_tracks(["A", "B", "C"], start_index=1)
+
+    assert queue.insert_next(["X", "Y"]) == "B"
+    assert queue.ordered_tracks == ("A", "B", "X", "Y", "C")
+    assert queue.current_track == "B"
+    assert queue.next_track() == "X"
+    assert queue.next_track() == "Y"
+    assert queue.next_track() == "C"
+
+
+def test_queue_insertion_preserves_shuffled_order_and_current_position() -> None:
+    queue = PlaybackQueue[str](random_source=random.Random(17))
+    queue.set_tracks(["A", "B", "C", "D"], start_index=0)
+    queue.set_shuffle(True)
+    queue.next_track()
+    before = queue.ordered_tracks
+    current = queue.current_track
+    current_position = queue.current_order_position
+
+    queue.insert_next(["X", "Y"])
+
+    expected = before[:current_position + 1] + ("X", "Y") + before[current_position + 1:]
+    assert queue.ordered_tracks == expected
+    assert queue.current_track == current
+    assert queue.current_order_position == current_position
+    assert queue.next_track() == "X"
+
+
+def test_queue_append_and_insert_allow_duplicate_track_entries() -> None:
+    queue = PlaybackQueue[str]()
+    queue.set_tracks(["A", "B"], start_index=0)
+
+    queue.insert_next(["B", "B"])
+    queue.append(["A"])
+
+    assert queue.ordered_tracks == ("A", "B", "B", "B", "A")
+    assert queue.current_track == "A"
+
+
+def test_empty_queue_append_and_insert_select_first_new_item() -> None:
+    queue = PlaybackQueue[str]()
+    assert queue.append(["A", "B"]) == "A"
+    assert queue.ordered_tracks == ("A", "B")
+
+    queue.clear()
+    assert queue.insert_next(["X", "Y"]) == "X"
+    assert queue.ordered_tracks == ("X", "Y")
+
+
+def test_empty_additions_are_no_op_for_a_populated_queue() -> None:
+    queue = PlaybackQueue[str]()
+    queue.set_tracks(["A", "B"], start_index=1)
+    before = (queue.tracks, queue.ordered_tracks, queue.current_order_position)
+
+    assert queue.append([]) == "B"
+    assert queue.insert_next([]) == "B"
+    assert (queue.tracks, queue.ordered_tracks, queue.current_order_position) == before

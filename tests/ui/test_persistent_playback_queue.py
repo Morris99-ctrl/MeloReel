@@ -107,6 +107,18 @@ def test_main_window_restores_queue_without_starting_audio(
 
         window.playback_controller.cycle_repeat_mode()
         assert queue_service.load().repeat_mode is RepeatMode.ONE
+
+        # Queue insertion follows the existing snapshot persistence path and
+        # keeps the current track's resume checkpoint intact.
+        window.playback_controller.enqueue_tracks(
+            [window.playback_controller.queue.tracks[1]],
+            play_next=True,
+        )
+        saved = queue_service.load()
+        assert saved.track_ids == (first_id, third_id, third_id)
+        assert saved.order == (0, 2, 1)
+        assert saved.current_position == 0
+        assert saved.position_ms == 37_000
     finally:
         window.close()
         database.close()

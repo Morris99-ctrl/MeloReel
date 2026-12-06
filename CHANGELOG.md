@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add **Add to Queue** and **Play Next** for selected music tracks without interrupting the current item.
+- Preserve the current playback checkpoint, shuffle order and repeat settings when new tracks are appended or inserted next.
 - Checkpoint the current music playhead and resume from that position after an explicit Play action, without autoplaying on launch.
 - Save playhead checkpoints every five seconds during playback and immediately on pause and application close, with safe fallback for older queue snapshots.
 

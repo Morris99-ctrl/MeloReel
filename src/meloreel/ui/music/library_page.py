@@ -198,6 +198,27 @@ class MusicLibraryPage(QWidget):
         playback_toolbar.addWidget(self.add_to_playlist_button)
         layout.addLayout(playback_toolbar)
 
+        queue_actions = QHBoxLayout()
+        queue_actions.setSpacing(9)
+        self.add_to_queue_button = QPushButton("Add to Queue")
+        self.add_to_queue_button.setObjectName("addToQueueButton")
+        self.add_to_queue_button.setToolTip(
+            "Append the selected tracks after the existing playback queue."
+        )
+        self.add_to_queue_button.setEnabled(False)
+        self.add_to_queue_button.clicked.connect(self._add_selected_to_queue)
+        self.play_next_button = QPushButton("Play Next")
+        self.play_next_button.setObjectName("playNextButton")
+        self.play_next_button.setToolTip(
+            "Insert the selected tracks immediately after the current track."
+        )
+        self.play_next_button.setEnabled(False)
+        self.play_next_button.clicked.connect(self._play_selected_next)
+        queue_actions.addWidget(self.add_to_queue_button)
+        queue_actions.addWidget(self.play_next_button)
+        queue_actions.addStretch(1)
+        layout.addLayout(queue_actions)
+
         playlist_actions = QHBoxLayout()
         playlist_actions.setSpacing(9)
         self.play_playlist_button = QPushButton("Play Playlist")
@@ -348,6 +369,9 @@ class MusicLibraryPage(QWidget):
         self.tracks_table.setSelectionMode(QTableWidget.SelectionMode.ExtendedSelection)
         self.tracks_table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
         self.tracks_table.cellDoubleClicked.connect(self._play_row)
+        self.tracks_table.selectionModel().selectionChanged.connect(
+            self._update_queue_action_state
+        )
         self.tracks_table.verticalHeader().setVisible(False)
         tracks_header = self.tracks_table.horizontalHeader()
         tracks_header.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
@@ -1306,6 +1330,43 @@ class MusicLibraryPage(QWidget):
                 if track_id is not None:
                     selected.append(int(track_id))
         return selected
+
+    def _selected_tracks_for_queue(self) -> list[TrackListItem]:
+        """Resolve selected visible rows in their current table order."""
+
+        return [
+            self._tracks_by_id[track_id]
+            for track_id in self._selected_track_ids()
+            if track_id in self._tracks_by_id
+        ]
+
+    def _update_queue_action_state(self, *_args) -> None:
+        has_selection = bool(self._selected_tracks_for_queue())
+        self.add_to_queue_button.setEnabled(has_selection)
+        self.play_next_button.setEnabled(has_selection)
+
+    def _add_selected_to_queue(self) -> None:
+        tracks = self._selected_tracks_for_queue()
+        if not tracks:
+            self._update_queue_action_state()
+            return
+        added = self.playback_controller.enqueue_tracks(tracks)
+        self.status_label.setText(
+            f"Added {added:,} track(s) to the end of the playback queue."
+        )
+
+    def _play_selected_next(self) -> None:
+        tracks = self._selected_tracks_for_queue()
+        if not tracks:
+            self._update_queue_action_state()
+            return
+        had_current_track = self.playback_controller.current_track is not None
+        added = self.playback_controller.enqueue_tracks(tracks, play_next=True)
+        self.status_label.setText(
+            f"Queued {added:,} track(s) to play next."
+            if had_current_track
+            else f"Started playback with {added:,} track(s) because the queue was empty."
+        )
 
     def _play_selected(self) -> None:
         selected_ids = self._selected_track_ids()
