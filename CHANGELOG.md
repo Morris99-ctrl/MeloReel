@@ -25,6 +25,9 @@
 - Add local M3U/M3U8 playlist import and export with UTF-8 metadata, relative path handling and explicit missing, unavailable, duplicate and non-local entry reporting.
 - Add versioned, checksum-verified playlist backups and non-destructive restore with path matching, collision handling and unavailable-track retention.
 - Add editable playlist descriptions with normalized line breaks, length validation, playlist browser display and selection tooltips.
+- Add saved smart playlists with AND/OR metadata rules for title, artist, album, genre, duration, year, codec, bitrate and lossless status.
+- Evaluate smart playlist matches directly against current library metadata, with capped previews and full-match playback.
+- Add a focused Alembic migration and regression coverage while keeping smart playlist definitions separate from manual playlist memberships.
 
 
 ## 0.6.0 - Cinema engine

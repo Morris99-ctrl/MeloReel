@@ -384,12 +384,23 @@ class SmartPlaylistDialog(QDialog):
         self.status_label.setText("Smart playlist deleted.")
 
     def _play_matches(self) -> None:
-        if not self._preview_tracks:
+        try:
+            current_matches = self.service.preview_rules(
+                self._build_rules(),
+                match_all=bool(self.match_combo.currentData()),
+                limit=None,
+            )
+        except ValueError as exc:
+            QMessageBox.warning(self, "Invalid smart playlist", str(exc))
             return
+        if not current_matches.tracks:
+            self._clear_preview()
+            return
+        tracks = list(current_matches.tracks)
         self.playback_controller.play_queue(
-            self._preview_tracks,
+            tracks,
             preserve_order=True,
         )
         self.status_label.setText(
-            f"Playing {len(self._preview_tracks):,} matching track(s)."
+            f"Playing all {len(tracks):,} matching track(s)."
         )

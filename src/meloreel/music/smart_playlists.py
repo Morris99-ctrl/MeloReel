@@ -448,7 +448,7 @@ class SmartPlaylistService:
             return True
 
     def preview_smart_playlist(
-        self, playlist_id: int, *, limit: int = 500
+        self, playlist_id: int, *, limit: int | None = 500
     ) -> SmartPlaylistPreview:
         summary = self.get_smart_playlist(playlist_id)
         if summary is None:
@@ -460,12 +460,14 @@ class SmartPlaylistService:
         rules: list[SmartPlaylistRule] | tuple[SmartPlaylistRule, ...],
         *,
         match_all: bool = True,
-        limit: int = 500,
+        limit: int | None = 500,
     ) -> SmartPlaylistPreview:
         if not isinstance(match_all, bool):
             raise ValueError("Smart playlist matching mode must be AND or OR.")
-        if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 5000:
-            raise ValueError("Preview limit must be between 1 and 5,000 tracks.")
+        if limit is not None and (
+            isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 5000
+        ):
+            raise ValueError("Preview limit must be between 1 and 5,000 tracks, or None for all matches.")
         normalised = normalise_rules(rules)
         conditions = [_condition(rule) for rule in normalised]
         combined = and_(*conditions) if match_all else or_(*conditions)
@@ -490,11 +492,12 @@ class SmartPlaylistService:
                 .options(*options)
                 .where(Track.is_available.is_(True), combined)
                 .order_by(Track.title.collate("NOCASE"), Track.path)
-                .limit(limit)
             )
+            if limit is not None:
+                track_statement = track_statement.limit(limit)
             tracks = session.scalars(track_statement).unique().all()
             return SmartPlaylistPreview(
                 tracks=tuple(_to_track_item(track) for track in tracks),
                 total_count=total_count,
-                truncated=total_count > len(tracks),
+                truncated=limit is not None and total_count > len(tracks),
             )

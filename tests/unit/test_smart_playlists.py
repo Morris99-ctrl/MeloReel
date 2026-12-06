@@ -276,6 +276,15 @@ def test_smart_playlist_preview_reports_truncation_and_rejects_bad_limits(
         assert preview.total_count == 3
         assert len(preview.tracks) == 1
         assert preview.truncated is True
+
+        complete = service.preview_rules(
+            [SmartPlaylistRule("title", "is_set")],
+            limit=None,
+        )
+        assert complete.total_count == 3
+        assert len(complete.tracks) == 3
+        assert complete.truncated is False
+
         with pytest.raises(ValueError, match="between 1 and 5,000"):
             service.preview_rules([SmartPlaylistRule("title", "is_set")], limit=0)
     finally:
