@@ -267,13 +267,13 @@ class SmartPlaylistDialog(QDialog):
         self.add_rule_button.setEnabled(len(self.rule_rows) < 10)
 
     def _remove_rule_row(self) -> None:
-        if len(self.rule_rows) <= 1:
-            return
-        row = self.sender()
+        sender = self.sender()
         target = next(
-            (item for item in self.rule_rows if item.remove_button is row),
+            (item for item in self.rule_rows if item.remove_button is sender),
             self.rule_rows[-1],
         )
+        if len(self.rule_rows) <= 1:
+            return
         self.rule_rows.remove(target)
         self.rules_layout.removeWidget(target)
         target.deleteLater()
@@ -350,13 +350,15 @@ class SmartPlaylistDialog(QDialog):
                 )
                 message = "Smart playlist created."
             else:
-                self.service.update_smart_playlist(
+                updated = self.service.update_smart_playlist(
                     self._selected_id,
                     self.name_edit.text(),
                     rules,
                     match_all=bool(self.match_combo.currentData()),
                     description=self.description_edit.text(),
                 )
+                if not updated:
+                    raise ValueError("The selected smart playlist no longer exists.")
                 playlist_id = self._selected_id
                 message = "Smart playlist updated."
         except ValueError as exc:
