@@ -148,7 +148,7 @@ def test_artist_and_album_browsers_group_and_open_exact_track_collections(
         ]
     )
 
-    assert page.browse_tabs.count() == 3
+    assert page.browse_tabs.count() == 4
     assert page.artists_table.rowCount() == 3
     assert page.albums_table.rowCount() == 4
     assert page.collection_summary_label.text() == (
@@ -577,4 +577,75 @@ def test_artist_actions_require_a_selected_artist_and_playlist(
     assert page.artists_table.rowCount() == 0
     assert not page.play_artist_button.isEnabled()
     assert not page.add_artist_to_playlist_button.isEnabled()
+    database.close()
+
+
+@pytest.mark.ui
+def test_playlist_tab_browses_reorders_plays_and_removes_selected_tracks(
+    qtbot,
+    tmp_path: Path,
+) -> None:
+    database = Database.from_path(tmp_path / "meloreel.db")
+    database.initialize()
+    track_ids: list[int] = []
+    with database.session() as session:
+        location = LibraryLocation(path=str(tmp_path / "music"), media_type="music")
+        session.add(location)
+        session.flush()
+        for index, title in enumerate(("First Song", "Second Song", "Third Song"), start=1):
+            track = Track(
+                library_location_id=location.id,
+                path=str(tmp_path / "music" / f"{index}.mp3"),
+                file_size=100,
+                modified_at_ns=index,
+                title=title,
+            )
+            session.add(track)
+            session.flush()
+            track_ids.append(track.id)
+
+    playback = RecordingPlaybackController()
+    page = MusicLibraryPage(
+        database,
+        tmp_path / "artwork",
+        playback_controller=playback,
+    )
+    qtbot.addWidget(page)
+    playlist_id = page.playlist_service.create_playlist("Road Trip")
+    page.playlist_service.add_tracks(playlist_id, [track_ids[1], track_ids[0], track_ids[2]])
+    page._refresh_playlists()
+    page.playlist_combo.setCurrentIndex(page.playlist_combo.findData(playlist_id))
+
+    assert page.browse_tabs.count() == 4
+    assert page.browse_tabs.tabText(page._playlist_tab_index) == "Playlist (3)"
+    assert [page.playlist_tracks_table.item(row, 1).text() for row in range(3)] == [
+        "Second Song", "First Song", "Third Song"
+    ]
+    assert not page.remove_from_playlist_button.isEnabled()
+    assert page.play_playlist_button.isEnabled()
+    assert not page.move_playlist_track_up_button.isEnabled()
+
+    # Move the selected second item to the top of the playlist.
+    page.playlist_tracks_table.selectRow(1)
+    assert page.move_playlist_track_up_button.isEnabled()
+    page.move_playlist_track_up_button.click()
+    assert [track.id for track in page._playlist_tracks] == [
+        track_ids[0], track_ids[1], track_ids[2]
+    ]
+    assert page.playlist_tracks_table.selectionModel().selectedRows()[0].row() == 0
+    assert not page.move_playlist_track_up_button.isEnabled()
+
+    # Double clicking a playlist item starts playback from its position.
+    page._play_selected_playlist_row(1, 1)
+    assert [track.id for track in playback.played_tracks] == track_ids
+    assert playback.start_index == 1
+
+    # Removal affects playlist membership only, never the underlying library track.
+    page.playlist_tracks_table.selectRow(1)
+    assert page.remove_from_playlist_button.isEnabled()
+    page.remove_from_playlist_button.click()
+    assert [track.id for track in page._playlist_tracks] == [track_ids[0], track_ids[2]]
+    with database.session() as session:
+        assert session.get(Track, track_ids[1]) is not None
+    assert page.browse_tabs.tabText(page._playlist_tab_index) == "Playlist (2)"
     database.close()
