@@ -1059,9 +1059,9 @@ class MusicLibraryPage(QWidget):
             album_title, album_artist = album_labels[key]
             album_item = QTableWidgetItem(album_title)
             album_item.setData(Qt.ItemDataRole.UserRole, key)
-            artwork = album_artwork.get(key)
-            if artwork and Path(artwork).is_file():
-                album_item.setIcon(QIcon(artwork))
+            artwork_icon = self._artwork_icon(album_artwork.get(key))
+            if not artwork_icon.isNull():
+                album_item.setIcon(artwork_icon)
             artist_item = QTableWidgetItem(album_artist)
             year = album_years.get(key)
             year_item = QTableWidgetItem(str(year) if year is not None else "—")
