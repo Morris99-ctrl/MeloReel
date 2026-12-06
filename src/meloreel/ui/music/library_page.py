@@ -32,10 +32,12 @@ from meloreel.music.genres.model_manager import GenreModelManager, MODEL_SIZE_NO
 from meloreel.music.library import MusicLibraryService, ScanProgress, ScanResult, TrackListItem
 from meloreel.music.playback import PlaybackController
 from meloreel.music.playlists import PlaylistService
+from meloreel.music.smart_playlists import SmartPlaylistService
 from meloreel.music.playlist_files import read_playlist_file, write_playlist_file
 from meloreel.music.playlist_backup import read_playlist_backup, write_playlist_backup
 from meloreel.ui.music.genre_worker import GenreClassificationWorker, GenreModelInstallWorker
 from meloreel.ui.music.scan_worker import ScanWorker
+from meloreel.ui.music.smart_playlist_dialog import SmartPlaylistDialog
 
 logger = logging.getLogger("meloreel.ui.music")
 
@@ -53,6 +55,7 @@ class MusicLibraryPage(QWidget):
         super().__init__(parent)
         self.service = MusicLibraryService(database, artwork_directory)
         self.playlist_service = PlaylistService(database)
+        self.smart_playlist_service = SmartPlaylistService(database)
         self.playback_controller = playback_controller or PlaybackController(self)
         self._tracks_by_id: dict[int, TrackListItem] = {}
         self._all_tracks: list[TrackListItem] = []
@@ -218,10 +221,14 @@ class MusicLibraryPage(QWidget):
         self.restore_playlists_button = QPushButton("Restore Playlists")
         self.restore_playlists_button.setObjectName("restorePlaylistsButton")
         self.restore_playlists_button.clicked.connect(self._restore_playlists)
+        self.manage_smart_playlists_button = QPushButton("Smart Playlists")
+        self.manage_smart_playlists_button.setObjectName("manageSmartPlaylistsButton")
+        self.manage_smart_playlists_button.clicked.connect(self._manage_smart_playlists)
         playlist_file_actions.addWidget(self.import_playlist_button)
         playlist_file_actions.addWidget(self.export_playlist_button)
         playlist_file_actions.addWidget(self.backup_playlists_button)
         playlist_file_actions.addWidget(self.restore_playlists_button)
+        playlist_file_actions.addWidget(self.manage_smart_playlists_button)
         playlist_file_actions.addStretch(1)
         layout.addLayout(playlist_file_actions)
 
@@ -1304,6 +1311,14 @@ class MusicLibraryPage(QWidget):
             self.playlist_combo.setCurrentIndex(selected_index)
         self.playlist_combo.blockSignals(False)
         self._on_playlist_selection_changed()
+
+    def _manage_smart_playlists(self) -> None:
+        dialog = SmartPlaylistDialog(
+            self.smart_playlist_service,
+            self.playback_controller,
+            self,
+        )
+        dialog.exec()
 
     def _create_playlist(self) -> None:
         name, accepted = QInputDialog.getText(self, "Create playlist", "Playlist name:")

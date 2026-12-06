@@ -26,6 +26,8 @@ def test_music_library_page_exposes_add_folder_and_scan_controls(qtbot, tmp_path
     assert page.artists_table.columnCount() == 3
     assert page.play_button.text() == "▶  Play Selected"
     assert page.playlist_combo.count() == 1
+    assert page.manage_smart_playlists_button.text() == "Smart Playlists"
+    assert page.manage_smart_playlists_button.isEnabled()
     assert page.location_combo.count() == 0
     assert page.install_genre_model_button.objectName() == "installGenreModelButton"
     assert page.classify_genres_button.objectName() == "classifyMissingGenresButton"
