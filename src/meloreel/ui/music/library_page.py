@@ -1307,7 +1307,7 @@ class MusicLibraryPage(QWidget):
                 description_tooltip = description_text
 
             self.playlist_tracks_hint_label.setText(
-                "Smart playlist results are read only and recalculate from current library metadata. "
+                "Smart playlist results search all indexed music folders, are read only and recalculate from current library metadata. "
                 + (
                     f"Showing the first 500 of {self._playlist_total_count:,} matches. "
                     if self._playlist_preview_truncated
