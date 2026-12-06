@@ -23,6 +23,7 @@ class PlaybackQueueState:
     order: tuple[int, ...] = ()
     current_position: int = -1
     shuffle_enabled: bool = False
+    shuffle_current_queue: bool = False
     repeat_mode: RepeatMode = RepeatMode.OFF
 
 
@@ -50,6 +51,10 @@ class PlaybackQueueStateService:
                 order=tuple(payload.get("order", ())),
                 current_position=payload.get("current_position", -1),
                 shuffle_enabled=payload.get("shuffle_enabled", False),
+                shuffle_current_queue=payload.get(
+                    "shuffle_current_queue",
+                    payload.get("shuffle_enabled", False),
+                ),
                 repeat_mode=RepeatMode(payload.get("repeat_mode", RepeatMode.OFF.value)),
             )
             self._validate(state)
@@ -67,6 +72,7 @@ class PlaybackQueueStateService:
             "order": list(state.order),
             "current_position": state.current_position,
             "shuffle_enabled": state.shuffle_enabled,
+            "shuffle_current_queue": state.shuffle_current_queue,
             "repeat_mode": state.repeat_mode.value,
         }
         value = json.dumps(payload, separators=(",", ":"), ensure_ascii=True)
@@ -112,5 +118,7 @@ class PlaybackQueueStateService:
             raise ValueError("current_position must identify an entry in the playback order")
         if not isinstance(state.shuffle_enabled, bool):
             raise ValueError("shuffle_enabled must be a boolean")
+        if not isinstance(state.shuffle_current_queue, bool):
+            raise ValueError("shuffle_current_queue must be a boolean")
         if not isinstance(state.repeat_mode, RepeatMode):
             raise ValueError("repeat_mode must be a RepeatMode")
