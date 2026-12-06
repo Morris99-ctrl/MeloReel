@@ -146,39 +146,75 @@ class MusicLibraryService:
 
         with self.database.session() as session:
             tracks = session.scalars(statement).unique().all()
-            return [
-                TrackListItem(
-                    id=track.id,
-                    title=track.title,
-                    artist=track.artist.name if track.artist else "Unknown Artist",
-                    album=track.album.title if track.album else "Unknown Album",
-                    genres=", ".join(sorted(link.genre.name for link in track.track_genres)),
-                    duration_seconds=track.duration_seconds,
-                    path=track.path,
-                    artwork_path=track.artwork_path or (track.album.artwork_path if track.album else None),
-                    mime_type=track.mime_type,
-                    codec=track.codec,
-                    album_artist=(
-                        track.album.artist.name
-                        if track.album and track.album.artist
-                        else (track.artist.name if track.artist else None)
-                    ),
-                    release_year=(
-                        track.album.release_year
-                        if track.album and track.album.release_year is not None
-                        else track.release_year
-                    ),
-                    disc_number=track.disc_number,
-                    track_number=track.track_number,
-                    genre_tooltip="\n".join(
-                        f"{link.genre.name}: {link.source}"
-                        + (f" (relative model score: {link.confidence:.2f})" if link.confidence is not None else "")
-                        + (f" · {link.model_id}" if link.model_id else "")
-                        for link in sorted(track.track_genres, key=lambda item: item.genre.name.casefold())
-                    ) or None,
+            return [self._to_track_list_item(track) for track in tracks]
+
+    def list_tracks_by_ids(self, track_ids: tuple[int, ...] | list[int]) -> list[TrackListItem]:
+        """Load available tracks in the supplied ID order, preserving repeated entries."""
+
+        ordered_ids = list(track_ids)
+        if not ordered_ids:
+            return []
+        if any(
+            isinstance(track_id, bool) or not isinstance(track_id, int) or track_id <= 0
+            for track_id in ordered_ids
+        ):
+            raise ValueError("track_ids must contain positive integers")
+
+        unique_ids = list(dict.fromkeys(ordered_ids))
+        found: dict[int, TrackListItem] = {}
+        with self.database.session() as session:
+            # Stay below SQLite's bind parameter limit even for large saved queues.
+            for offset in range(0, len(unique_ids), 500):
+                chunk = unique_ids[offset:offset + 500]
+                statement = (
+                    select(Track)
+                    .options(
+                        joinedload(Track.artist),
+                        joinedload(Track.album).joinedload(Album.artist),
+                        selectinload(Track.track_genres).joinedload(TrackGenre.genre),
+                    )
+                    .where(Track.id.in_(chunk), Track.is_available.is_(True))
                 )
-                for track in tracks
-            ]
+                tracks = session.scalars(statement).unique().all()
+                found.update(
+                    (track.id, self._to_track_list_item(track)) for track in tracks
+                )
+        return [found[track_id] for track_id in ordered_ids if track_id in found]
+
+    @staticmethod
+    def _to_track_list_item(track: Track) -> TrackListItem:
+        """Convert one fully loaded database row into the immutable UI snapshot."""
+
+        return TrackListItem(
+            id=track.id,
+            title=track.title,
+            artist=track.artist.name if track.artist else "Unknown Artist",
+            album=track.album.title if track.album else "Unknown Album",
+            genres=", ".join(sorted(link.genre.name for link in track.track_genres)),
+            duration_seconds=track.duration_seconds,
+            path=track.path,
+            artwork_path=track.artwork_path or (track.album.artwork_path if track.album else None),
+            mime_type=track.mime_type,
+            codec=track.codec,
+            album_artist=(
+                track.album.artist.name
+                if track.album and track.album.artist
+                else (track.artist.name if track.artist else None)
+            ),
+            release_year=(
+                track.album.release_year
+                if track.album and track.album.release_year is not None
+                else track.release_year
+            ),
+            disc_number=track.disc_number,
+            track_number=track.track_number,
+            genre_tooltip="\\n".join(
+                f"{link.genre.name}: {link.source}"
+                + (f" (relative model score: {link.confidence:.2f})" if link.confidence is not None else "")
+                + (f" · {link.model_id}" if link.model_id else "")
+                for link in sorted(track.track_genres, key=lambda item: item.genre.name.casefold())
+            ) or None,
+        )
 
     def scan_location(
         self,
