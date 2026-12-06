@@ -69,3 +69,39 @@ def test_invalid_start_index_is_rejected() -> None:
     queue = PlaybackQueue[str]()
     with pytest.raises(IndexError):
         queue.set_tracks(["A"], start_index=1)
+
+
+
+def test_queue_can_preserve_album_order_without_changing_shuffle_preference() -> None:
+    queue = PlaybackQueue[str](random_source=random.Random(23))
+    queue.set_shuffle(True)
+    assert queue.shuffle_enabled is True
+
+    queue.set_tracks(
+        ["Disc 1 Track 1", "Disc 1 Track 2", "Disc 2 Track 1"],
+        shuffle=False,
+    )
+
+    assert queue.shuffle_enabled is True
+    assert queue.ordered_tracks == (
+        "Disc 1 Track 1",
+        "Disc 1 Track 2",
+        "Disc 2 Track 1",
+    )
+    assert queue.next_track() == "Disc 1 Track 2"
+    assert queue.next_track() == "Disc 2 Track 1"
+
+    queue.set_repeat_mode(RepeatMode.ALL)
+    assert queue.next_track() == "Disc 1 Track 1"
+    assert queue.ordered_tracks == (
+        "Disc 1 Track 1",
+        "Disc 1 Track 2",
+        "Disc 2 Track 1",
+    )
+
+    # The override applies only to the active queue. A later queue follows
+    # the still-enabled global shuffle preference.
+    queue.set_tracks(["A", "B", "C", "D"])
+    assert queue.shuffle_enabled is True
+    assert queue.current_track == "A"
+    assert queue.ordered_tracks == ("A", "D", "B", "C")

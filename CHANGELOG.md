@@ -17,6 +17,8 @@
 - Add dedicated Tracks, Albums and Artists browsing with album-artist aware grouping and exact collection drill-down.
 - Add music collection summary counts, contextual browse hints and clear empty states for zero-result views.
 - Improve album artwork sizing, browse-table proportions, row spacing and selection feedback.
+- Add direct album playback and one-click album-to-playlist actions in disc and track order.
+- Preserve album sequence when shuffle is enabled for other queues without changing the global shuffle preference.
 
 
 ## 0.6.0 - Cinema engine
