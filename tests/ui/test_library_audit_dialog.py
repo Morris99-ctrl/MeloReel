@@ -80,7 +80,7 @@ def test_library_audit_dialog_displays_and_exports_findings(
     assert dialog.duplicates_label.text() == "Exact duplicate files: 2"
     assert "Exact duplicate file: 1" in dialog.category_label.text()
     assert "Unavailable library entry: 1" in dialog.category_label.text()
-    assert "read only" in dialog.findChild(type(dialog.findings_table), "libraryAuditFindingsTable").objectName().casefold() is False
+    assert dialog.findings_table.horizontalHeaderItem(2).text() == "Finding"
 
     destination = tmp_path / "reports" / "audit.csv"
     destination.parent.mkdir()
@@ -141,6 +141,9 @@ def test_music_library_page_starts_audit_worker_and_recovers_controls(
 
         def start(self, worker) -> None:
             self.worker = worker
+
+        def waitForDone(self) -> bool:
+            return True
 
     database = Database.from_path(tmp_path / "meloreel.db")
     database.initialize()
