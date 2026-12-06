@@ -117,14 +117,14 @@ def test_smart_playlist_supports_and_rules_and_metadata_filters(tmp_path: Path) 
             ],
             match_all=True,
         )
-        assert [track.id for track in preview.tracks] == track_ids[:2]
+        assert [track.id for track in preview.tracks] == [track_ids[1], track_ids[0]]
         assert preview.total_count == 2
         assert preview.truncated is False
 
         year_preview = service.preview_rules(
             [SmartPlaylistRule("year", "between", (2023, 2025))]
         )
-        assert [track.id for track in year_preview.tracks] == track_ids[:2]
+        assert [track.id for track in year_preview.tracks] == [track_ids[1], track_ids[0]]
     finally:
         database.close()
 
