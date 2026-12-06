@@ -80,6 +80,7 @@ class PlaybackQueueDialog(QDialog):
         layout.addLayout(reorder_actions)
         layout.addLayout(actions)
         self.controller.queue_changed.connect(self._refresh_queue)
+        self.finished.connect(self._disconnect_queue_signal)
         self._refresh_queue()
 
     def _refresh_queue(self, *_args) -> None:
@@ -130,12 +131,13 @@ class PlaybackQueueDialog(QDialog):
             self.controller.play_queue(tracks, row, preserve_order=True)
             self.accept()
 
-    def closeEvent(self, event) -> None:  # noqa: N802 - Qt virtual method name
+    def _disconnect_queue_signal(self, *_args) -> None:
+        """Stop receiving queue updates after this dialog has finished."""
+
         try:
             self.controller.queue_changed.disconnect(self._refresh_queue)
         except (RuntimeError, TypeError):
             pass
-        super().closeEvent(event)
 
 
 class PlaybackBar(QFrame):
