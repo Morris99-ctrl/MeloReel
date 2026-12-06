@@ -119,5 +119,5 @@ class MusicBrowseStateService:
             or len(state.genre_filter) > 200
         ):
             raise ValueError("genre_filter must be a string of at most 200 characters or None")
-        if state.active_tab not in _VALID_TABS:
+        if not isinstance(state.active_tab, str) or state.active_tab not in _VALID_TABS:
             raise ValueError(f"active_tab must be one of: {', '.join(sorted(_VALID_TABS))}")
