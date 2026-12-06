@@ -149,6 +149,7 @@ def test_playback_queue_rejects_invalid_restore_order() -> None:
             (0, 0),
             0,
             shuffle_enabled=False,
+            shuffle_current_queue=False,
             repeat_mode=RepeatMode.OFF,
         )
     with pytest.raises(IndexError, match="current_position"):
@@ -157,6 +158,7 @@ def test_playback_queue_rejects_invalid_restore_order() -> None:
             (0,),
             -1,
             shuffle_enabled=False,
+            shuffle_current_queue=False,
             repeat_mode=RepeatMode.OFF,
         )
 
