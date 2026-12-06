@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Persist the active playback queue, queue order, selected entry, shuffle preference and repeat mode between launches.
+- Restore only currently available queue tracks without auto-starting audio or changing source media.
+- Safely skip tracks that became unavailable and select the next available queue entry.
+
 - Add interactive playback queue controls to reorder, remove and clear queued tracks without interrupting the current item.
 - Preserve the current track when moving other queue items, and advance to the next queued track when the current item is removed.
 - Start playback from a selected queue row while preserving the visible queue order.

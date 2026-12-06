@@ -23,6 +23,12 @@
 - **Repeat one:** natural end-of-track repeats the current track. Pressing Next still advances to the next queue item.
 - Enabling shuffle mid-queue preserves the already-played portion and shuffles only the remaining items. Disabling shuffle restores natural library/playlist order while retaining the current track.
 
+## Queue persistence
+
+The active queue is stored as track IDs plus the canonical track list order, the current playback-order permutation, the selected queue position, shuffle preference and repeat mode. The snapshot is a single namespaced value in the existing `app_settings` table; no migration is required.
+
+On startup MeloReel restores available tracks and skips entries that have since become unavailable. If the selected queue entry is unavailable, the next available entry in the saved playback order becomes current. The restored queue is displayed but audio is not started automatically. Press **Play** to start the current track from its beginning; the exact media position is not persisted. Queue snapshots never store file bytes or alter source media.
+
 ## Playlist persistence
 
 Playlist names are unique case-insensitively. Each playlist stores ordered membership through `playlist_tracks.position`. Adding an already-present track is idempotent. Removing a playlist membership does not remove its library track. Deleting a playlist removes only the playlist and its membership rows.
