@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
+    QCheckBox,
     QComboBox,
     QDialog,
     QHBoxLayout,
@@ -11,6 +12,7 @@ from PySide6.QtWidgets import (
     QLineEdit,
     QMessageBox,
     QPushButton,
+    QSpinBox,
     QTableWidget,
     QTableWidgetItem,
     QVBoxLayout,
@@ -158,11 +160,53 @@ class SmartPlaylistDialog(QDialog):
         logic_row.addWidget(QLabel("Match"))
         self.match_combo = QComboBox()
         self.match_combo.setObjectName("smartPlaylistMatchCombo")
-        self.match_combo.addItem("All rules (AND)", True)
-        self.match_combo.addItem("Any rule (OR)", False)
+        self.match_combo.addItem("All rules (AND)", "all")
+        self.match_combo.addItem("Any rule (OR)", "any")
+        self.match_combo.addItem("At least N rules", "minimum")
+        self.minimum_matches_spin = QSpinBox()
+        self.minimum_matches_spin.setObjectName("smartPlaylistMinimumMatchesSpin")
+        self.minimum_matches_spin.setRange(1, 10)
+        self.minimum_matches_spin.setValue(2)
         logic_row.addWidget(self.match_combo)
+        logic_row.addWidget(self.minimum_matches_spin)
         logic_row.addStretch(1)
         layout.addLayout(logic_row)
+        self.match_combo.currentIndexChanged.connect(self._update_match_controls)
+
+        result_row = QHBoxLayout()
+        result_row.addWidget(QLabel("Sort results"))
+        self.sort_combo = QComboBox()
+        self.sort_combo.setObjectName("smartPlaylistSortCombo")
+        for value, label in (
+            ("title", "Track title"),
+            ("artist", "Artist"),
+            ("album", "Album"),
+            ("year", "Release year"),
+            ("duration", "Duration"),
+            ("play_count", "Qualified plays"),
+            ("listened_time", "Listening time"),
+            ("last_played", "Last played"),
+            ("random", "Random"),
+        ):
+            self.sort_combo.addItem(label, value)
+        self.sort_direction_combo = QComboBox()
+        self.sort_direction_combo.setObjectName("smartPlaylistSortDirectionCombo")
+        self.sort_direction_combo.addItem("Ascending", False)
+        self.sort_direction_combo.addItem("Descending", True)
+        self.limit_results_checkbox = QCheckBox("Limit matching tracks")
+        self.limit_results_checkbox.setObjectName("smartPlaylistLimitResultsCheck")
+        self.result_limit_spin = QSpinBox()
+        self.result_limit_spin.setObjectName("smartPlaylistResultLimitSpin")
+        self.result_limit_spin.setRange(1, 5000)
+        self.result_limit_spin.setValue(100)
+        result_row.addWidget(self.sort_combo, 2)
+        result_row.addWidget(self.sort_direction_combo)
+        result_row.addWidget(self.limit_results_checkbox)
+        result_row.addWidget(self.result_limit_spin)
+        result_row.addStretch(1)
+        layout.addLayout(result_row)
+        self.sort_combo.currentIndexChanged.connect(self._update_match_controls)
+        self.limit_results_checkbox.toggled.connect(self._update_match_controls)
 
         self.rules_layout = QVBoxLayout()
         self.rules_layout.setSpacing(7)
@@ -240,10 +284,16 @@ class SmartPlaylistDialog(QDialog):
         if self._selected_id is None:
             self.name_edit.clear()
             self.description_edit.clear()
-            self.match_combo.setCurrentIndex(0)
+            self.match_combo.setCurrentIndex(self.match_combo.findData("all"))
+            self.minimum_matches_spin.setValue(2)
+            self.sort_combo.setCurrentIndex(self.sort_combo.findData("title"))
+            self.sort_direction_combo.setCurrentIndex(0)
+            self.limit_results_checkbox.setChecked(False)
+            self.result_limit_spin.setValue(100)
             self._clear_rules()
             self._add_rule_row()
             self._clear_preview()
+            self._update_match_controls()
             return
         summary = self.service.get_smart_playlist(self._selected_id)
         if summary is None:
@@ -251,10 +301,26 @@ class SmartPlaylistDialog(QDialog):
             return
         self.name_edit.setText(summary.name)
         self.description_edit.setText(summary.description or "")
-        self.match_combo.setCurrentIndex(0 if summary.match_all else 1)
+        match_value = (
+            "minimum"
+            if summary.minimum_matches is not None
+            else "all"
+            if summary.match_all
+            else "any"
+        )
+        self.match_combo.setCurrentIndex(self.match_combo.findData(match_value))
         self._clear_rules()
         for rule in summary.rules:
             self._add_rule_row(rule)
+        self.minimum_matches_spin.setValue(summary.minimum_matches or 2)
+        self.sort_combo.setCurrentIndex(self.sort_combo.findData(summary.sort_by))
+        self.sort_direction_combo.setCurrentIndex(
+            self.sort_direction_combo.findData(summary.sort_descending)
+        )
+        self.limit_results_checkbox.setChecked(summary.result_limit is not None)
+        if summary.result_limit is not None:
+            self.result_limit_spin.setValue(summary.result_limit)
+        self._update_match_controls()
         self._preview()
 
     def _add_rule_row(self, rule: SmartPlaylistRule | None = None) -> None:
@@ -267,6 +333,7 @@ class SmartPlaylistDialog(QDialog):
             row.set_rule(rule)
         self.remove_rule_button.setEnabled(len(self.rule_rows) > 1)
         self.add_rule_button.setEnabled(len(self.rule_rows) < 10)
+        self._update_match_controls()
 
     def _remove_rule_row(self) -> None:
         sender = self.sender()
@@ -281,6 +348,7 @@ class SmartPlaylistDialog(QDialog):
         target.deleteLater()
         self.remove_rule_button.setEnabled(len(self.rule_rows) > 1)
         self.add_rule_button.setEnabled(len(self.rule_rows) < 10)
+        self._update_match_controls()
 
     def _remove_last_rule(self) -> None:
         if len(self.rule_rows) > 1:
@@ -289,6 +357,7 @@ class SmartPlaylistDialog(QDialog):
             row.deleteLater()
             self.remove_rule_button.setEnabled(len(self.rule_rows) > 1)
             self.add_rule_button.setEnabled(len(self.rule_rows) < 10)
+            self._update_match_controls()
 
     def _clear_rules(self) -> None:
         for row in self.rule_rows:
@@ -298,6 +367,39 @@ class SmartPlaylistDialog(QDialog):
 
     def _build_rules(self) -> tuple[SmartPlaylistRule, ...]:
         return tuple(row.to_rule() for row in self.rule_rows)
+
+    def _current_match_settings(self) -> dict[str, object]:
+        mode = self.match_combo.currentData()
+        return {
+            "match_all": mode == "all",
+            "minimum_matches": (
+                self.minimum_matches_spin.value()
+                if mode == "minimum"
+                else None
+            ),
+        }
+
+    def _current_result_settings(self) -> dict[str, object]:
+        return {
+            "sort_by": str(self.sort_combo.currentData()),
+            "sort_descending": bool(self.sort_direction_combo.currentData()),
+            "result_limit": (
+                self.result_limit_spin.value()
+                if self.limit_results_checkbox.isChecked()
+                else None
+            ),
+        }
+
+    def _update_match_controls(self, *_args) -> None:
+        rule_count = max(1, len(self.rule_rows))
+        self.minimum_matches_spin.setMaximum(rule_count)
+        self.minimum_matches_spin.setEnabled(
+            self.match_combo.currentData() == "minimum"
+        )
+        self.sort_direction_combo.setEnabled(
+            self.sort_combo.currentData() != "random"
+        )
+        self.result_limit_spin.setEnabled(self.limit_results_checkbox.isChecked())
 
     def _clear_preview(self) -> None:
         self._preview_tracks = []
@@ -309,7 +411,8 @@ class SmartPlaylistDialog(QDialog):
         try:
             preview = self.service.preview_rules(
                 self._build_rules(),
-                match_all=bool(self.match_combo.currentData()),
+                **self._current_match_settings(),
+                **self._current_result_settings(),
             )
         except ValueError as exc:
             QMessageBox.warning(self, "Invalid smart playlist", str(exc))
@@ -333,7 +436,11 @@ class SmartPlaylistDialog(QDialog):
             )
             for column, item in enumerate(values):
                 self.preview_table.setItem(index, column, item)
-        suffix = " (showing the first 500)" if preview.truncated else ""
+        suffix = (
+            f" (showing the first {len(preview.tracks):,})"
+            if preview.truncated
+            else ""
+        )
         self.preview_count_label.setText(
             f"{preview.total_count:,} matching track(s){suffix}"
         )
@@ -343,11 +450,14 @@ class SmartPlaylistDialog(QDialog):
     def _save(self) -> None:
         try:
             rules = self._build_rules()
+            match_settings = self._current_match_settings()
+            result_settings = self._current_result_settings()
             if self._selected_id is None:
                 playlist_id = self.service.create_smart_playlist(
                     self.name_edit.text(),
                     rules,
-                    match_all=bool(self.match_combo.currentData()),
+                    **match_settings,
+                    **result_settings,
                     description=self.description_edit.text(),
                 )
                 message = "Smart playlist created."
@@ -356,7 +466,8 @@ class SmartPlaylistDialog(QDialog):
                     self._selected_id,
                     self.name_edit.text(),
                     rules,
-                    match_all=bool(self.match_combo.currentData()),
+                    **match_settings,
+                    **result_settings,
                     description=self.description_edit.text(),
                 )
                 if not updated:
@@ -389,7 +500,8 @@ class SmartPlaylistDialog(QDialog):
         try:
             current_matches = self.service.preview_rules(
                 self._build_rules(),
-                match_all=bool(self.match_combo.currentData()),
+                **self._current_match_settings(),
+                **self._current_result_settings(),
                 limit=None,
             )
         except ValueError as exc:
