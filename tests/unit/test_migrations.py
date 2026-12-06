@@ -18,6 +18,7 @@ from meloreel.database.models import (
     MovieWatchSession,
     Playlist,
     PlaylistTrack,
+    SmartPlaylist,
     Track,
 )
 
@@ -34,17 +35,18 @@ def test_fresh_database_is_created_from_the_alembic_baseline(tmp_path: Path) -> 
 
         tables = set(inspect(database.engine).get_table_names())
         assert set(Base.metadata.tables) <= tables
-        assert _current_revision(database) == "0001_initial_schema"
+        assert _current_revision(database) == "0002_smart_playlists"
         with database.engine.connect() as connection:
             differences = compare_metadata(
                 MigrationContext.configure(connection),
                 Base.metadata,
             )
         assert differences == []
+        assert "smart_playlists" in tables
 
         # Startup is idempotent after the database has entered Alembic management.
         database.initialize()
-        assert _current_revision(database) == "0001_initial_schema"
+        assert _current_revision(database) == "0002_smart_playlists"
     finally:
         database.close()
 
@@ -121,7 +123,7 @@ def test_legacy_database_is_backed_up_and_adopted_without_losing_user_data(
 
         database.initialize()
 
-        assert _current_revision(database) == "0001_initial_schema"
+        assert _current_revision(database) == "0002_smart_playlists"
         backup_files = list((tmp_path / "backups").glob("meloreel-before-alembic-*.sqlite3"))
         assert len(backup_files) == 1
 
@@ -212,5 +214,26 @@ def test_sqlite_backup_is_checked_and_does_not_overwrite_live_database(
 
         with pytest.raises(ValueError, match="cannot overwrite"):
             database.backup_to(database_path)
+    finally:
+        database.close()
+
+
+def test_existing_baseline_database_upgrades_smart_playlist_schema(
+    tmp_path: Path,
+) -> None:
+    from alembic import command
+
+    database = Database.from_path(tmp_path / "baseline.db")
+    try:
+        command.upgrade(database._alembic_config(), "0001_initial_schema")
+        assert _current_revision(database) == "0001_initial_schema"
+        assert "smart_playlists" not in inspect(database.engine).get_table_names()
+
+        database.initialize()
+
+        assert _current_revision(database) == "0002_smart_playlists"
+        assert "smart_playlists" in inspect(database.engine).get_table_names()
+        with database.session() as session:
+            assert session.query(SmartPlaylist).count() == 0
     finally:
         database.close()
