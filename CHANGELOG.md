@@ -26,6 +26,7 @@
 - Add versioned, checksum-verified playlist backups and non-destructive restore with path matching, collision handling and unavailable-track retention.
 - Add editable playlist descriptions with normalized line breaks, length validation, playlist browser display and selection tooltips.
 - Add saved smart playlists with AND/OR metadata rules for title, artist, album, genre, duration, year, codec, bitrate and lossless status.
+- Integrate smart playlists into the Music Library selector and playlist browser with live match counts, read-only results, automatic refresh and full-result playback.
 - Evaluate smart playlist matches directly against current library metadata, with capped previews and full-match playback.
 - Add a focused Alembic migration and regression coverage while keeping smart playlist definitions separate from manual playlist memberships.
 

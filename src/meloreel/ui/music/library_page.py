@@ -61,6 +61,9 @@ class MusicLibraryPage(QWidget):
         self._all_tracks: list[TrackListItem] = []
         self._playlist_tracks: list[TrackListItem] = []
         self._playlist_summaries = []
+        self._smart_playlist_summaries = []
+        self._playlist_total_count = 0
+        self._playlist_preview_truncated = False
         self._browse_filter: tuple[str, ...] | None = None
         self.thread_pool = QThreadPool(self)
         self._active_worker: ScanWorker | None = None
@@ -117,7 +120,7 @@ class MusicLibraryPage(QWidget):
         self.scan_button.setObjectName("scanMusicButton")
         self.scan_button.clicked.connect(self._scan_selected_location)
         self.refresh_button = QPushButton("Refresh")
-        self.refresh_button.clicked.connect(self._refresh_tracks)
+        self.refresh_button.clicked.connect(self._refresh_library_views)
         toolbar.addWidget(self.location_combo, 1)
         toolbar.addWidget(self.add_folder_button)
         toolbar.addWidget(self.scan_button)
@@ -643,6 +646,7 @@ class MusicLibraryPage(QWidget):
         self.refresh_button.setEnabled(True)
         self._refresh_genre_ai_controls()
         self._refresh_tracks()
+        self._refresh_playlists()
         self.status_label.setText(
             f"Genre analysis complete: {result.classified:,} classified, "
             f"{result.no_match:,} no confident match, {result.skipped:,} skipped, "
@@ -675,6 +679,10 @@ class MusicLibraryPage(QWidget):
         self.scan_button.setEnabled(bool(locations))
         if not locations:
             self.status_label.setText("No music folders added yet. Select Add Music Folder to begin.")
+
+    def _refresh_library_views(self) -> None:
+        self._refresh_tracks()
+        self._refresh_playlists()
 
     def _refresh_tracks(self) -> None:
         location_id = self.location_combo.currentData()
@@ -1000,8 +1008,9 @@ class MusicLibraryPage(QWidget):
         has_album = bool(self._selected_album_tracks())
         self.play_album_button.setEnabled(has_album)
         self.add_album_to_playlist_button.setEnabled(
-            has_album and self.playlist_combo.currentData() is not None
+            has_album and self._selected_manual_playlist_id() is not None
         )
+
 
     def _play_selected_album(self) -> None:
         tracks = self._selected_album_tracks()
@@ -1011,14 +1020,14 @@ class MusicLibraryPage(QWidget):
         self.status_label.setText(f"Playing album: {tracks[0].album}")
 
     def _add_selected_album_to_playlist(self) -> None:
-        playlist_id = self.playlist_combo.currentData()
+        playlist_id = self._selected_manual_playlist_id()
         tracks = self._selected_album_tracks()
         if playlist_id is None or not tracks:
             self._update_album_action_state()
             return
         try:
             added = self.playlist_service.add_tracks(
-                int(playlist_id), [track.id for track in tracks]
+                playlist_id, [track.id for track in tracks]
             )
         except ValueError as exc:
             QMessageBox.warning(self, "Could not update playlist", str(exc))
@@ -1029,6 +1038,7 @@ class MusicLibraryPage(QWidget):
             if added
             else f"All tracks from {tracks[0].album} are already in the selected playlist."
         )
+
 
     def _selected_artist_key(self) -> str | None:
         """Return the stable grouping key for the selected artist row."""
@@ -1091,8 +1101,9 @@ class MusicLibraryPage(QWidget):
         has_artist = bool(self._selected_artist_tracks())
         self.play_artist_button.setEnabled(has_artist)
         self.add_artist_to_playlist_button.setEnabled(
-            has_artist and self.playlist_combo.currentData() is not None
+            has_artist and self._selected_manual_playlist_id() is not None
         )
+
 
     def _play_selected_artist(self) -> None:
         tracks = self._selected_artist_tracks()
@@ -1102,14 +1113,14 @@ class MusicLibraryPage(QWidget):
         self.status_label.setText(f"Playing artist: {tracks[0].artist}")
 
     def _add_selected_artist_to_playlist(self) -> None:
-        playlist_id = self.playlist_combo.currentData()
+        playlist_id = self._selected_manual_playlist_id()
         tracks = self._selected_artist_tracks()
         if playlist_id is None or not tracks:
             self._update_artist_action_state()
             return
         try:
             added = self.playlist_service.add_tracks(
-                int(playlist_id), [track.id for track in tracks]
+                playlist_id, [track.id for track in tracks]
             )
         except ValueError as exc:
             QMessageBox.warning(self, "Could not update playlist", str(exc))
@@ -1120,6 +1131,7 @@ class MusicLibraryPage(QWidget):
             if added
             else f"All tracks by {tracks[0].artist} are already in the selected playlist."
         )
+
 
     def _browse_artist_row(self, row: int, _column: int) -> None:
         item = self.artists_table.item(row, 0)
@@ -1197,34 +1209,124 @@ class MusicLibraryPage(QWidget):
         self.playback_controller.play_queue(tracks, start_index)
         self.status_label.setText(f"Playing: {tracks[start_index].title}")
 
+    def _selected_playlist_ref(self) -> tuple[str, int] | None:
+        """Return the selected playlist kind and ID without conflating manual and smart IDs."""
+
+        value = self.playlist_combo.currentData()
+        if isinstance(value, int) and not isinstance(value, bool):
+            return ("manual", value)
+        if (
+            isinstance(value, (tuple, list))
+            and len(value) == 2
+            and value[0] in {"manual", "smart"}
+            and isinstance(value[1], int)
+            and not isinstance(value[1], bool)
+        ):
+            return (str(value[0]), value[1])
+        return None
+
+    def _selected_manual_playlist_id(self) -> int | None:
+        selected = self._selected_playlist_ref()
+        return selected[1] if selected is not None and selected[0] == "manual" else None
+
+    def _selected_smart_playlist_id(self) -> int | None:
+        selected = self._selected_playlist_ref()
+        return selected[1] if selected is not None and selected[0] == "smart" else None
+
     def _on_playlist_selection_changed(self, *_args) -> None:
         self._update_album_action_state()
         self._update_artist_action_state()
         self._refresh_playlist_tracks()
 
     def _refresh_playlist_tracks(self) -> None:
-        playlist_id = self.playlist_combo.currentData()
-        self._playlist_tracks = (
-            self.playlist_service.list_tracks(int(playlist_id))
-            if playlist_id is not None
-            else []
-        )
-        selected_playlist = next(
-            (
-                playlist
-                for playlist in self._playlist_summaries
-                if playlist_id is not None and playlist.id == int(playlist_id)
-            ),
-            None,
-        )
-        if selected_playlist is None:
-            description_text = "Select a playlist to view its description."
-        elif selected_playlist.description:
-            description_text = selected_playlist.description
+        selected = self._selected_playlist_ref()
+        self._playlist_tracks = []
+        self._playlist_total_count = 0
+        self._playlist_preview_truncated = False
+        description_text = "Select a playlist to view its description."
+        description_tooltip = description_text
+        preview_error = None
+
+        if selected is not None and selected[0] == "manual":
+            playlist_id = selected[1]
+            self._playlist_tracks = self.playlist_service.list_tracks(playlist_id)
+            self._playlist_total_count = len(self._playlist_tracks)
+            selected_playlist = next(
+                (item for item in self._playlist_summaries if item.id == playlist_id),
+                None,
+            )
+            if selected_playlist is not None and selected_playlist.description:
+                description_text = selected_playlist.description
+            else:
+                description_text = "No description yet. Choose Edit Description to add one."
+            description_tooltip = description_text
+            self.playlist_tracks_hint_label.setText(
+                "Select a playlist above. Double click a track to play from that position, "
+                "or use Move Up and Move Down to change its order."
+            )
+
+        elif selected is not None and selected[0] == "smart":
+            smart_id = selected[1]
+            summary = next(
+                (item for item in self._smart_playlist_summaries if item.id == smart_id),
+                None,
+            )
+            try:
+                preview = self.smart_playlist_service.preview_smart_playlist(
+                    smart_id,
+                    limit=500,
+                )
+                self._playlist_tracks = list(preview.tracks)
+                self._playlist_total_count = preview.total_count
+                self._playlist_preview_truncated = preview.truncated
+            except (RuntimeError, ValueError) as exc:
+                preview_error = str(exc)
+                logger.warning("Could not refresh smart playlist %s: %s", smart_id, exc)
+
+            if summary is not None:
+                logic = "all rules must match (AND)" if summary.match_all else "any rule may match (OR)"
+                description_text = summary.description or (
+                    f"Smart playlist · {logic} · {len(summary.rules)} rule(s)"
+                )
+                rule_lines = []
+                for rule in summary.rules:
+                    value = (
+                        f"{rule.value[0]} to {rule.value[1]}"
+                        if isinstance(rule.value, tuple)
+                        else "is set"
+                        if rule.value is None
+                        else str(rule.value)
+                    )
+                    rule_lines.append(f"{rule.field} {rule.operator} {value}")
+                description_tooltip = (
+                    f"{description_text}\n\nSmart playlist · {logic}\n"
+                    + "\n".join(rule_lines)
+                )
+            else:
+                description_text = "This smart playlist is no longer available."
+                description_tooltip = description_text
+
+            self.playlist_tracks_hint_label.setText(
+                "Smart playlist results search all indexed music folders, are read only and recalculate from current library metadata. "
+                + (
+                    f"Showing the first 500 of {self._playlist_total_count:,} matches. "
+                    if self._playlist_preview_truncated
+                    else ""
+                )
+                + "Double click a track to play from that position."
+            )
+
         else:
-            description_text = "No description yet. Choose Edit Description to add one."
+            self.playlist_tracks_hint_label.setText(
+                "Select a manual or smart playlist above to browse its tracks."
+            )
+
+        if preview_error:
+            description_text += f"\n\nUnable to refresh smart playlist: {preview_error}"
+            description_tooltip = description_text
+
         self.playlist_description_label.setText(description_text)
-        self.playlist_description_label.setToolTip(description_text)
+        self.playlist_description_label.setToolTip(description_tooltip)
         self.playlist_tracks_table.setSortingEnabled(False)
         self.playlist_tracks_table.clearSelection()
         self.playlist_tracks_table.setRowCount(len(self._playlist_tracks))
@@ -1242,19 +1344,30 @@ class MusicLibraryPage(QWidget):
             )
             for column, item in enumerate(cells):
                 self.playlist_tracks_table.setItem(row, column, item)
+
         self.playlist_tracks_empty_label.setVisible(not self._playlist_tracks)
-        if playlist_id is None:
-            self.playlist_tracks_empty_label.setText(
-                "Create or select a playlist to browse its tracks."
+        if selected is None:
+            empty_text = "Create or select a playlist to browse its tracks."
+        elif selected[0] == "smart":
+            empty_text = (
+                "No tracks currently match this smart playlist."
+                if not preview_error
+                else "This smart playlist could not be evaluated. Review its saved rules."
             )
         else:
-            self.playlist_tracks_empty_label.setText(
+            empty_text = (
                 "This playlist is empty. Add tracks from the Tracks, Albums or Artists tabs."
             )
-        self.browse_tabs.setTabText(
-            self._playlist_tab_index, f"Playlist ({len(self._playlist_tracks):,})"
+        self.playlist_tracks_empty_label.setText(empty_text)
+
+        tab_label = (
+            f"Smart ({self._playlist_total_count:,})"
+            if selected is not None and selected[0] == "smart"
+            else f"Playlist ({self._playlist_total_count:,})"
         )
+        self.browse_tabs.setTabText(self._playlist_tab_index, tab_label)
         self._update_playlist_action_state()
+
 
     def _selected_playlist_rows(self) -> list[int]:
         return sorted(
@@ -1272,45 +1385,92 @@ class MusicLibraryPage(QWidget):
         return selected
 
     def _update_playlist_action_state(self, *_args) -> None:
-        has_playlist = self.playlist_combo.currentData() is not None
+        selected = self._selected_playlist_ref()
+        has_playlist = selected is not None
+        is_manual = has_playlist and selected[0] == "manual"
         selected_rows = self._selected_playlist_rows()
         single_row = selected_rows[0] if len(selected_rows) == 1 else None
-        self.play_playlist_button.setEnabled(has_playlist and bool(self._playlist_tracks))
-        self.export_playlist_button.setEnabled(has_playlist)
-        self.backup_playlists_button.setEnabled(self.playlist_combo.count() > 1)
-        self.delete_playlist_button.setEnabled(has_playlist)
-        self.rename_playlist_button.setEnabled(has_playlist)
-        self.edit_playlist_description_button.setEnabled(has_playlist)
-        self.remove_from_playlist_button.setEnabled(has_playlist and bool(selected_rows))
+
+        self.play_playlist_button.setEnabled(has_playlist and self._playlist_total_count > 0)
+        self.add_to_playlist_button.setEnabled(bool(is_manual))
+        self.export_playlist_button.setEnabled(bool(is_manual))
+        self.backup_playlists_button.setEnabled(bool(self._playlist_summaries))
+        self.delete_playlist_button.setEnabled(bool(is_manual))
+        self.rename_playlist_button.setEnabled(bool(is_manual))
+        self.edit_playlist_description_button.setEnabled(bool(is_manual))
+        self.remove_from_playlist_button.setEnabled(bool(is_manual and selected_rows))
         self.move_playlist_track_up_button.setEnabled(
-            has_playlist and single_row is not None and single_row > 0
+            bool(is_manual and single_row is not None and single_row > 0)
         )
         self.move_playlist_track_down_button.setEnabled(
-            has_playlist
-            and single_row is not None
-            and single_row < len(self._playlist_tracks) - 1
+            bool(
+                is_manual
+                and single_row is not None
+                and single_row < len(self._playlist_tracks) - 1
+            )
         )
 
     def _refresh_playlists(self) -> None:
-        current_id = self.playlist_combo.currentData() if hasattr(self, "playlist_combo") else None
+        current_ref = (
+            self.playlist_combo.currentData()
+            if hasattr(self, "playlist_combo")
+            else None
+        )
         self._playlist_summaries = self.playlist_service.list_playlists()
+        self._smart_playlist_summaries = self.smart_playlist_service.list_smart_playlists()
+
         self.playlist_combo.blockSignals(True)
         self.playlist_combo.clear()
         self.playlist_combo.addItem("Select a playlist…", None)
+
         for playlist in self._playlist_summaries:
             self.playlist_combo.addItem(
-                f"{playlist.name}  ({playlist.track_count})", playlist.id
+                f"{playlist.name}  ({playlist.track_count})",
+                playlist.id,
             )
             self.playlist_combo.setItemData(
                 self.playlist_combo.count() - 1,
                 playlist.description or "No description",
                 Qt.ItemDataRole.ToolTipRole,
             )
-        selected_index = self.playlist_combo.findData(current_id)
-        if selected_index >= 0:
-            self.playlist_combo.setCurrentIndex(selected_index)
+
+        if self._smart_playlist_summaries:
+            self.playlist_combo.insertSeparator(self.playlist_combo.count())
+            for summary in self._smart_playlist_summaries:
+                try:
+                    count = self.smart_playlist_service.preview_smart_playlist(
+                        summary.id,
+                        limit=1,
+                    ).total_count
+                    count_text = f"{count:,}"
+                    tooltip = summary.description or "Smart playlist · live matching results"
+                except (RuntimeError, ValueError) as exc:
+                    count_text = "?"
+                    tooltip = f"Could not evaluate saved rules: {exc}"
+                    logger.warning("Could not count smart playlist %s: %s", summary.id, exc)
+
+                self.playlist_combo.addItem(
+                    f"[Smart] {summary.name}  ({count_text})",
+                    ("smart", summary.id),
+                )
+                self.playlist_combo.setItemData(
+                    self.playlist_combo.count() - 1,
+                    tooltip,
+                    Qt.ItemDataRole.ToolTipRole,
+                )
+
+        selected_index = next(
+            (
+                index
+                for index in range(self.playlist_combo.count())
+                if self.playlist_combo.itemData(index) == current_ref
+            ),
+            0,
+        )
+        self.playlist_combo.setCurrentIndex(selected_index)
         self.playlist_combo.blockSignals(False)
         self._on_playlist_selection_changed()
+
 
     def _manage_smart_playlists(self) -> None:
         dialog = SmartPlaylistDialog(
@@ -1319,6 +1479,7 @@ class MusicLibraryPage(QWidget):
             self,
         )
         dialog.exec()
+        self._refresh_playlists()
 
     def _create_playlist(self) -> None:
         name, accepted = QInputDialog.getText(self, "Create playlist", "Playlist name:")
@@ -1336,7 +1497,7 @@ class MusicLibraryPage(QWidget):
         self.status_label.setText("Playlist created. Select songs and choose Add Selected.")
 
     def _rename_selected_playlist(self) -> None:
-        playlist_id = self.playlist_combo.currentData()
+        playlist_id = self._selected_manual_playlist_id()
         if playlist_id is None:
             return
         playlist_name = self.playlist_combo.currentText().rsplit("  (", 1)[0]
@@ -1350,7 +1511,7 @@ class MusicLibraryPage(QWidget):
         if not accepted:
             return
         try:
-            renamed = self.playlist_service.rename_playlist(int(playlist_id), name)
+            renamed = self.playlist_service.rename_playlist(playlist_id, name)
         except ValueError as exc:
             QMessageBox.warning(self, "Could not rename playlist", str(exc))
             return
@@ -1366,16 +1527,13 @@ class MusicLibraryPage(QWidget):
         self._refresh_playlists()
         self.status_label.setText(f'Playlist "{cleaned_name}" renamed.')
 
+
     def _edit_selected_playlist_description(self) -> None:
-        playlist_id = self.playlist_combo.currentData()
+        playlist_id = self._selected_manual_playlist_id()
         if playlist_id is None:
             return
         selected_playlist = next(
-            (
-                playlist
-                for playlist in self._playlist_summaries
-                if playlist.id == int(playlist_id)
-            ),
+            (playlist for playlist in self._playlist_summaries if playlist.id == playlist_id),
             None,
         )
         if selected_playlist is None:
@@ -1392,7 +1550,7 @@ class MusicLibraryPage(QWidget):
             return
         try:
             updated = self.playlist_service.update_playlist_description(
-                int(playlist_id), description
+                playlist_id, description
             )
         except ValueError as exc:
             QMessageBox.warning(self, "Could not update playlist description", str(exc))
@@ -1412,6 +1570,7 @@ class MusicLibraryPage(QWidget):
             if description.strip()
             else "Playlist description cleared."
         )
+
 
     def _import_playlist_file(self) -> None:
         source_path, _selected_filter = QFileDialog.getOpenFileName(
@@ -1472,7 +1631,7 @@ class MusicLibraryPage(QWidget):
         QMessageBox.information(self, "Playlist imported", message)
 
     def _export_selected_playlist(self) -> None:
-        playlist_id = self.playlist_combo.currentData()
+        playlist_id = self._selected_manual_playlist_id()
         if playlist_id is None:
             return
         playlist_name = self.playlist_combo.currentText().rsplit("  (", 1)[0]
@@ -1490,7 +1649,7 @@ class MusicLibraryPage(QWidget):
             extension = ".m3u" if selected_filter.startswith("M3U playlist") else ".m3u8"
             target = target.with_suffix(extension)
         try:
-            tracks = self.playlist_service.list_export_tracks(int(playlist_id))
+            tracks = self.playlist_service.list_export_tracks(playlist_id)
             exported_count = write_playlist_file(target, tracks)
         except (OSError, ValueError) as exc:
             QMessageBox.warning(self, "Could not export playlist", str(exc))
@@ -1510,6 +1669,7 @@ class MusicLibraryPage(QWidget):
             "Playlist exported",
             f'Exported "{playlist_name}" with {exported_count:,} track path(s) to:\n{target}{detail}',
         )
+
 
     def _back_up_playlists(self) -> None:
         playlists = self.playlist_service.create_backup_snapshot()
@@ -1614,42 +1774,48 @@ class MusicLibraryPage(QWidget):
         QMessageBox.information(self, "Playlist restore complete", message)
 
     def _add_selected_to_playlist(self) -> None:
-        playlist_id = self.playlist_combo.currentData()
+        playlist_id = self._selected_manual_playlist_id()
         selected_ids = self._selected_track_ids()
         if playlist_id is None:
-            QMessageBox.information(self, "Choose a playlist", "Create or select a playlist first.")
+            QMessageBox.information(
+                self,
+                "Choose a manual playlist",
+                "Select a manual playlist. Smart playlists are read only.",
+            )
             return
         if not selected_ids:
             QMessageBox.information(self, "Select tracks", "Select one or more songs to add.")
             return
         try:
-            added = self.playlist_service.add_tracks(int(playlist_id), selected_ids)
+            added = self.playlist_service.add_tracks(playlist_id, selected_ids)
         except ValueError as exc:
             QMessageBox.warning(self, "Could not update playlist", str(exc))
             return
         self._refresh_playlists()
         self.status_label.setText(f"Added {added} track(s) to the selected playlist.")
 
+
     def _remove_selected_from_playlist(self) -> None:
-        playlist_id = self.playlist_combo.currentData()
+        playlist_id = self._selected_manual_playlist_id()
         selected_ids = self._selected_playlist_track_ids()
         if playlist_id is None or not selected_ids:
             return
         removed = sum(
-            self.playlist_service.remove_track(int(playlist_id), track_id)
+            self.playlist_service.remove_track(playlist_id, track_id)
             for track_id in selected_ids
         )
         self._refresh_playlists()
         self.status_label.setText(f"Removed {removed:,} track(s) from the selected playlist.")
 
+
     def _move_selected_playlist_track(self, offset: int) -> None:
-        playlist_id = self.playlist_combo.currentData()
+        playlist_id = self._selected_manual_playlist_id()
         selected_ids = self._selected_playlist_track_ids()
         if playlist_id is None or len(selected_ids) != 1:
             self._update_playlist_action_state()
             return
         track_id = selected_ids[0]
-        moved = self.playlist_service.move_track(int(playlist_id), track_id, offset)
+        moved = self.playlist_service.move_track(playlist_id, track_id, offset)
         if not moved:
             self._update_playlist_action_state()
             return
@@ -1662,10 +1828,15 @@ class MusicLibraryPage(QWidget):
             self.playlist_tracks_table.selectRow(row)
         self.status_label.setText("Playlist order updated.")
 
+
     def _delete_selected_playlist(self) -> None:
-        playlist_id = self.playlist_combo.currentData()
+        playlist_id = self._selected_manual_playlist_id()
         if playlist_id is None:
-            QMessageBox.information(self, "Choose a playlist", "Select a playlist to delete.")
+            QMessageBox.information(
+                self,
+                "Choose a manual playlist",
+                "Select a manual playlist to delete.",
+            )
             return
         playlist_name = self.playlist_combo.currentText().split("  (")[0]
         confirmation = QMessageBox.question(
@@ -1677,15 +1848,41 @@ class MusicLibraryPage(QWidget):
         )
         if confirmation != QMessageBox.StandardButton.Yes:
             return
-        self.playlist_service.delete_playlist(int(playlist_id))
+        self.playlist_service.delete_playlist(playlist_id)
         self._refresh_playlists()
         self.status_label.setText(f'Playlist "{playlist_name}" deleted.')
 
+
     def _play_selected_playlist(self) -> None:
-        playlist_id = self.playlist_combo.currentData()
-        if playlist_id is None:
-            QMessageBox.information(self, "Choose a playlist", "Select a playlist to play.")
+        selected = self._selected_playlist_ref()
+        if selected is None:
+            QMessageBox.information(
+                self,
+                "Choose a playlist",
+                "Select a manual or smart playlist to play.",
+            )
             return
+
+        if selected[0] == "smart":
+            try:
+                preview = self.smart_playlist_service.preview_smart_playlist(
+                    selected[1],
+                    limit=None,
+                )
+            except (RuntimeError, ValueError) as exc:
+                QMessageBox.warning(self, "Could not play smart playlist", str(exc))
+                return
+            tracks = list(preview.tracks)
+            if not tracks:
+                self.status_label.setText("No tracks currently match this smart playlist.")
+                self._refresh_playlists()
+                return
+            self.playback_controller.play_queue(tracks, 0, preserve_order=True)
+            self.status_label.setText(
+                f"Playing all {len(tracks):,} matches from {self.playlist_combo.currentText()}."
+            )
+            return
+
         tracks = list(self._playlist_tracks)
         if not tracks:
             self.status_label.setText("This playlist has no available tracks yet.")
@@ -1696,10 +1893,37 @@ class MusicLibraryPage(QWidget):
     def _play_selected_playlist_row(self, row: int, _column: int) -> None:
         if not 0 <= row < len(self._playlist_tracks):
             return
-        self.playback_controller.play_queue(self._playlist_tracks, row)
+        selected = self._selected_playlist_ref()
+        if selected is not None and selected[0] == "smart":
+            track_id = self._playlist_tracks[row].id
+            try:
+                preview = self.smart_playlist_service.preview_smart_playlist(
+                    selected[1],
+                    limit=None,
+                )
+            except (RuntimeError, ValueError) as exc:
+                QMessageBox.warning(self, "Could not play smart playlist", str(exc))
+                return
+            tracks = list(preview.tracks)
+            start_index = next(
+                (index for index, track in enumerate(tracks) if track.id == track_id),
+                None,
+            )
+            if start_index is None:
+                self._refresh_playlist_tracks()
+                self.status_label.setText("That track no longer matches this smart playlist.")
+                return
+            self.playback_controller.play_queue(
+                tracks,
+                start_index,
+                preserve_order=True,
+            )
+        else:
+            self.playback_controller.play_queue(self._playlist_tracks, row)
         self.status_label.setText(
             f"Playing from playlist: {self._playlist_tracks[row].title}"
         )
+
 
     def _choose_music_folder(self) -> None:
         directory = QFileDialog.getExistingDirectory(self, "Select a Music Folder", str(Path.home()))
