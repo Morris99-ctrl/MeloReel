@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Add interactive playback queue controls to reorder, remove and clear queued tracks without interrupting the current item.
+- Preserve the current track when moving other queue items, and advance to the next queued track when the current item is removed.
+- Start playback from a selected queue row while preserving the visible queue order.
 - Remember the selected music folder, search text, genre filter and browse tab across launches without adding database tables.
 - Add a one-click Music reset action for search, genre and artist or album browse filters.
 - Add Ctrl+1 through Ctrl+5 section navigation and Ctrl+K direct Music search focus.

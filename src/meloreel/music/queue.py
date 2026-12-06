@@ -111,6 +111,55 @@ class PlaybackQueue(Generic[T]):
         self.repeat_mode = modes[(modes.index(self.repeat_mode) + 1) % len(modes)]
         return self.repeat_mode
 
+    def move(self, order_position: int, target_position: int) -> T | None:
+        """Move one displayed queue item while keeping the current track selected."""
+
+        if not 0 <= order_position < len(self._order):
+            raise IndexError("order_position is outside the playback queue")
+        if not 0 <= target_position < len(self._order):
+            raise IndexError("target_position is outside the playback queue")
+        if order_position == target_position:
+            return self.current_track
+
+        current_index = self.current_index
+        moved_index = self._order.pop(order_position)
+        self._order.insert(target_position, moved_index)
+        self._order_position = (
+            self._order.index(current_index) if current_index is not None else -1
+        )
+        return self.current_track
+
+    def remove(self, order_position: int) -> T | None:
+        """Remove a displayed queue item and keep the current track stable.
+
+        Removing the current item selects the next item at the same displayed
+        position, or the previous final item when the removed row was last.
+        """
+
+        if not 0 <= order_position < len(self._order):
+            raise IndexError("order_position is outside the playback queue")
+
+        current_index = self.current_index
+        removing_current = self._order_position == order_position
+        removed_index = self._order.pop(order_position)
+        del self._tracks[removed_index]
+        self._order = [
+            index - 1 if index > removed_index else index
+            for index in self._order
+        ]
+
+        if not self._tracks:
+            self._order_position = -1
+            return None
+        if removing_current:
+            self._order_position = min(order_position, len(self._order) - 1)
+        elif current_index is None:
+            self._order_position = -1
+        else:
+            adjusted_current = current_index - (1 if current_index > removed_index else 0)
+            self._order_position = self._order.index(adjusted_current)
+        return self.current_track
+
     def next_track(self, *, natural_end: bool = False) -> T | None:
         if self.current_track is None:
             return None

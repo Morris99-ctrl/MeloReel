@@ -105,3 +105,72 @@ def test_queue_can_preserve_album_order_without_changing_shuffle_preference() ->
     assert queue.shuffle_enabled is True
     assert queue.current_track == "A"
     assert queue.ordered_tracks == ("A", "D", "B", "C")
+
+
+def test_queue_reordering_preserves_current_track_and_shuffle_order() -> None:
+    queue = PlaybackQueue[str]()
+    queue.set_tracks(["A", "B", "C", "D"], start_index=1)
+
+    assert queue.move(3, 0) == "B"
+    assert queue.ordered_tracks == ("D", "A", "B", "C")
+    assert queue.current_track == "B"
+    assert queue.current_order_position == 2
+    assert queue.previous_track() == "A"
+
+
+def test_queue_remove_before_current_preserves_current_track() -> None:
+    queue = PlaybackQueue[str]()
+    queue.set_tracks(["A", "B", "C"], start_index=2)
+
+    assert queue.remove(0) == "C"
+    assert queue.ordered_tracks == ("B", "C")
+    assert queue.current_track == "C"
+    assert queue.current_order_position == 1
+    assert queue.next_track() is None
+
+
+def test_queue_remove_current_selects_next_then_previous_at_end() -> None:
+    queue = PlaybackQueue[str]()
+    queue.set_tracks(["A", "B", "C"], start_index=1)
+
+    assert queue.remove(1) == "C"
+    assert queue.ordered_tracks == ("A", "C")
+    assert queue.current_track == "C"
+    assert queue.current_order_position == 1
+
+    assert queue.remove(1) == "A"
+    assert queue.current_track == "A"
+    assert queue.current_order_position == 0
+
+    assert queue.remove(0) is None
+    assert queue.tracks == ()
+    assert queue.ordered_tracks == ()
+    assert queue.current_order_position == -1
+
+
+def test_queue_reordering_and_removal_validate_positions() -> None:
+    queue = PlaybackQueue[str]()
+    queue.set_tracks(["A", "B"])
+
+    with pytest.raises(IndexError, match="order_position"):
+        queue.move(-1, 0)
+    with pytest.raises(IndexError, match="target_position"):
+        queue.move(0, 2)
+    with pytest.raises(IndexError, match="order_position"):
+        queue.remove(2)
+
+
+def test_queue_reorder_and_removal_keep_shuffled_current_track() -> None:
+    queue = PlaybackQueue[str](random_source=random.Random(17))
+    queue.set_tracks(["A", "B", "C", "D"], start_index=0)
+    queue.set_shuffle(True)
+    original_current = queue.current_track
+
+    assert queue.move(3, 1) == original_current
+    assert queue.current_track == original_current
+    assert queue.current_order_position == queue.ordered_tracks.index(original_current)
+
+    current_position = queue.current_order_position
+    assert queue.remove(current_position) == queue.current_track
+    assert len(queue.tracks) == 3
+    assert len(queue.ordered_tracks) == 3

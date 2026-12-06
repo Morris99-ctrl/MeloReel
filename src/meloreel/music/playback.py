@@ -99,6 +99,26 @@ class PlaybackController(QObject):
         self.track_changing.emit()
         self.player.stop()
 
+    def move_queue_item(self, order_position: int, target_position: int) -> None:
+        """Reorder one displayed queue item without interrupting current playback."""
+
+        self.queue.move(order_position, target_position)
+        self._emit_queue_changed()
+
+    def remove_queue_item(self, order_position: int) -> None:
+        """Remove a displayed queue item, advancing only when it was current."""
+
+        removing_current = self.queue.current_order_position == order_position
+        was_playing = self.player.playbackState() == QMediaPlayer.PlaybackState.PlayingState
+        self.queue.remove(order_position)
+        if not self.queue.tracks:
+            self.clear_queue()
+            return
+
+        self._emit_queue_changed()
+        if removing_current:
+            self._load_current(autoplay=was_playing)
+
     def next_track(self) -> None:
         track = self.queue.next_track()
         if track is None:
