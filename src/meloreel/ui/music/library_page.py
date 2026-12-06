@@ -5,7 +5,7 @@ from __future__ import annotations
 import logging
 from pathlib import Path
 
-from PySide6.QtCore import QSize, Qt, QThreadPool
+from PySide6.QtCore import QSize, Qt, QThreadPool, QTimer
 from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import (
     QComboBox,
@@ -27,6 +27,7 @@ from PySide6.QtWidgets import (
 )
 
 from meloreel.core.config import get_data_directory
+from meloreel.core.browse_state import MusicBrowseState, MusicBrowseStateService
 from meloreel.database.connection import Database
 from meloreel.music.genres.model_manager import GenreModelManager, MODEL_SIZE_NOTE
 from meloreel.music.library import MusicLibraryService, ScanProgress, ScanResult, TrackListItem
@@ -59,6 +60,16 @@ class MusicLibraryPage(QWidget):
         self.playlist_service = PlaylistService(database)
         self.smart_playlist_service = SmartPlaylistService(database)
         self.playback_controller = playback_controller or PlaybackController(self)
+        self.browse_state_service = MusicBrowseStateService(database)
+        self._saved_browse_state = self.browse_state_service.load()
+        self._restoring_browse_state = True
+        self._search_index_by_id: dict[int, str] = {}
+        self._genre_keys_by_id: dict[int, frozenset[str]] = {}
+        self._artwork_icon_cache: dict[str, QIcon] = {}
+        self._browse_state_save_timer = QTimer(self)
+        self._browse_state_save_timer.setSingleShot(True)
+        self._browse_state_save_timer.setInterval(350)
+        self._browse_state_save_timer.timeout.connect(self._save_browse_state)
         self._tracks_by_id: dict[int, TrackListItem] = {}
         self._all_tracks: list[TrackListItem] = []
         self._playlist_tracks: list[TrackListItem] = []
@@ -77,9 +88,20 @@ class MusicLibraryPage(QWidget):
         )
         self._build_interface()
         self._apply_styles()
-        self._refresh_locations()
+        self._refresh_locations(preferred_id=self._saved_browse_state.location_id)
+        self.search_edit.setText(self._saved_browse_state.search_text)
         self._refresh_playlists()
         self._refresh_tracks()
+        saved_tab_indexes = {
+            "tracks": self._tracks_tab_index,
+            "albums": self._albums_tab_index,
+            "artists": self._artists_tab_index,
+            "playlist": self._playlist_tab_index,
+        }
+        self.browse_tabs.setCurrentIndex(
+            saved_tab_indexes.get(self._saved_browse_state.active_tab, self._tracks_tab_index)
+        )
+        self._restoring_browse_state = False
         self._refresh_genre_ai_controls()
 
     def _build_interface(self) -> None:
@@ -116,6 +138,7 @@ class MusicLibraryPage(QWidget):
         self.location_combo.setObjectName("musicLocationCombo")
         self.location_combo.setMinimumWidth(260)
         self.location_combo.currentIndexChanged.connect(self._refresh_tracks)
+        self.location_combo.currentIndexChanged.connect(self._schedule_browse_state_save)
         self.add_folder_button = QPushButton("+ Add Music Folder")
         self.add_folder_button.setObjectName("addMusicFolderButton")
         self.add_folder_button.clicked.connect(self._choose_music_folder)
@@ -265,13 +288,16 @@ class MusicLibraryPage(QWidget):
             "Search tracks, artists, albums, genres or file paths…"
         )
         self.search_edit.setClearButtonEnabled(True)
+        self.search_edit.setMaxLength(500)
         self.search_edit.textChanged.connect(self._apply_track_filters)
+        self.search_edit.textChanged.connect(self._schedule_browse_state_save)
 
         self.genre_filter_combo = QComboBox()
         self.genre_filter_combo.setObjectName("musicGenreFilterCombo")
         self.genre_filter_combo.setMinimumWidth(170)
         self.genre_filter_combo.addItem("All genres", None)
         self.genre_filter_combo.currentIndexChanged.connect(self._apply_track_filters)
+        self.genre_filter_combo.currentIndexChanged.connect(self._schedule_browse_state_save)
 
         self.track_count_label = QLabel("Showing 0 of 0 tracks")
         self.track_count_label.setObjectName("musicTrackCountLabel")
@@ -279,9 +305,16 @@ class MusicLibraryPage(QWidget):
         self.clear_browse_filter_button.setObjectName("clearMusicBrowseFilterButton")
         self.clear_browse_filter_button.setEnabled(False)
         self.clear_browse_filter_button.clicked.connect(self._clear_browse_filter)
+        self.reset_filters_button = QPushButton("Reset Filters")
+        self.reset_filters_button.setObjectName("resetMusicFiltersButton")
+        self.reset_filters_button.setToolTip(
+            "Clear search, genre and artist or album filters, then return to Tracks."
+        )
+        self.reset_filters_button.clicked.connect(self._reset_browse_filters)
         filter_toolbar.addWidget(self.search_edit, 1)
         filter_toolbar.addWidget(self.genre_filter_combo)
         filter_toolbar.addWidget(self.clear_browse_filter_button)
+        filter_toolbar.addWidget(self.reset_filters_button)
         filter_toolbar.addWidget(self.track_count_label)
         layout.addLayout(filter_toolbar)
 
@@ -492,6 +525,7 @@ class MusicLibraryPage(QWidget):
         playlist_layout.addWidget(self.playlist_tracks_table)
         self._playlist_tab_index = self.browse_tabs.addTab(playlist_frame, "Playlist")
 
+        self.browse_tabs.currentChanged.connect(self._schedule_browse_state_save)
         layout.addWidget(self.browse_tabs, 1)
 
     def _apply_styles(self) -> None:
@@ -709,12 +743,41 @@ class MusicLibraryPage(QWidget):
         """Replace the current folder snapshot and rebuild available genre filters."""
 
         self._all_tracks = list(tracks)
+        self._artwork_icon_cache.clear()
         self._tracks_by_id = {track.id: track for track in self._all_tracks}
+        self._search_index_by_id = {
+            track.id: " ".join(
+                (
+                    track.title,
+                    track.artist,
+                    track.album,
+                    track.album_artist or "",
+                    track.genres,
+                    track.path,
+                    track.mime_type or "",
+                    track.codec or "",
+                    str(track.release_year or ""),
+                )
+            ).casefold()
+            for track in self._all_tracks
+        }
+        self._genre_keys_by_id = {
+            track.id: frozenset(
+                genre.strip()
+                for genre in track.genres.split(",")
+                if genre.strip()
+            )
+            for track in self._all_tracks
+        }
         self._update_collection_summary()
         self._browse_filter = None
         self.clear_browse_filter_button.setEnabled(False)
 
-        selected_genre = self.genre_filter_combo.currentData()
+        selected_genre = (
+            self._saved_browse_state.genre_filter
+            if self._restoring_browse_state
+            else self.genre_filter_combo.currentData()
+        )
         self.genre_filter_combo.blockSignals(True)
         self.genre_filter_combo.clear()
         self.genre_filter_combo.addItem("All genres", None)
@@ -735,6 +798,54 @@ class MusicLibraryPage(QWidget):
         self.genre_filter_combo.blockSignals(False)
 
         self._apply_track_filters()
+
+    def _artwork_icon(self, artwork_path: str | None) -> QIcon:
+        """Return a cached local artwork icon, including cached missing-file results."""
+
+        if not artwork_path:
+            return QIcon()
+        if artwork_path not in self._artwork_icon_cache:
+            self._artwork_icon_cache[artwork_path] = (
+                QIcon(artwork_path) if Path(artwork_path).is_file() else QIcon()
+            )
+        return self._artwork_icon_cache[artwork_path]
+
+    def _schedule_browse_state_save(self, *_args) -> None:
+        """Debounce preference writes while the user types or changes browse tabs."""
+
+        if not self._restoring_browse_state:
+            self._browse_state_save_timer.start()
+
+    def _save_browse_state(self) -> None:
+        """Persist the current Music browser controls without touching library data."""
+
+        if self._restoring_browse_state:
+            return
+        tab_keys = {
+            self._tracks_tab_index: "tracks",
+            self._albums_tab_index: "albums",
+            self._artists_tab_index: "artists",
+            self._playlist_tab_index: "playlist",
+        }
+        state = MusicBrowseState(
+            location_id=self.location_combo.currentData(),
+            search_text=self.search_edit.text(),
+            genre_filter=self.genre_filter_combo.currentData(),
+            active_tab=tab_keys.get(self.browse_tabs.currentIndex(), "tracks"),
+        )
+        try:
+            self.browse_state_service.save(state)
+        except Exception:
+            logger.exception("Could not save Music browsing state")
+
+    def _reset_browse_filters(self) -> None:
+        """Clear search scopes and return to the unfiltered Tracks view."""
+
+        self.search_edit.clear()
+        self.genre_filter_combo.setCurrentIndex(0)
+        self._clear_browse_filter()
+        self.browse_tabs.setCurrentIndex(self._tracks_tab_index)
+        self._schedule_browse_state_save()
 
     def _update_collection_summary(self) -> None:
         """Show the scope of the selected library folder independently of filters."""
@@ -772,30 +883,15 @@ class MusicLibraryPage(QWidget):
         matching: list[TrackListItem] = []
 
         for track in self._all_tracks:
-            track_genres = [
-                genre.strip()
-                for genre in track.genres.split(",")
-                if genre.strip()
-            ]
+            track_genres = self._genre_keys_by_id.get(track.id, frozenset())
             if selected_genre == "__unclassified__" and track_genres:
                 continue
-            if selected_genre not in (None, "__unclassified__") and selected_genre not in track_genres:
+            if (
+                selected_genre not in (None, "__unclassified__")
+                and selected_genre not in track_genres
+            ):
                 continue
-
-            searchable_text = " ".join(
-                (
-                    track.title,
-                    track.artist,
-                    track.album,
-                    track.album_artist or "",
-                    track.genres,
-                    track.path,
-                    track.mime_type or "",
-                    track.codec or "",
-                    str(track.release_year or ""),
-                )
-            ).casefold()
-            if query and query not in searchable_text:
+            if query and query not in self._search_index_by_id.get(track.id, ""):
                 continue
             matching.append(track)
 
@@ -824,14 +920,16 @@ class MusicLibraryPage(QWidget):
         header = self.tracks_table.horizontalHeader()
         sort_column = max(header.sortIndicatorSection(), 0)
         sort_order = header.sortIndicatorOrder()
+        self.tracks_table.setUpdatesEnabled(False)
         self.tracks_table.setSortingEnabled(False)
         self.tracks_table.setRowCount(len(filtered))
         for row, track in enumerate(filtered):
             title_item = QTableWidgetItem(track.title)
             title_item.setToolTip(track.path)
             title_item.setData(Qt.ItemDataRole.UserRole, track.id)
-            if track.artwork_path and Path(track.artwork_path).is_file():
-                title_item.setIcon(QIcon(track.artwork_path))
+            artwork_icon = self._artwork_icon(track.artwork_path)
+            if not artwork_icon.isNull():
+                title_item.setIcon(artwork_icon)
             cells = [
                 title_item,
                 QTableWidgetItem(track.artist),
@@ -847,6 +945,8 @@ class MusicLibraryPage(QWidget):
 
         self.tracks_table.setSortingEnabled(True)
         self.tracks_table.sortItems(sort_column, sort_order)
+        self.tracks_table.setUpdatesEnabled(True)
+        self.tracks_table.viewport().update()
         if filtered:
             self.tracks_empty_label.hide()
         else:
@@ -913,6 +1013,7 @@ class MusicLibraryPage(QWidget):
 
         artist_sort_column = max(self.artists_table.horizontalHeader().sortIndicatorSection(), 0)
         artist_sort_order = self.artists_table.horizontalHeader().sortIndicatorOrder()
+        self.artists_table.setUpdatesEnabled(False)
         self.artists_table.setSortingEnabled(False)
         self.artists_table.setRowCount(len(artist_groups))
         for row, key in enumerate(sorted(artist_groups, key=lambda item: artist_labels[item].casefold())):
@@ -935,6 +1036,8 @@ class MusicLibraryPage(QWidget):
             self.artists_table.setRowHeight(row, 48)
         self.artists_table.setSortingEnabled(True)
         self.artists_table.sortItems(artist_sort_column, artist_sort_order)
+        self.artists_table.setUpdatesEnabled(True)
+        self.artists_table.viewport().update()
         self.browse_tabs.setTabText(self._artists_tab_index, f"Artists ({len(artist_groups):,})")
         self.artists_empty_label.setVisible(not artist_groups)
         self.artists_empty_label.setText(
@@ -945,6 +1048,7 @@ class MusicLibraryPage(QWidget):
 
         album_sort_column = max(self.albums_table.horizontalHeader().sortIndicatorSection(), 0)
         album_sort_order = self.albums_table.horizontalHeader().sortIndicatorOrder()
+        self.albums_table.setUpdatesEnabled(False)
         self.albums_table.setSortingEnabled(False)
         self.albums_table.setRowCount(len(album_groups))
         ordered_album_keys = sorted(
@@ -955,9 +1059,9 @@ class MusicLibraryPage(QWidget):
             album_title, album_artist = album_labels[key]
             album_item = QTableWidgetItem(album_title)
             album_item.setData(Qt.ItemDataRole.UserRole, key)
-            artwork = album_artwork.get(key)
-            if artwork and Path(artwork).is_file():
-                album_item.setIcon(QIcon(artwork))
+            artwork_icon = self._artwork_icon(album_artwork.get(key))
+            if not artwork_icon.isNull():
+                album_item.setIcon(artwork_icon)
             artist_item = QTableWidgetItem(album_artist)
             year = album_years.get(key)
             year_item = QTableWidgetItem(str(year) if year is not None else "—")
@@ -969,6 +1073,8 @@ class MusicLibraryPage(QWidget):
             self.albums_table.setRowHeight(row, 76)
         self.albums_table.setSortingEnabled(True)
         self.albums_table.sortItems(album_sort_column, album_sort_order)
+        self.albums_table.setUpdatesEnabled(True)
+        self.albums_table.viewport().update()
         self.browse_tabs.setTabText(self._albums_tab_index, f"Albums ({len(album_groups):,})")
         self.albums_empty_label.setVisible(not album_groups)
         self.albums_empty_label.setText(
@@ -2070,7 +2176,9 @@ class MusicLibraryPage(QWidget):
         logger.error("Music library scan failed: %s", message)
 
     def shutdown(self) -> None:
-        """Wait for a running scan before the application closes its database."""
+        """Persist browse context and wait for work before the database closes."""
+        self._browse_state_save_timer.stop()
+        self._save_browse_state()
         self.thread_pool.waitForDone()
         self._active_worker = None
         self._active_audit_worker = None

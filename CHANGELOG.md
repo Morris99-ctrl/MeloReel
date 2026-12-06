@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Remember the selected music folder, search text, genre filter and browse tab across launches without adding database tables.
+- Add a one-click Music reset action for search, genre and artist or album browse filters.
+- Add Ctrl+1 through Ctrl+5 section navigation and Ctrl+K direct Music search focus.
+- Precompute per-track search and genre indexes, cache local artwork icons and batch table redraws for smoother repeat browsing.
 - Add a read-only music library audit for exact duplicate audio content, incomplete metadata, missing artwork, changed or missing files and unavailable entries, with CSV reports.
 - Add advanced smart playlist sorting, optional result limits, random ordering and minimum rule matching while preserving older saved definitions.
 - Add listening library discovery views for recently played, most and least played, never played and most listened tracks, with date windows and direct queue playback.
