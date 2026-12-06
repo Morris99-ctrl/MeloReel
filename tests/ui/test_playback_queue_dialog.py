@@ -4,6 +4,7 @@ from dataclasses import dataclass
 
 import pytest
 from PySide6.QtCore import QObject, Signal
+from PySide6.QtWidgets import QDialog
 
 from meloreel.music.queue import PlaybackQueue
 from meloreel.ui.music.player_bar import PlaybackQueueDialog
@@ -129,4 +130,4 @@ def test_playback_queue_dialog_plays_selected_track_in_visible_order(
     assert [track.title for track in tracks] == ["First", "Second", "Third"]
     assert start_index == 2
     assert preserve_order is True
-    assert dialog.result() == dialog.DialogCode.Accepted
+    assert dialog.result() == QDialog.DialogCode.Accepted
