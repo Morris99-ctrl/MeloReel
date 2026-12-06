@@ -641,6 +641,7 @@ def test_playlist_tab_browses_reorders_plays_and_removes_selected_tracks(
     assert playback.start_index == 1
 
     # Removal affects playlist membership only, never the underlying library track.
+    page.playlist_tracks_table.clearSelection()
     page.playlist_tracks_table.selectRow(1)
     assert page.remove_from_playlist_button.isEnabled()
     page.remove_from_playlist_button.click()
