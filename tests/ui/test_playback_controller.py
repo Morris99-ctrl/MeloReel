@@ -30,3 +30,54 @@ def test_playback_controller_uses_64_bit_position_and_duration_signals(qtbot) ->
         assert duration_spy.at(0)[0] == 7_200_000
     finally:
         controller.shutdown()
+
+
+@pytest.mark.ui
+def test_playback_controller_queue_edits_preserve_and_reload_current_track(
+    qtbot,
+) -> None:
+    from meloreel.music.library import TrackListItem
+
+    controller = PlaybackController()
+    tracks = [
+        TrackListItem(
+            id=index,
+            title=f"Track {index}",
+            artist="Test Artist",
+            album="Test Album",
+            genres="",
+            duration_seconds=180.0,
+            path=f"C:/Music/{index}.mp3",
+            artwork_path=None,
+            mime_type="audio/mpeg",
+            codec="mp3",
+        )
+        for index in range(1, 4)
+    ]
+    controller.queue.set_tracks(tracks, start_index=1)
+    loaded: list[tuple[int, bool]] = []
+    controller._load_current = lambda *, autoplay: loaded.append((
+        controller.current_track.id,
+        autoplay,
+    ))
+
+    try:
+        controller.move_queue_item(2, 0)
+        assert [track.id for track in controller.queue.ordered_tracks] == [3, 1, 2]
+        assert controller.current_track.id == 2
+        assert loaded == []
+
+        # Removing an item before the current row must not reload or interrupt it.
+        controller.remove_queue_item(1)
+        assert [track.id for track in controller.queue.ordered_tracks] == [3, 2]
+        assert controller.current_track.id == 2
+        assert loaded == []
+
+        # Removing the current track selects the previous final row and leaves
+        # playback paused/stopped rather than unexpectedly starting another file.
+        controller.remove_queue_item(1)
+        assert [track.id for track in controller.queue.ordered_tracks] == [3]
+        assert controller.current_track.id == 3
+        assert loaded == [(3, False)]
+    finally:
+        controller.shutdown()
