@@ -5,7 +5,7 @@ from __future__ import annotations
 import logging
 from pathlib import Path
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, QTimer
 from PySide6.QtGui import QKeySequence, QShortcut
 from PySide6.QtWidgets import (
     QFrame,
@@ -73,6 +73,12 @@ class MainWindow(QMainWindow):
         self.settings_page: SettingsPage | None = None
         self.navigation_buttons: dict[str, QPushButton] = {}
         self._navigation_shortcuts: list[QShortcut] = []
+        self._last_persisted_track_id: int | None = None
+        self._closing = False
+        self._restoring_playback_queue = False
+        self._playback_checkpoint_timer = QTimer(self)
+        self._playback_checkpoint_timer.setInterval(5_000)
+        self._playback_checkpoint_timer.timeout.connect(self._checkpoint_playback_position)
 
         self.setWindowTitle("MeloReel")
         self.setMinimumSize(900, 600)
@@ -189,11 +195,34 @@ class MainWindow(QMainWindow):
         self.playback_controller.repeat_changed.connect(
             self._persist_playback_queue_state
         )
+        self.playback_controller.playback_state_changed.connect(
+            self._on_playback_checkpoint_state_changed
+        )
+
+    def _on_playback_checkpoint_state_changed(self, state: str) -> None:
+        if self._closing or self._restoring_playback_queue:
+            return
+        if state == "playing":
+            self._playback_checkpoint_timer.start()
+        else:
+            self._playback_checkpoint_timer.stop()
+            self._persist_playback_queue_state()
+
+    def _checkpoint_playback_position(self) -> None:
+        if not self._closing and self._playback_checkpoint_timer.isActive():
+            self._persist_playback_queue_state()
 
     def _persist_playback_queue_state(self, *_args) -> None:
         """Save stable track IDs and queue indexes, never media files or absolute paths."""
 
+        if self._restoring_playback_queue:
+            return
         queue = self.playback_controller.queue
+        current_track = queue.current_track
+        current_track_id = getattr(current_track, "id", None)
+        if current_track_id != self._last_persisted_track_id:
+            self._last_persisted_track_id = current_track_id
+            self.playback_controller.set_resume_position_ms(0)
         state = PlaybackQueueState(
             track_ids=tuple(track.id for track in queue.tracks),
             order=queue.order_indices,
@@ -201,6 +230,7 @@ class MainWindow(QMainWindow):
             shuffle_enabled=queue.shuffle_enabled,
             shuffle_current_queue=queue.shuffle_current_queue,
             repeat_mode=queue.repeat_mode,
+            position_ms=self.playback_controller.resume_position_ms,
         )
         try:
             self.playback_queue_state_service.save(state)
@@ -232,10 +262,12 @@ class MainWindow(QMainWindow):
         restored_order = tuple(
             old_to_new[index] for index in state.order if index in old_to_new
         )
+        resume_position_ms = 0
         if restored_tracks:
             saved_current_index = state.order[state.current_position]
             if saved_current_index in old_to_new:
                 current_position = restored_order.index(old_to_new[saved_current_index])
+                resume_position_ms = state.position_ms
             else:
                 next_available = next(
                     (
@@ -251,6 +283,12 @@ class MainWindow(QMainWindow):
         else:
             current_position = -1
 
+        if restored_tracks:
+            self._last_persisted_track_id = restored_tracks[restored_order[current_position]].id
+        else:
+            self._last_persisted_track_id = None
+
+        self._restoring_playback_queue = True
         try:
             self.playback_controller.restore_queue(
                 restored_tracks,
@@ -259,10 +297,14 @@ class MainWindow(QMainWindow):
                 shuffle_enabled=state.shuffle_enabled,
                 shuffle_current_queue=state.shuffle_current_queue,
                 repeat_mode=state.repeat_mode,
+                resume_position_ms=resume_position_ms,
             )
         except (TypeError, ValueError, IndexError):
             logger.exception("Saved playback queue could not be restored")
             return 0
+        finally:
+            self._restoring_playback_queue = False
+        self._persist_playback_queue_state()
         if len(restored_tracks) != len(state.track_ids):
             logger.info(
                 "Restored %s of %s saved queue entries because some tracks are unavailable.",
@@ -336,6 +378,8 @@ class MainWindow(QMainWindow):
             self.cinema_page.pause_active_movie()
 
     def closeEvent(self, event) -> None:  # noqa: N802 - Qt virtual method name
+        self._closing = True
+        self._playback_checkpoint_timer.stop()
         self._persist_playback_queue_state()
         if self.cinema_page is not None:
             self.cinema_page.shutdown()

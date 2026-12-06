@@ -26,6 +26,7 @@ class PlaybackQueueState:
     shuffle_enabled: bool = False
     shuffle_current_queue: bool = False
     repeat_mode: RepeatMode = RepeatMode.OFF
+    position_ms: int = 0
 
 
 class PlaybackQueueStateService:
@@ -45,7 +46,7 @@ class PlaybackQueueStateService:
             return PlaybackQueueState()
         try:
             payload = json.loads(raw_value)
-            if not isinstance(payload, dict) or payload.get("version") != 1:
+            if not isinstance(payload, dict) or payload.get("version") not in (1, 2):
                 return PlaybackQueueState()
             state = PlaybackQueueState(
                 track_ids=tuple(payload.get("track_ids", ())),
@@ -57,6 +58,7 @@ class PlaybackQueueStateService:
                     payload.get("shuffle_enabled", False),
                 ),
                 repeat_mode=RepeatMode(payload.get("repeat_mode", RepeatMode.OFF.value)),
+                position_ms=payload.get("position_ms", 0),
             )
             self._validate(state)
         except (TypeError, ValueError, json.JSONDecodeError):
@@ -68,13 +70,14 @@ class PlaybackQueueStateService:
 
         self._validate(state)
         payload = {
-            "version": 1,
+            "version": 2,
             "track_ids": list(state.track_ids),
             "order": list(state.order),
             "current_position": state.current_position,
             "shuffle_enabled": state.shuffle_enabled,
             "shuffle_current_queue": state.shuffle_current_queue,
             "repeat_mode": state.repeat_mode.value,
+            "position_ms": state.position_ms,
         }
         value = json.dumps(payload, separators=(",", ":"), ensure_ascii=True)
         if len(value) > 2_000_000:
@@ -123,3 +126,9 @@ class PlaybackQueueStateService:
             raise ValueError("shuffle_current_queue must be a boolean")
         if not isinstance(state.repeat_mode, RepeatMode):
             raise ValueError("repeat_mode must be a RepeatMode")
+        if (
+            isinstance(state.position_ms, bool)
+            or not isinstance(state.position_ms, int)
+            or not 0 <= state.position_ms <= 604_800_000
+        ):
+            raise ValueError("position_ms must be an integer between 0 and 604800000")

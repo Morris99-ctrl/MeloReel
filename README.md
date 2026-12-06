@@ -129,7 +129,7 @@ TinyTag is used to read common tags and embedded artwork. Duration probing is co
 
 ## Playback queue continuity
 
-MeloReel remembers the active queue, its playback order, the current queue entry, shuffle preference and repeat mode between launches. Unavailable tracks are skipped during restoration. The queue is shown without automatically starting audio; press **Play** to start the selected track from the beginning. Playback position itself is not resumed.
+MeloReel remembers the active queue, its playback order, the current queue entry, shuffle preference, repeat mode and the current track's last playhead checkpoint between launches. Unavailable tracks are skipped during restoration. The queue is shown without automatically starting audio; press **Play** to resume from the saved position. Playhead checkpoints are saved every five seconds during playback and immediately on pause and application close.
 
 ## Listening analytics
 

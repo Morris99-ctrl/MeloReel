@@ -3,7 +3,7 @@
 ## Runtime components
 
 - `music/queue.py` owns queue order, selected start positions, shuffle and repeat behaviour. It has no Qt or database dependency, making it straightforward to test.
-- `music/playback.py` owns `QMediaPlayer` and `QAudioOutput`, translates player state into application signals, handles local-file URLs, seeking, volume and end-of-media transitions.
+- `music/playback.py` owns `QMediaPlayer` and `QAudioOutput`, translates player state into application signals, handles local-file URLs, seeking, volume, end-of-media transitions and deferred resume seeking after media loading.
 - `ui/music/player_bar.py` renders the persistent bottom controls and queue inspector. It communicates with the controller through signals and public actions; it does not call the database directly.
 - `music/playlists.py` persists user playlists and ordered track membership in SQLite.
 - `database/models/playlist.py` defines the new `playlists` and `playlist_tracks` tables.
@@ -27,7 +27,7 @@
 
 The active queue is stored as track IDs plus the canonical track list order, the current playback-order permutation, the selected queue position, shuffle preference and repeat mode. The snapshot is a single namespaced value in the existing `app_settings` table; no migration is required.
 
-On startup MeloReel restores available tracks and skips entries that have since become unavailable. If the selected queue entry is unavailable, the next available entry in the saved playback order becomes current. The restored queue is displayed but audio is not started automatically. Press **Play** to start the current track from its beginning; the exact media position is not persisted. Queue snapshots never store file bytes or alter source media.
+On startup MeloReel restores available tracks and skips entries that have since become unavailable. If the selected queue entry is unavailable, the next available entry in the saved playback order becomes current and the resume position is reset. A playhead checkpoint is updated every five seconds during playback and immediately on pause and application close. The restored queue is displayed but audio is not started automatically. Press **Play** to resume the selected track from its last checkpoint. Queue snapshots never store file bytes or alter source media.
 
 ## Playlist persistence
 

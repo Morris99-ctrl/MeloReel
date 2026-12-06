@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Checkpoint the current music playhead and resume from that position after an explicit Play action, without autoplaying on launch.
+- Save playhead checkpoints every five seconds during playback and immediately on pause and application close, with safe fallback for older queue snapshots.
+
 - Persist the active playback queue, queue order, selected entry, shuffle preference and repeat mode between launches.
 - Restore only currently available queue tracks without auto-starting audio or changing source media.
 - Safely skip tracks that became unavailable and select the next available queue entry.
