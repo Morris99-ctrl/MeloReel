@@ -82,6 +82,32 @@ class PlaybackController(QObject):
         self._emit_queue_changed()
         self._load_current(autoplay=True)
 
+    def enqueue_tracks(self, tracks: list, *, play_next: bool = False) -> int:
+        """Append tracks or insert them after the current item without interrupting playback.
+
+        When the queue is empty, the first added item becomes current. Add to Queue
+        leaves it stopped; Play Next starts it because there is no current item.
+        """
+
+        additions = list(tracks)
+        if not additions:
+            return 0
+
+        if not self.queue.tracks:
+            self.queue.set_tracks(additions, 0)
+            self._resume_position_ms = 0
+            self._pending_start_position_ms = None
+            self._emit_queue_changed()
+            self._load_current(autoplay=play_next)
+            return len(additions)
+
+        if play_next:
+            self.queue.insert_next(additions)
+        else:
+            self.queue.append(additions)
+        self._emit_queue_changed()
+        return len(additions)
+
     def restore_queue(
         self,
         tracks: list,

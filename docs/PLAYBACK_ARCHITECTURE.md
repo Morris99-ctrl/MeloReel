@@ -12,7 +12,9 @@
 
 1. The music library page maps the visible table rows to their `TrackListItem` records.
 2. Selecting **Play Selected** or double-clicking a track creates a queue from the current visible library order and starts at the chosen row.
-3. The controller checks that the selected local path still exists, sets a `QUrl` local-file source and starts playback.
+3. **Add to Queue** appends selected tracks after the existing playback order. **Play Next** inserts them directly after the current item. Both actions preserve the current media source, playhead, shuffle and repeat settings.
+4. When either action is used with an empty queue, the first added item becomes current. **Add to Queue** leaves it stopped; **Play Next** starts it immediately because there is no current item to finish first.
+5. The controller checks that a track selected for playback exists, sets a `QUrl` local-file source and starts playback when requested.
 4. Qt Multimedia reports asynchronous playback state, position, duration and errors. The persistent bar updates from those events.
 5. At end-of-media, the queue manager applies the current repeat/shuffle rules and the controller loads the next item.
 
@@ -22,6 +24,8 @@
 - **Repeat all:** reaching the end starts another pass through the queue. With shuffle enabled, the next pass is reshuffled and avoids immediately repeating the just-finished track when the queue has more than one item.
 - **Repeat one:** natural end-of-track repeats the current track. Pressing Next still advances to the next queue item.
 - Enabling shuffle mid-queue preserves the already-played portion and shuffles only the remaining items. Disabling shuffle restores natural library/playlist order while retaining the current track.
+- Queue append preserves the existing playback order and adds entries at its end. **Play Next** inserts entries after the current item, ahead of all existing upcoming items, including when shuffle is enabled.
+- Queue insertion allows repeated track entries. Each queue entry has its own position even when multiple entries reference the same library track.
 
 ## Queue persistence
 

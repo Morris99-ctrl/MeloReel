@@ -96,7 +96,7 @@ Open **Home** for available track, artist, album, movie and playlist counts, reg
 3. MeloReel scans supported files in a background worker.
 4. The catalogue shows title, artist, album, embedded genre tags, duration and format. Use the search field to match titles, artists, albums, genres, codecs or file paths, then narrow the results with the genre filter. Track sorting applies to the filtered results, and playback follows the visible track list.
 5. Select **Scan Selected** to refresh that library later.
-6. Select one or more tracks and choose **Play Selected**, or double-click a track. MeloReel plays forward through the visible library queue.
+6. Select one or more tracks and choose **Play Selected**, or double-click a track. MeloReel plays forward through the visible library queue. Use **Add to Queue** to append selected tracks without interrupting playback, or **Play Next** to insert them immediately after the current track.
 7. Use the bottom player to pause/resume, skip, seek, adjust volume, shuffle and change repeat mode. Open **Queue** to move tracks up or down, remove individual items, clear the queue or start playback from a selected position. Removing the current track advances to the next queued track when possible.
 8. Create a playlist, select tracks, choose **Add Selected**, then use **Play Playlist**. Deleting a playlist does not delete audio files.
 

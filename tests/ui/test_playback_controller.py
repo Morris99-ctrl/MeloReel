@@ -81,3 +81,85 @@ def test_playback_controller_queue_edits_preserve_and_reload_current_track(
         assert loaded == [(3, False)]
     finally:
         controller.shutdown()
+
+
+
+@pytest.mark.ui
+def test_enqueue_tracks_preserves_current_media_checkpoint_and_queue_state(qtbot) -> None:
+    from meloreel.music.library import TrackListItem
+
+    controller = PlaybackController()
+    tracks = [
+        TrackListItem(
+            id=index,
+            title=f"Track {index}",
+            artist="Test Artist",
+            album="Test Album",
+            genres="",
+            duration_seconds=180.0,
+            path=f"C:/Music/{index}.mp3",
+            artwork_path=None,
+            mime_type="audio/mpeg",
+            codec="mp3",
+        )
+        for index in range(1, 6)
+    ]
+    controller.queue.set_tracks(tracks[:3], start_index=1)
+    controller._resume_position_ms = 73_000
+    loaded: list[bool] = []
+    controller._load_current = lambda *, autoplay: loaded.append(autoplay)
+    queue_spy = QSignalSpy(controller.queue_changed)
+
+    try:
+        assert controller.enqueue_tracks([tracks[3]], play_next=True) == 1
+        assert [track.id for track in controller.queue.ordered_tracks] == [1, 2, 4, 3]
+        assert controller.current_track.id == 2
+        assert controller.resume_position_ms == 73_000
+        assert loaded == []
+
+        assert controller.enqueue_tracks([tracks[4]], play_next=False) == 1
+        assert [track.id for track in controller.queue.ordered_tracks] == [1, 2, 4, 3, 5]
+        assert controller.current_track.id == 2
+        assert controller.resume_position_ms == 73_000
+        assert loaded == []
+        assert queue_spy.count() == 2
+    finally:
+        controller.shutdown()
+
+
+@pytest.mark.ui
+def test_enqueue_into_empty_queue_loads_without_autoplay_unless_play_next(qtbot) -> None:
+    from meloreel.music.library import TrackListItem
+
+    controller = PlaybackController()
+    tracks = [
+        TrackListItem(
+            id=index,
+            title=f"Track {index}",
+            artist="Test Artist",
+            album="Test Album",
+            genres="",
+            duration_seconds=180.0,
+            path=f"C:/Music/{index}.mp3",
+            artwork_path=None,
+            mime_type="audio/mpeg",
+            codec="mp3",
+        )
+        for index in range(1, 3)
+    ]
+    loaded: list[bool] = []
+    controller._load_current = lambda *, autoplay: loaded.append(autoplay)
+
+    try:
+        assert controller.enqueue_tracks([tracks[0]]) == 1
+        assert controller.current_track.id == 1
+        assert loaded == [False]
+
+        controller.clear_queue()
+        assert controller.enqueue_tracks([tracks[1]], play_next=True) == 1
+        assert controller.current_track.id == 2
+        assert loaded == [False, True]
+        assert controller.enqueue_tracks([]) == 0
+        assert loaded == [False, True]
+    finally:
+        controller.shutdown()

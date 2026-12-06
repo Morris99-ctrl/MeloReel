@@ -127,6 +127,38 @@ class PlaybackQueue(Generic[T]):
             self._order_position = -1
         return self.current_track
 
+    def append(self, tracks: list[T]) -> T | None:
+        """Append entries after the existing playback order without changing the current item."""
+
+        additions = list(tracks)
+        if not additions:
+            return self.current_track
+        if not self._tracks:
+            return self.set_tracks(additions)
+
+        first_index = len(self._tracks)
+        self._tracks.extend(additions)
+        self._order.extend(range(first_index, first_index + len(additions)))
+        return self.current_track
+
+    def insert_next(self, tracks: list[T]) -> T | None:
+        """Insert entries immediately after the current item without disturbing playback."""
+
+        additions = list(tracks)
+        if not additions:
+            return self.current_track
+        if not self._tracks:
+            return self.set_tracks(additions)
+
+        first_index = len(self._tracks)
+        self._tracks.extend(additions)
+        insertion_position = self._order_position + 1
+        self._order[insertion_position:insertion_position] = range(
+            first_index,
+            first_index + len(additions),
+        )
+        return self.current_track
+
     def clear(self) -> None:
         self._tracks.clear()
         self._order.clear()
