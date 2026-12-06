@@ -743,6 +743,7 @@ class MusicLibraryPage(QWidget):
         """Replace the current folder snapshot and rebuild available genre filters."""
 
         self._all_tracks = list(tracks)
+        self._artwork_icon_cache.clear()
         self._tracks_by_id = {track.id: track for track in self._all_tracks}
         self._search_index_by_id = {
             track.id: " ".join(
