@@ -83,8 +83,6 @@ def test_music_library_can_back_up_and_restore_without_overwriting_playlists(
     ]
     assert "unavailable" in messages[0].casefold()
 
-    assert playlist_service.rename_playlist(playlist_id, "Night Drive Revised")
-    page._refresh_playlists()
     monkeypatch.setattr(
         QFileDialog,
         "getOpenFileName",
@@ -101,6 +99,12 @@ def test_music_library_can_back_up_and_restore_without_overwriting_playlists(
     assert len(restored) == 1
     assert restored[0].track_count == 2
     assert playlist_service.list_export_tracks(restored[0].id)[0].is_available is False
-    assert playlist_service.list_playlists()[0].name == "Night Drive (Restored)"
+    restored_playlists = playlist_service.list_playlists()
+    assert [(item.name, item.track_count) for item in restored_playlists] == [
+        ("Night Drive", 2),
+        ("Night Drive (Restored)", 2),
+    ]
+    original = next(item for item in playlist_service.create_backup_snapshot() if item.name == "Night Drive")
+    assert original.description == "Saved before moving the library."
     assert "Restored 1 playlist" in messages[-1]
     database.close()
