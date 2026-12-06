@@ -21,6 +21,7 @@ def test_music_library_page_exposes_add_folder_and_scan_controls(qtbot, tmp_path
     assert page.tracks_table.columnCount() == 6
     assert page.browse_tabs.count() == 4
     assert page.browse_tabs.tabText(page._playlist_tab_index) == "Playlist (0)"
+    assert not page.rename_playlist_button.isEnabled()
     assert page.albums_table.columnCount() == 4
     assert page.artists_table.columnCount() == 3
     assert page.play_button.text() == "▶  Play Selected"

@@ -21,6 +21,7 @@
 - Preserve album sequence when shuffle is enabled for other queues without changing the global shuffle preference.
 - Add full artist playback and artist-to-playlist actions, ordered by release year, album, disc and track.
 - Add a dedicated playlist browser with persistent track reordering, direct playback and playlist-only removal.
+- Add playlist renaming with whitespace normalization and case-insensitive duplicate protection.
 
 
 ## 0.6.0 - Cinema engine

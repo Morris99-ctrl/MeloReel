@@ -650,3 +650,52 @@ def test_playlist_tab_browses_reorders_plays_and_removes_selected_tracks(
         assert session.get(Track, track_ids[1]) is not None
     assert page.browse_tabs.tabText(page._playlist_tab_index) == "Playlist (2)"
     database.close()
+
+
+@pytest.mark.ui
+def test_playlist_can_be_renamed_without_losing_its_tracks(
+    qtbot,
+    tmp_path: Path,
+    monkeypatch,
+) -> None:
+    database = Database.from_path(tmp_path / "meloreel.db")
+    database.initialize()
+    track_ids: list[int] = []
+    with database.session() as session:
+        location = LibraryLocation(path=str(tmp_path / "music"), media_type="music")
+        session.add(location)
+        session.flush()
+        for index, title in enumerate(("First Song", "Second Song"), start=1):
+            track = Track(
+                library_location_id=location.id,
+                path=str(tmp_path / "music" / f"{index}.mp3"),
+                file_size=100,
+                modified_at_ns=index,
+                title=title,
+            )
+            session.add(track)
+            session.flush()
+            track_ids.append(track.id)
+
+    page = MusicLibraryPage(database, tmp_path / "artwork")
+    qtbot.addWidget(page)
+    playlist_id = page.playlist_service.create_playlist("Road Trip")
+    page.playlist_service.add_tracks(playlist_id, [track_ids[1], track_ids[0]])
+    page._refresh_playlists()
+    page.playlist_combo.setCurrentIndex(page.playlist_combo.findData(playlist_id))
+
+    assert page.rename_playlist_button.isEnabled()
+    monkeypatch.setattr(
+        "meloreel.ui.music.library_page.QInputDialog.getText",
+        lambda *_args, **_kwargs: ("  Night   Drive Mix  ", True),
+    )
+    page.rename_playlist_button.click()
+
+    assert page.playlist_combo.currentData() == playlist_id
+    assert page.playlist_combo.currentText() == "Night Drive Mix  (2)"
+    assert [track.id for track in page.playlist_service.list_tracks(playlist_id)] == [
+        track_ids[1], track_ids[0]
+    ]
+    assert page.browse_tabs.tabText(page._playlist_tab_index) == "Playlist (2)"
+    assert 'Playlist "Night Drive Mix" renamed.' == page.status_label.text()
+    database.close()

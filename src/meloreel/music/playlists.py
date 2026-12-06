@@ -41,6 +41,31 @@ class PlaylistService:
             session.flush()
             return playlist.id
 
+    def rename_playlist(self, playlist_id: int, name: str) -> bool:
+        """Rename a playlist while preserving its identity and track ordering."""
+
+        cleaned = " ".join(name.split()).strip()
+        if not cleaned:
+            raise ValueError("Playlist name cannot be empty.")
+        if len(cleaned) > 160:
+            raise ValueError("Playlist names cannot exceed 160 characters.")
+        key = cleaned.casefold()
+        with self.database.session() as session:
+            playlist = session.get(Playlist, playlist_id)
+            if playlist is None:
+                return False
+            existing_id = session.scalar(
+                select(Playlist.id).where(
+                    Playlist.name_key == key,
+                    Playlist.id != playlist_id,
+                )
+            )
+            if existing_id is not None:
+                raise ValueError(f'A playlist named "{cleaned}" already exists.')
+            playlist.name = cleaned
+            playlist.name_key = key
+            return True
+
     def list_playlists(self) -> list[PlaylistSummary]:
         with self.database.session() as session:
             rows = session.execute(
