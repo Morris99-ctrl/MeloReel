@@ -127,6 +127,10 @@ The initial scanner recognises MP1, MP2, MP3, MP4/M4A, WAV, OGG/OGA, Opus, FLAC,
 
 TinyTag is used to read common tags and embedded artwork. Duration probing is content-aware: MeloReel first checks for an ISO-BMFF/MP4 signature and reads the audio track's `mdhd` duration (falling back to `mvhd`) even when the filename ends in `.mp3`. This covers AAC-LC audio in fragmented MP4/DASH containers. For actual MP1/MP2/MP3 streams, MeloReel independently counts MPEG audio frames. If a recognised MP4 container has no usable duration, MeloReel shows an unknown duration rather than trusting a potentially misleading extension-based estimate. If embedded artist/title tags are missing, a filename with the conventional `Artist - Title` pattern is used as a fallback; embedded tags always take precedence. MeloReel does not edit audio tags.
 
+## Playback queue continuity
+
+MeloReel remembers the active queue, its playback order, the current queue entry, shuffle preference and repeat mode between launches. Unavailable tracks are skipped during restoration. The queue is shown without automatically starting audio; press **Play** to start the selected track from the beginning. Playback position itself is not resumed.
+
 ## Listening analytics
 
 Open **Analytics** to view the current local-calendar month. The dashboard shows listening time, qualified plays, unique tracks and artists, top tracks, artists, albums, genres and daily listening. A qualified play requires 30 seconds of media progress, or 50% of a known track shorter than 30 seconds (unknown durations use the 30-second threshold). Pauses and seek jumps are not counted as listening time. Analytics begin with version 0.4.0; earlier listening history cannot be reconstructed retroactively.
