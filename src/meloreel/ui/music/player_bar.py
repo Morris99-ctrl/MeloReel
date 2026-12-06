@@ -35,8 +35,6 @@ class PlaybackQueueDialog(QDialog):
         self.setObjectName("playbackQueueDialog")
         self.setWindowTitle("Playback queue")
         self.setMinimumSize(520, 470)
-        self.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose, True)
-
         layout = QVBoxLayout(self)
         heading = QLabel("UP NEXT")
         heading.setStyleSheet("color: #8D98A8; font-size: 10px; font-weight: 700;")
@@ -341,6 +339,7 @@ class PlaybackBar(QFrame):
             return
         dialog = PlaybackQueueDialog(self.controller, self)
         dialog.exec()
+        dialog.deleteLater()
 
     def _on_playback_error(self, message: str) -> None:
         self.track_artist_label.setToolTip(message)
