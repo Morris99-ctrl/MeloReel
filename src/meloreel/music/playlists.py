@@ -20,6 +20,7 @@ class PlaylistSummary:
     id: int
     name: str
     track_count: int
+    description: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -57,6 +58,15 @@ def _path_key(value: str | Path) -> str:
     return os.path.normcase(os.path.normpath(str(resolved)))
 
 
+def _clean_description(description: str | None) -> str | None:
+    if description is None:
+        return None
+    cleaned = description.replace("\r\n", "\n").replace("\r", "\n").strip()
+    if len(cleaned) > 2000:
+        raise ValueError("Playlist descriptions cannot exceed 2,000 characters.")
+    return cleaned or None
+
+
 class PlaylistService:
     """Create, populate, browse and delete persistent local playlists."""
 
@@ -70,11 +80,12 @@ class PlaylistService:
         if len(cleaned) > 160:
             raise ValueError("Playlist names cannot exceed 160 characters.")
         key = cleaned.casefold()
+        cleaned_description = _clean_description(description)
         with self.database.session() as session:
             existing = session.scalar(select(Playlist).where(Playlist.name_key == key))
             if existing is not None:
                 raise ValueError(f'A playlist named "{cleaned}" already exists.')
-            playlist = Playlist(name=cleaned, name_key=key, description=description)
+            playlist = Playlist(name=cleaned, name_key=key, description=cleaned_description)
             session.add(playlist)
             session.flush()
             return playlist.id
@@ -102,6 +113,19 @@ class PlaylistService:
                 raise ValueError(f'A playlist named "{cleaned}" already exists.')
             playlist.name = cleaned
             playlist.name_key = key
+            return True
+
+    def update_playlist_description(
+        self, playlist_id: int, description: str | None
+    ) -> bool:
+        """Update or clear a playlist description without changing its identity."""
+
+        cleaned_description = _clean_description(description)
+        with self.database.session() as session:
+            playlist = session.get(Playlist, playlist_id)
+            if playlist is None:
+                return False
+            playlist.description = cleaned_description
             return True
 
     def create_playlist_from_paths(
@@ -357,12 +381,20 @@ class PlaylistService:
     def list_playlists(self) -> list[PlaylistSummary]:
         with self.database.session() as session:
             rows = session.execute(
-                select(Playlist.id, Playlist.name, func.count(PlaylistTrack.id))
+                select(
+                    Playlist.id,
+                    Playlist.name,
+                    func.count(PlaylistTrack.id),
+                    Playlist.description,
+                )
                 .outerjoin(PlaylistTrack, PlaylistTrack.playlist_id == Playlist.id)
-                .group_by(Playlist.id)
+                .group_by(Playlist.id, Playlist.name, Playlist.description)
                 .order_by(Playlist.name.collate("NOCASE"))
             ).all()
-            return [PlaylistSummary(int(row[0]), str(row[1]), int(row[2])) for row in rows]
+            return [
+                PlaylistSummary(int(row[0]), str(row[1]), int(row[2]), row[3])
+                for row in rows
+            ]
 
     def add_tracks(self, playlist_id: int, track_ids: list[int]) -> int:
         unique_ids = list(dict.fromkeys(int(track_id) for track_id in track_ids))

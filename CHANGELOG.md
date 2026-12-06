@@ -24,6 +24,7 @@
 - Add playlist renaming with whitespace normalization and case-insensitive duplicate protection.
 - Add local M3U/M3U8 playlist import and export with UTF-8 metadata, relative path handling and explicit missing, unavailable, duplicate and non-local entry reporting.
 - Add versioned, checksum-verified playlist backups and non-destructive restore with path matching, collision handling and unavailable-track retention.
+- Add editable playlist descriptions with normalized line breaks, length validation, playlist browser display and selection tooltips.
 
 
 ## 0.6.0 - Cinema engine

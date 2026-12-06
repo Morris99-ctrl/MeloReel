@@ -124,6 +124,43 @@ def test_playlist_rename_rejects_blank_and_overlong_names(
         database.close()
 
 
+def test_playlist_descriptions_are_normalized_persisted_and_clearable(
+    tmp_path: Path,
+) -> None:
+    database, _track_ids = _database_with_tracks(tmp_path)
+    service = PlaylistService(database)
+    try:
+        playlist_id = service.create_playlist("Focus", "  Calm\r\n\r\nenergy  ")
+        assert service.list_playlists()[0].description == "Calm\n\nenergy"
+
+        assert service.update_playlist_description(
+            playlist_id, "  Night\rDrive  "
+        ) is True
+        assert service.list_playlists()[0].description == "Night\nDrive"
+
+        assert service.update_playlist_description(playlist_id, "  \n  ") is True
+        assert service.list_playlists()[0].description is None
+        assert service.update_playlist_description(999999, "Valid description") is False
+    finally:
+        database.close()
+
+
+def test_playlist_descriptions_reject_more_than_2000_characters(
+    tmp_path: Path,
+) -> None:
+    database, _track_ids = _database_with_tracks(tmp_path)
+    service = PlaylistService(database)
+    try:
+        playlist_id = service.create_playlist("Focus", "Original description")
+        with pytest.raises(ValueError, match="2,000 characters"):
+            service.update_playlist_description(playlist_id, "x" * 2001)
+        assert service.list_playlists()[0].description == "Original description"
+        with pytest.raises(ValueError, match="2,000 characters"):
+            service.create_playlist("Too Long", "x" * 2001)
+    finally:
+        database.close()
+
+
 def test_playlist_rejects_unknown_track_ids(tmp_path: Path) -> None:
     database, track_ids = _database_with_tracks(tmp_path)
     service = PlaylistService(database)

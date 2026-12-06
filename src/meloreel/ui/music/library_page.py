@@ -57,6 +57,7 @@ class MusicLibraryPage(QWidget):
         self._tracks_by_id: dict[int, TrackListItem] = {}
         self._all_tracks: list[TrackListItem] = []
         self._playlist_tracks: list[TrackListItem] = []
+        self._playlist_summaries = []
         self._browse_filter: tuple[str, ...] | None = None
         self.thread_pool = QThreadPool(self)
         self._active_worker: ScanWorker | None = None
@@ -180,6 +181,12 @@ class MusicLibraryPage(QWidget):
         self.rename_playlist_button.setObjectName("renamePlaylistButton")
         self.rename_playlist_button.setEnabled(False)
         self.rename_playlist_button.clicked.connect(self._rename_selected_playlist)
+        self.edit_playlist_description_button = QPushButton("Edit Description")
+        self.edit_playlist_description_button.setObjectName("editPlaylistDescriptionButton")
+        self.edit_playlist_description_button.setEnabled(False)
+        self.edit_playlist_description_button.clicked.connect(
+            self._edit_selected_playlist_description
+        )
         self.delete_playlist_button = QPushButton("Delete Playlist")
         self.delete_playlist_button.setObjectName("deletePlaylistButton")
         self.delete_playlist_button.setEnabled(False)
@@ -189,6 +196,7 @@ class MusicLibraryPage(QWidget):
         playlist_actions.addWidget(self.move_playlist_track_down_button)
         playlist_actions.addWidget(self.remove_from_playlist_button)
         playlist_actions.addWidget(self.rename_playlist_button)
+        playlist_actions.addWidget(self.edit_playlist_description_button)
         playlist_actions.addWidget(self.delete_playlist_button)
         playlist_actions.addStretch(1)
         layout.addLayout(playlist_actions)
@@ -427,6 +435,12 @@ class MusicLibraryPage(QWidget):
         self.playlist_tracks_hint_label.setObjectName("musicBrowseHintLabel")
         self.playlist_tracks_hint_label.setWordWrap(True)
         playlist_layout.addWidget(self.playlist_tracks_hint_label)
+        self.playlist_description_label = QLabel(
+            "Select a playlist to view its description."
+        )
+        self.playlist_description_label.setObjectName("playlistDescriptionLabel")
+        self.playlist_description_label.setWordWrap(True)
+        playlist_layout.addWidget(self.playlist_description_label)
         self.playlist_tracks_empty_label = QLabel(
             "Create or select a playlist to browse its tracks."
         )
@@ -477,6 +491,7 @@ class MusicLibraryPage(QWidget):
             QFrame#musicCollectionSummaryFrame { background: #19232B; border: 1px solid #2D403F; border-radius: 8px; }
             QLabel#musicCollectionSummaryLabel { color: #7EDDBB; font-size: 12px; font-weight: 600; }
             QLabel#musicBrowseHintLabel { color: #8491A1; font-size: 11px; padding: 2px 4px 7px 4px; }
+            QLabel#playlistDescriptionLabel { color: #C2CBD5; font-size: 12px; padding: 0 4px 8px 4px; }
             QLabel#musicEmptyStateLabel { color: #9AA6B5; font-size: 13px; padding: 24px 12px; }
             QFrame#musicTableFrame { background: #191F28; border: 1px solid #2A3340; border-radius: 10px; }
             QTabWidget#musicBrowseTabs::pane { border: 1px solid #2A3340; border-radius: 8px; top: -1px; }
@@ -1187,6 +1202,22 @@ class MusicLibraryPage(QWidget):
             if playlist_id is not None
             else []
         )
+        selected_playlist = next(
+            (
+                playlist
+                for playlist in self._playlist_summaries
+                if playlist_id is not None and playlist.id == int(playlist_id)
+            ),
+            None,
+        )
+        if selected_playlist is None:
+            description_text = "Select a playlist to view its description."
+        elif selected_playlist.description:
+            description_text = selected_playlist.description
+        else:
+            description_text = "No description yet. Choose Edit Description to add one."
+        self.playlist_description_label.setText(description_text)
+        self.playlist_description_label.setToolTip(description_text)
         self.playlist_tracks_table.setSortingEnabled(False)
         self.playlist_tracks_table.clearSelection()
         self.playlist_tracks_table.setRowCount(len(self._playlist_tracks))
@@ -1242,6 +1273,7 @@ class MusicLibraryPage(QWidget):
         self.backup_playlists_button.setEnabled(self.playlist_combo.count() > 1)
         self.delete_playlist_button.setEnabled(has_playlist)
         self.rename_playlist_button.setEnabled(has_playlist)
+        self.edit_playlist_description_button.setEnabled(has_playlist)
         self.remove_from_playlist_button.setEnabled(has_playlist and bool(selected_rows))
         self.move_playlist_track_up_button.setEnabled(
             has_playlist and single_row is not None and single_row > 0
@@ -1254,13 +1286,18 @@ class MusicLibraryPage(QWidget):
 
     def _refresh_playlists(self) -> None:
         current_id = self.playlist_combo.currentData() if hasattr(self, "playlist_combo") else None
-        playlists = self.playlist_service.list_playlists()
+        self._playlist_summaries = self.playlist_service.list_playlists()
         self.playlist_combo.blockSignals(True)
         self.playlist_combo.clear()
         self.playlist_combo.addItem("Select a playlist…", None)
-        for playlist in playlists:
+        for playlist in self._playlist_summaries:
             self.playlist_combo.addItem(
                 f"{playlist.name}  ({playlist.track_count})", playlist.id
+            )
+            self.playlist_combo.setItemData(
+                self.playlist_combo.count() - 1,
+                playlist.description or "No description",
+                Qt.ItemDataRole.ToolTipRole,
             )
         selected_index = self.playlist_combo.findData(current_id)
         if selected_index >= 0:
@@ -1313,6 +1350,53 @@ class MusicLibraryPage(QWidget):
         cleaned_name = " ".join(name.split()).strip()
         self._refresh_playlists()
         self.status_label.setText(f'Playlist "{cleaned_name}" renamed.')
+
+    def _edit_selected_playlist_description(self) -> None:
+        playlist_id = self.playlist_combo.currentData()
+        if playlist_id is None:
+            return
+        selected_playlist = next(
+            (
+                playlist
+                for playlist in self._playlist_summaries
+                if playlist.id == int(playlist_id)
+            ),
+            None,
+        )
+        if selected_playlist is None:
+            self._refresh_playlists()
+            return
+
+        description, accepted = QInputDialog.getMultiLineText(
+            self,
+            "Edit playlist description",
+            "Description:",
+            selected_playlist.description or "",
+        )
+        if not accepted:
+            return
+        try:
+            updated = self.playlist_service.update_playlist_description(
+                int(playlist_id), description
+            )
+        except ValueError as exc:
+            QMessageBox.warning(self, "Could not update playlist description", str(exc))
+            return
+        if not updated:
+            QMessageBox.warning(
+                self,
+                "Could not update playlist description",
+                "The selected playlist no longer exists.",
+            )
+            self._refresh_playlists()
+            return
+
+        self._refresh_playlists()
+        self.status_label.setText(
+            "Playlist description updated."
+            if description.strip()
+            else "Playlist description cleared."
+        )
 
     def _import_playlist_file(self) -> None:
         source_path, _selected_filter = QFileDialog.getOpenFileName(
