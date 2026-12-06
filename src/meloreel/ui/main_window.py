@@ -152,7 +152,7 @@ class MainWindow(QMainWindow):
 
         search_shortcut = QShortcut(QKeySequence("Ctrl+K"), self)
         search_shortcut.setContext(Qt.ShortcutContext.WindowShortcut)
-        search_shortcut.setToolTip("Open Music and focus its search field")
+        search_shortcut.setWhatsThis("Open Music and focus its search field")
         search_shortcut.activated.connect(self._focus_music_search)
         self._navigation_shortcuts.append(search_shortcut)
 
