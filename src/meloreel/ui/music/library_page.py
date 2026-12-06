@@ -146,6 +146,7 @@ class MusicLibraryPage(QWidget):
         self.playlist_combo.setObjectName("musicPlaylistCombo")
         self.playlist_combo.setMinimumWidth(180)
         self.playlist_combo.currentIndexChanged.connect(self._update_album_action_state)
+        self.playlist_combo.currentIndexChanged.connect(self._update_artist_action_state)
         self.add_to_playlist_button = QPushButton("Add Selected")
         self.add_to_playlist_button.setObjectName("addToPlaylistButton")
         self.add_to_playlist_button.clicked.connect(self._add_selected_to_playlist)
