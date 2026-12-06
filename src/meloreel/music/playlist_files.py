@@ -139,7 +139,7 @@ def _resolve_local_entry(value: str, base_directory: Path) -> Path | None:
         uri_path = unquote(parsed.path)
         if parsed.netloc and parsed.netloc.casefold() != "localhost":
             if os.name == "nt":
-                candidate = Path(f"\\\\\\\\{parsed.netloc}{uri_path.replace('/', chr(92))}")
+                candidate = Path("\\\\" + parsed.netloc + uri_path.replace("/", "\\"))
             else:
                 candidate = Path(f"//{parsed.netloc}{uri_path}")
         else:
