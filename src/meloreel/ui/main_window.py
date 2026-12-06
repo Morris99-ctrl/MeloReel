@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from pathlib import Path
 
 from PySide6.QtCore import Qt
@@ -23,11 +24,14 @@ from meloreel.core.preferences import AppPreferences, AppPreferencesService
 from meloreel.database.connection import Database
 from meloreel.ui.home.page import HomeDashboardPage
 from meloreel.music.playback import PlaybackController
+from meloreel.music.queue_state import PlaybackQueueState, PlaybackQueueStateService
 from meloreel.ui.analytics.page import AnalyticsPage
 from meloreel.ui.cinema.page import CinemaLibraryPage
 from meloreel.ui.music.library_page import MusicLibraryPage
 from meloreel.ui.music.player_bar import PlaybackBar
 from meloreel.ui.settings.page import SettingsPage
+
+logger = logging.getLogger("meloreel.ui.main_window")
 
 
 class MainWindow(QMainWindow):
@@ -54,6 +58,7 @@ class MainWindow(QMainWindow):
         self.database.initialize()
         self.preferences_service = AppPreferencesService(self.database)
         self.preferences = self.preferences_service.load()
+        self.playback_queue_state_service = PlaybackQueueStateService(self.database)
         self.artwork_directory = artwork_directory or database_path.parent / "artwork"
         self.playback_controller = PlaybackController(self)
         self.playback_controller.set_volume(self.preferences.default_volume_percent)
@@ -75,8 +80,16 @@ class MainWindow(QMainWindow):
         self._build_interface()
         self._apply_styles()
         self._install_navigation_shortcuts()
+        self._connect_playback_queue_persistence()
+        restored_tracks = self._restore_playback_queue()
         self._show_page(self.preferences.start_page)
-        self.statusBar().showMessage(f"Local database ready  •  {database_path}")
+        if restored_tracks:
+            self.statusBar().showMessage(
+                f"Previous queue restored with {restored_tracks:,} track(s). Press Play to start the current track.",
+                10_000,
+            )
+        else:
+            self.statusBar().showMessage(f"Local database ready  •  {database_path}")
 
     def _build_interface(self) -> None:
         central_widget = QWidget(self)
@@ -164,6 +177,100 @@ class MainWindow(QMainWindow):
             self.music_page.search_edit.setFocus(Qt.FocusReason.ShortcutFocusReason)
             self.music_page.search_edit.selectAll()
 
+    def _connect_playback_queue_persistence(self) -> None:
+        """Persist queue changes and playback mode changes in the existing settings table."""
+
+        self.playback_controller.queue_changed.connect(
+            self._persist_playback_queue_state
+        )
+        self.playback_controller.shuffle_changed.connect(
+            self._persist_playback_queue_state
+        )
+        self.playback_controller.repeat_changed.connect(
+            self._persist_playback_queue_state
+        )
+
+    def _persist_playback_queue_state(self, *_args) -> None:
+        """Save stable track IDs and queue indexes, never media files or absolute paths."""
+
+        queue = self.playback_controller.queue
+        state = PlaybackQueueState(
+            track_ids=tuple(track.id for track in queue.tracks),
+            order=queue.order_indices,
+            current_position=queue.current_order_position,
+            shuffle_enabled=queue.shuffle_enabled,
+            shuffle_current_queue=queue.shuffle_current_queue,
+            repeat_mode=queue.repeat_mode,
+        )
+        try:
+            self.playback_queue_state_service.save(state)
+        except Exception:
+            logger.exception("Could not persist playback queue state")
+
+    def _restore_playback_queue(self) -> int:
+        """Restore available tracks and queue position without starting audio playback."""
+
+        state = self.playback_queue_state_service.load()
+        if self.music_page is None:
+            return 0
+        try:
+            loaded_tracks = self.music_page.service.list_tracks_by_ids(state.track_ids)
+        except Exception:
+            logger.exception("Could not load saved playback queue tracks")
+            return 0
+
+        tracks_by_id = {track.id: track for track in loaded_tracks}
+        old_to_new: dict[int, int] = {}
+        restored_tracks = []
+        for old_index, track_id in enumerate(state.track_ids):
+            track = tracks_by_id.get(track_id)
+            if track is None:
+                continue
+            old_to_new[old_index] = len(restored_tracks)
+            restored_tracks.append(track)
+
+        restored_order = tuple(
+            old_to_new[index] for index in state.order if index in old_to_new
+        )
+        if restored_tracks:
+            saved_current_index = state.order[state.current_position]
+            if saved_current_index in old_to_new:
+                current_position = restored_order.index(old_to_new[saved_current_index])
+            else:
+                next_available = next(
+                    (
+                        old_to_new[index]
+                        for index in state.order[state.current_position + 1:]
+                        if index in old_to_new
+                    ),
+                    None,
+                )
+                if next_available is None:
+                    next_available = next(iter(restored_order))
+                current_position = restored_order.index(next_available)
+        else:
+            current_position = -1
+
+        try:
+            self.playback_controller.restore_queue(
+                restored_tracks,
+                restored_order,
+                current_position,
+                shuffle_enabled=state.shuffle_enabled,
+                shuffle_current_queue=state.shuffle_current_queue,
+                repeat_mode=state.repeat_mode,
+            )
+        except (TypeError, ValueError, IndexError):
+            logger.exception("Saved playback queue could not be restored")
+            return 0
+        if len(restored_tracks) != len(state.track_ids):
+            logger.info(
+                "Restored %s of %s saved queue entries because some tracks are unavailable.",
+                len(restored_tracks),
+                len(state.track_ids),
+            )
+        return len(restored_tracks)
+
     def _build_pages(self) -> None:
         for name, description in self.NAVIGATION_ITEMS:
             if name == "Music":
@@ -229,6 +336,7 @@ class MainWindow(QMainWindow):
             self.cinema_page.pause_active_movie()
 
     def closeEvent(self, event) -> None:  # noqa: N802 - Qt virtual method name
+        self._persist_playback_queue_state()
         if self.cinema_page is not None:
             self.cinema_page.shutdown()
         if self.music_page is not None:

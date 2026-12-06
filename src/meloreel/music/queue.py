@@ -51,6 +51,55 @@ class PlaybackQueue(Generic[T]):
         """Tracks in the actual playback order, including the shuffle order."""
         return tuple(self._tracks[index] for index in self._order)
 
+    @property
+    def order_indices(self) -> tuple[int, ...]:
+        """Indexes into tracks that describe the current playback order."""
+        return tuple(self._order)
+
+    @property
+    def shuffle_current_queue(self) -> bool:
+        """Whether repeat-all should reshuffle this queue at the next cycle."""
+        return self._shuffle_current_queue
+
+    def restore_state(
+        self,
+        tracks: list[T],
+        order: list[int] | tuple[int, ...],
+        current_position: int,
+        *,
+        shuffle_enabled: bool,
+        shuffle_current_queue: bool,
+        repeat_mode: RepeatMode,
+    ) -> T | None:
+        """Restore an exact queue snapshot without starting media playback."""
+
+        indexes = tuple(order)
+        if any(isinstance(index, bool) or not isinstance(index, int) for index in indexes):
+            raise ValueError("order must contain integer indexes")
+        if len(indexes) != len(tracks) or set(indexes) != set(range(len(tracks))):
+            raise ValueError("order must be a complete permutation of track indexes")
+        if tracks:
+            if (
+                isinstance(current_position, bool)
+                or not isinstance(current_position, int)
+                or not 0 <= current_position < len(indexes)
+            ):
+                raise IndexError("current_position is outside the playback queue")
+        elif current_position != -1:
+            raise IndexError("an empty queue must use current_position -1")
+        if not isinstance(shuffle_enabled, bool):
+            raise ValueError("shuffle_enabled must be a boolean")
+        if not isinstance(shuffle_current_queue, bool):
+            raise ValueError("shuffle_current_queue must be a boolean")
+
+        self._tracks = list(tracks)
+        self._order = list(indexes)
+        self._order_position = current_position
+        self.shuffle_enabled = shuffle_enabled
+        self._shuffle_current_queue = shuffle_current_queue
+        self.repeat_mode = RepeatMode(repeat_mode)
+        return self.current_track
+
     def set_tracks(
         self,
         tracks: list[T],
