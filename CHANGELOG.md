@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Persist the active playback queue, queue order, selected entry, shuffle preference and repeat mode between launches.
+- Restore only currently available queue tracks without auto-starting audio or changing source media.
+- Safely skip tracks that became unavailable and select the next available queue entry.
 - Remember the selected music folder, search text, genre filter and browse tab across launches without adding database tables.
 - Add a one-click Music reset action for search, genre and artist or album browse filters.
 - Add Ctrl+1 through Ctrl+5 section navigation and Ctrl+K direct Music search focus.
