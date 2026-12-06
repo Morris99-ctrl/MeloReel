@@ -289,8 +289,7 @@ class CinemaLibraryPage(QWidget):
             self._select_movie_id(selected_id)
         elif movies:
             self.movies_table.selectRow(0)
-        else:
-            self._show_movie_details(None)
+        self._selection_changed()
         self.status_label.setText(f"{len(movies):,} movie file(s) in this view.")
 
     def _selected_movie_id(self) -> int | None:
