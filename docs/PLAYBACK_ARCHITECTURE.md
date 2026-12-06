@@ -15,8 +15,8 @@
 3. **Add to Queue** appends selected tracks after the existing playback order. **Play Next** inserts them directly after the current item. Both actions preserve the current media source, playhead, shuffle and repeat settings.
 4. When either action is used with an empty queue, the first added item becomes current. **Add to Queue** leaves it stopped; **Play Next** starts it immediately because there is no current item to finish first.
 5. The controller checks that a track selected for playback exists, sets a `QUrl` local-file source and starts playback when requested.
-4. Qt Multimedia reports asynchronous playback state, position, duration and errors. The persistent bar updates from those events.
-5. At end-of-media, the queue manager applies the current repeat/shuffle rules and the controller loads the next item.
+6. Qt Multimedia reports asynchronous playback state, position, duration and errors. The persistent bar updates from those events.
+7. At end-of-media, the queue manager applies the current repeat/shuffle rules and the controller loads the next item.
 
 ## Queue semantics
 
