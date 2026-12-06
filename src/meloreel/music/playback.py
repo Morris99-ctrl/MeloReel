@@ -130,6 +130,13 @@ class PlaybackController(QObject):
     def play(self) -> None:
         if self.queue.current_track is None:
             return
+        if self._pending_start_position_ms is not None:
+            if self.player.mediaStatus() in (
+                QMediaPlayer.MediaStatus.LoadedMedia,
+                QMediaPlayer.MediaStatus.BufferedMedia,
+            ):
+                self._start_pending_resume()
+            return
         if self.player.source().isEmpty():
             resume_position = self._resume_position_ms
             self._load_current(autoplay=True, start_position_ms=resume_position)
