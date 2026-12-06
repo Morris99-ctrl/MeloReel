@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Add advanced smart playlist sorting, optional result limits, random ordering and minimum rule matching while preserving older saved definitions.
 - Add listening library discovery views for recently played, most and least played, never played and most listened tracks, with date windows and direct queue playback.
 - Extend smart playlist rules with qualified play counts, total listened time and last played age conditions using existing listening sessions.
 - Add a versioned Alembic baseline for the current 0.6.0 database schema.
