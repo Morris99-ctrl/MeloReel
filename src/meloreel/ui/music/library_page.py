@@ -33,6 +33,7 @@ from meloreel.music.library import MusicLibraryService, ScanProgress, ScanResult
 from meloreel.music.playback import PlaybackController
 from meloreel.music.playlists import PlaylistService
 from meloreel.music.playlist_files import read_playlist_file, write_playlist_file
+from meloreel.music.playlist_backup import read_playlist_backup, write_playlist_backup
 from meloreel.ui.music.genre_worker import GenreClassificationWorker, GenreModelInstallWorker
 from meloreel.ui.music.scan_worker import ScanWorker
 
@@ -201,8 +202,18 @@ class MusicLibraryPage(QWidget):
         self.export_playlist_button.setObjectName("exportPlaylistButton")
         self.export_playlist_button.setEnabled(False)
         self.export_playlist_button.clicked.connect(self._export_selected_playlist)
+
+        self.backup_playlists_button = QPushButton("Back Up Playlists")
+        self.backup_playlists_button.setObjectName("backupPlaylistsButton")
+        self.backup_playlists_button.setEnabled(False)
+        self.backup_playlists_button.clicked.connect(self._back_up_playlists)
+        self.restore_playlists_button = QPushButton("Restore Playlists")
+        self.restore_playlists_button.setObjectName("restorePlaylistsButton")
+        self.restore_playlists_button.clicked.connect(self._restore_playlists)
         playlist_file_actions.addWidget(self.import_playlist_button)
         playlist_file_actions.addWidget(self.export_playlist_button)
+        playlist_file_actions.addWidget(self.backup_playlists_button)
+        playlist_file_actions.addWidget(self.restore_playlists_button)
         playlist_file_actions.addStretch(1)
         layout.addLayout(playlist_file_actions)
 
@@ -1228,6 +1239,7 @@ class MusicLibraryPage(QWidget):
         single_row = selected_rows[0] if len(selected_rows) == 1 else None
         self.play_playlist_button.setEnabled(has_playlist and bool(self._playlist_tracks))
         self.export_playlist_button.setEnabled(has_playlist)
+        self.backup_playlists_button.setEnabled(self.playlist_combo.count() > 1)
         self.delete_playlist_button.setEnabled(has_playlist)
         self.rename_playlist_button.setEnabled(has_playlist)
         self.remove_from_playlist_button.setEnabled(has_playlist and bool(selected_rows))
@@ -1399,6 +1411,108 @@ class MusicLibraryPage(QWidget):
             "Playlist exported",
             f'Exported "{playlist_name}" with {exported_count:,} track path(s) to:\n{target}{detail}',
         )
+
+    def _back_up_playlists(self) -> None:
+        playlists = self.playlist_service.create_backup_snapshot()
+        if not playlists:
+            QMessageBox.information(
+                self,
+                "No playlists to back up",
+                "Create a playlist before making a playlist backup.",
+            )
+            return
+
+        destination, _selected_filter = QFileDialog.getSaveFileName(
+            self,
+            "Back up playlists",
+            str(Path.home() / "MeloReel-Playlists.melo.json"),
+            "MeloReel playlist backup (*.melo.json);;JSON files (*.json)",
+        )
+        if not destination:
+            return
+
+        target = Path(destination)
+        if target.suffix.casefold() != ".json":
+            target = target.with_suffix(".melo.json")
+        try:
+            summary = write_playlist_backup(target, playlists)
+        except (OSError, ValueError) as exc:
+            QMessageBox.warning(self, "Could not back up playlists", str(exc))
+            return
+
+        unavailable_count = sum(
+            not track.is_available
+            for playlist in playlists
+            for track in playlist.tracks
+        )
+        self.status_label.setText(
+            f"Backed up {summary.playlist_count:,} playlist(s) and "
+            f"{summary.track_count:,} track path(s)."
+        )
+        detail = (
+            f"\nThe backup also retains {unavailable_count:,} unavailable track path(s)."
+            if unavailable_count
+            else ""
+        )
+        QMessageBox.information(
+            self,
+            "Playlist backup complete",
+            f"Backed up {summary.playlist_count:,} playlist(s) and "
+            f"{summary.track_count:,} track path(s) to:\n{target}{detail}",
+        )
+
+    def _restore_playlists(self) -> None:
+        source, _selected_filter = QFileDialog.getOpenFileName(
+            self,
+            "Restore playlists",
+            str(Path.home()),
+            "MeloReel playlist backup (*.melo.json);;JSON files (*.json)",
+        )
+        if not source:
+            return
+
+        try:
+            backup = read_playlist_backup(Path(source))
+            summary = self.playlist_service.restore_backup(backup.playlists)
+        except (OSError, ValueError) as exc:
+            QMessageBox.warning(self, "Could not restore playlists", str(exc))
+            return
+
+        self._refresh_playlists()
+        if summary.playlist_ids:
+            selected_index = self.playlist_combo.findData(summary.playlist_ids[0])
+            if selected_index >= 0:
+                self.playlist_combo.setCurrentIndex(selected_index)
+
+        message = (
+            f"Restored {summary.playlist_count:,} playlist(s) and matched "
+            f"{summary.restored_track_count:,} track path(s)."
+        )
+        details: list[str] = []
+        if summary.renamed_playlist_count:
+            details.append(
+                f"Name conflicts: {summary.renamed_playlist_count:,} playlist(s) "
+                "were restored with a (Restored) suffix."
+            )
+        if summary.missing_paths:
+            details.append(
+                f"Not in this library: {len(summary.missing_paths):,} track path(s) "
+                "remain listed in the backup file but could not be linked."
+            )
+        if summary.unavailable_count:
+            details.append(
+                f"Unavailable in this library: {summary.unavailable_count:,} "
+                "known track(s) were retained in the restored playlists."
+            )
+        if summary.duplicate_count:
+            details.append(
+                f"Repeated paths skipped: {summary.duplicate_count:,}."
+            )
+        if details:
+            message += "\n\n" + "\n".join(details)
+
+        self.status_label.setText(message.split("\n", maxsplit=1)[0])
+        QMessageBox.information(self, "Playlist restore complete", message)
 
     def _add_selected_to_playlist(self) -> None:
         playlist_id = self.playlist_combo.currentData()
