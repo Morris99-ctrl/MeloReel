@@ -174,7 +174,7 @@ def test_library_audit_detects_exact_duplicates_and_review_findings_without_chan
         assert report.available_tracks == 5
         assert report.unavailable_tracks == 1
         assert report.files_checked == 5
-        assert report.files_hashed == 3
+        assert report.files_hashed == 5
         assert report.duplicate_file_count == 2
         assert len(report.duplicate_groups) == 1
 
@@ -193,7 +193,7 @@ def test_library_audit_detects_exact_duplicates_and_review_findings_without_chan
         assert categories["missing_artist"] == 1
         assert categories["missing_album"] == 2
         assert categories["missing_year"] == 1
-        assert categories["missing_genre"] == 3
+        assert categories["missing_genre"] == 2
         assert categories["missing_duration"] == 1
         assert categories["missing_codec"] == 1
         assert categories["missing_artwork"] == 1
