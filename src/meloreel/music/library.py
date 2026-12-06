@@ -65,6 +65,8 @@ class TrackListItem:
     mime_type: str | None
     codec: str | None
     genre_tooltip: str | None = None
+    album_artist: str | None = None
+    release_year: int | None = None
 
 
 class MusicLibraryService:
@@ -131,7 +133,7 @@ class MusicLibraryService:
             select(Track)
             .options(
                 joinedload(Track.artist),
-                joinedload(Track.album),
+                joinedload(Track.album).joinedload(Album.artist),
                 selectinload(Track.track_genres).joinedload(TrackGenre.genre),
             )
             .where(Track.is_available.is_(True))
@@ -154,6 +156,16 @@ class MusicLibraryService:
                     artwork_path=track.artwork_path or (track.album.artwork_path if track.album else None),
                     mime_type=track.mime_type,
                     codec=track.codec,
+                    album_artist=(
+                        track.album.artist.name
+                        if track.album and track.album.artist
+                        else (track.artist.name if track.artist else None)
+                    ),
+                    release_year=(
+                        track.album.release_year
+                        if track.album and track.album.release_year is not None
+                        else track.release_year
+                    ),
                     genre_tooltip="\n".join(
                         f"{link.genre.name}: {link.source}"
                         + (f" (relative model score: {link.confidence:.2f})" if link.confidence is not None else "")

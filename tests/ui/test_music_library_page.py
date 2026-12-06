@@ -19,6 +19,9 @@ def test_music_library_page_exposes_add_folder_and_scan_controls(qtbot, tmp_path
     assert page.add_folder_button.text() == "+ Add Music Folder"
     assert page.scan_button.text() == "Scan Selected"
     assert page.tracks_table.columnCount() == 6
+    assert page.browse_tabs.count() == 3
+    assert page.albums_table.columnCount() == 4
+    assert page.artists_table.columnCount() == 3
     assert page.play_button.text() == "▶  Play Selected"
     assert page.playlist_combo.count() == 1
     assert page.location_combo.count() == 0
