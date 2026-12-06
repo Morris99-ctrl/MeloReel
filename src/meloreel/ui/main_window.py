@@ -199,6 +199,7 @@ class MainWindow(QMainWindow):
             order=queue.order_indices,
             current_position=queue.current_order_position,
             shuffle_enabled=queue.shuffle_enabled,
+            shuffle_current_queue=queue.shuffle_current_queue,
             repeat_mode=queue.repeat_mode,
         )
         try:
@@ -256,6 +257,7 @@ class MainWindow(QMainWindow):
                 restored_order,
                 current_position,
                 shuffle_enabled=state.shuffle_enabled,
+                shuffle_current_queue=state.shuffle_current_queue,
                 repeat_mode=state.repeat_mode,
             )
         except (TypeError, ValueError, IndexError):
