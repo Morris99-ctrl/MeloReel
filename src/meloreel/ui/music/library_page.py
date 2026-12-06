@@ -1264,7 +1264,8 @@ class MusicLibraryPage(QWidget):
             self,
             "Rename playlist",
             "Playlist name:",
-            text=playlist_name,
+            QLineEdit.EchoMode.Normal,
+            playlist_name,
         )
         if not accepted:
             return
