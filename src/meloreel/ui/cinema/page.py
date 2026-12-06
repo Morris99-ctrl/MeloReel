@@ -170,8 +170,6 @@ class CinemaLibraryPage(QWidget):
         self.movies_table.setSelectionMode(QTableWidget.SelectionMode.SingleSelection)
         self.movies_table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
         self.movies_table.setAlternatingRowColors(True)
-        self.movies_table.setSortingEnabled(True)
-        self.movies_table.sortItems(-1)
         self.movies_table.verticalHeader().setVisible(False)
         header = self.movies_table.horizontalHeader()
         header.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
@@ -324,10 +322,14 @@ class CinemaLibraryPage(QWidget):
             sort_by=sort_by,
         )
         stats = self.service.get_statistics(location_id=selected_location)
+        total_watched = (
+            _format_runtime(stats.total_watched_seconds)
+            if stats.total_watched_seconds > 0 else "0:00"
+        )
         self.stats_label.setText(
             f"{stats.movie_count:,} movies  ·  {stats.watched_count:,} watched  ·  "
             f"{stats.watchlist_count:,} watchlisted  ·  {stats.session_count:,} sessions  ·  "
-            f"{_format_runtime(stats.total_watched_seconds)} total watched"
+            f"{total_watched} total watched"
         )
         selected_id = self._selected_movie_id()
         self._movies = {movie.id: movie for movie in movies}
@@ -361,7 +363,6 @@ class CinemaLibraryPage(QWidget):
                 if column > 0:
                     item.setData(Qt.ItemDataRole.UserRole, movie.id)
                 self.movies_table.setItem(row, column, item)
-        self.movies_table.setSortingEnabled(True)
         if selected_id in self._movies:
             self._select_movie_id(selected_id)
         elif movies:
