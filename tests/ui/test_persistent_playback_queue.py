@@ -58,6 +58,7 @@ def test_main_window_restores_queue_without_starting_audio(
             order=(2, 0, 1),
             current_position=1,
             shuffle_enabled=True,
+            shuffle_current_queue=True,
             repeat_mode=RepeatMode.ALL,
         )
     )
