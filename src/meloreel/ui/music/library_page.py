@@ -30,6 +30,8 @@ from meloreel.core.config import get_data_directory
 from meloreel.database.connection import Database
 from meloreel.music.genres.model_manager import GenreModelManager, MODEL_SIZE_NOTE
 from meloreel.music.library import MusicLibraryService, ScanProgress, ScanResult, TrackListItem
+from meloreel.ui.music.library_audit_dialog import LibraryAuditDialog
+from meloreel.ui.music.library_audit_worker import LibraryAuditWorker
 from meloreel.music.playback import PlaybackController
 from meloreel.music.playlists import PlaylistService
 from meloreel.music.smart_playlists import SmartPlaylistService
@@ -67,6 +69,7 @@ class MusicLibraryPage(QWidget):
         self._browse_filter: tuple[str, ...] | None = None
         self.thread_pool = QThreadPool(self)
         self._active_worker: ScanWorker | None = None
+        self._active_audit_worker: LibraryAuditWorker | None = None
         self._active_model_worker: GenreModelInstallWorker | None = None
         self._active_genre_worker: GenreClassificationWorker | None = None
         self.genre_model_manager = GenreModelManager(
@@ -119,11 +122,18 @@ class MusicLibraryPage(QWidget):
         self.scan_button = QPushButton("Scan Selected")
         self.scan_button.setObjectName("scanMusicButton")
         self.scan_button.clicked.connect(self._scan_selected_location)
+        self.audit_button = QPushButton("Audit Library")
+        self.audit_button.setObjectName("auditMusicLibraryButton")
+        self.audit_button.setToolTip(
+            "Find exact duplicate files, incomplete metadata, missing artwork and unavailable entries. This is read only."
+        )
+        self.audit_button.clicked.connect(self._audit_library)
         self.refresh_button = QPushButton("Refresh")
         self.refresh_button.clicked.connect(self._refresh_library_views)
         toolbar.addWidget(self.location_combo, 1)
         toolbar.addWidget(self.add_folder_button)
         toolbar.addWidget(self.scan_button)
+        toolbar.addWidget(self.audit_button)
         toolbar.addWidget(self.refresh_button)
         layout.addLayout(toolbar)
 
@@ -540,10 +550,12 @@ class MusicLibraryPage(QWidget):
             )
         idle = (
             self._active_worker is None
+            and self._active_audit_worker is None
             and self._active_model_worker is None
             and self._active_genre_worker is None
         )
         self.install_genre_model_button.setEnabled(idle)
+        self.audit_button.setEnabled(idle)
         self.classify_genres_button.setEnabled(
             model_ready and self.location_combo.count() > 0 and idle
         )
@@ -551,6 +563,7 @@ class MusicLibraryPage(QWidget):
     def _install_genre_model(self) -> None:
         if (
             self._active_worker is not None
+            or self._active_audit_worker is not None
             or self._active_model_worker is not None
             or self._active_genre_worker is not None
         ):
@@ -573,6 +586,7 @@ class MusicLibraryPage(QWidget):
         self._active_model_worker.signals.failed.connect(self._on_genre_model_install_failed)
         self.install_genre_model_button.setEnabled(False)
         self.classify_genres_button.setEnabled(False)
+        self.audit_button.setEnabled(False)
         self.scan_progress.setRange(0, 0)
         self.scan_progress.setFormat("Downloading the local genre model…")
         self.scan_progress.show()
@@ -599,6 +613,7 @@ class MusicLibraryPage(QWidget):
     def _classify_missing_genres(self) -> None:
         if (
             self._active_worker is not None
+            or self._active_audit_worker is not None
             or self._active_model_worker is not None
             or self._active_genre_worker is not None
         ):
@@ -621,6 +636,7 @@ class MusicLibraryPage(QWidget):
         self._active_genre_worker.signals.failed.connect(self._on_genre_classification_failed)
         self.install_genre_model_button.setEnabled(False)
         self.classify_genres_button.setEnabled(False)
+        self.audit_button.setEnabled(False)
         self.scan_button.setEnabled(False)
         self.add_folder_button.setEnabled(False)
         self.refresh_button.setEnabled(False)
@@ -1937,11 +1953,71 @@ class MusicLibraryPage(QWidget):
         self._refresh_locations(preferred_id=location_id)
         self._scan_selected_location()
 
+    def _audit_library(self) -> None:
+        if any(
+            worker is not None
+            for worker in (
+                self._active_worker,
+                self._active_audit_worker,
+                self._active_model_worker,
+                self._active_genre_worker,
+            )
+        ):
+            return
+
+        self._active_audit_worker = LibraryAuditWorker(self.service.database)
+        self._active_audit_worker.signals.progress.connect(
+            self._on_library_audit_progress
+        )
+        self._active_audit_worker.signals.finished.connect(
+            self._on_library_audit_finished
+        )
+        self._active_audit_worker.signals.failed.connect(
+            self._on_library_audit_failed
+        )
+        self._set_scan_controls_enabled(False)
+        self.scan_progress.setRange(0, 0)
+        self.scan_progress.setFormat("Auditing music library without changing files…")
+        self.scan_progress.show()
+        self.status_label.setText(
+            "Checking metadata, local artwork, file availability and exact duplicate content…"
+        )
+        self.thread_pool.start(self._active_audit_worker)
+
+    def _on_library_audit_progress(self, progress) -> None:
+        self.scan_progress.setRange(0, max(progress.total, 1))
+        self.scan_progress.setValue(progress.completed)
+        self.scan_progress.setFormat(
+            f"Auditing library {progress.completed:,} of {progress.total:,}"
+        )
+        self.status_label.setText(f"Checking: {Path(progress.path).name}")
+
+    def _on_library_audit_finished(self, report) -> None:
+        self._active_audit_worker = None
+        self._set_scan_controls_enabled(True)
+        self.scan_progress.hide()
+        self.status_label.setText(
+            f"Library audit complete: {report.total_tracks:,} tracks inspected, "
+            f"{report.duplicate_file_count:,} exact duplicate files and "
+            f"{report.issue_count:,} findings."
+        )
+        dialog = LibraryAuditDialog(report, self)
+        dialog.exec()
+
+    def _on_library_audit_failed(self, message: str) -> None:
+        self._active_audit_worker = None
+        self._set_scan_controls_enabled(True)
+        self.scan_progress.hide()
+        self.status_label.setText("The music library audit could not be completed.")
+        QMessageBox.warning(self, "Music library audit failed", message)
+        logger.error("Music library audit failed: %s", message)
+
     def _scan_selected_location(self) -> None:
         location_id = self.location_combo.currentData()
         if (
             location_id is None
             or self._active_worker is not None
+            or self._active_audit_worker is not None
             or self._active_model_worker is not None
             or self._active_genre_worker is not None
         ):
@@ -1952,6 +2028,7 @@ class MusicLibraryPage(QWidget):
         self._active_worker.signals.finished.connect(self._on_scan_finished)
         self._active_worker.signals.failed.connect(self._on_scan_failed)
         self.scan_button.setEnabled(False)
+        self.audit_button.setEnabled(False)
         self.add_folder_button.setEnabled(False)
         self.refresh_button.setEnabled(False)
         self.scan_progress.setRange(0, 0)
@@ -1996,9 +2073,11 @@ class MusicLibraryPage(QWidget):
         """Wait for a running scan before the application closes its database."""
         self.thread_pool.waitForDone()
         self._active_worker = None
+        self._active_audit_worker = None
 
     def _set_scan_controls_enabled(self, enabled: bool) -> None:
         self.scan_button.setEnabled(enabled and self.location_combo.count() > 0)
+        self.audit_button.setEnabled(enabled)
         self.add_folder_button.setEnabled(enabled)
         self.refresh_button.setEnabled(enabled)
         self._refresh_genre_ai_controls()
