@@ -174,6 +174,10 @@ class MusicLibraryPage(QWidget):
         self.remove_from_playlist_button.setObjectName("removeFromPlaylistButton")
         self.remove_from_playlist_button.setEnabled(False)
         self.remove_from_playlist_button.clicked.connect(self._remove_selected_from_playlist)
+        self.rename_playlist_button = QPushButton("Rename Playlist")
+        self.rename_playlist_button.setObjectName("renamePlaylistButton")
+        self.rename_playlist_button.setEnabled(False)
+        self.rename_playlist_button.clicked.connect(self._rename_selected_playlist)
         self.delete_playlist_button = QPushButton("Delete Playlist")
         self.delete_playlist_button.setObjectName("deletePlaylistButton")
         self.delete_playlist_button.setEnabled(False)
@@ -182,6 +186,7 @@ class MusicLibraryPage(QWidget):
         playlist_actions.addWidget(self.move_playlist_track_up_button)
         playlist_actions.addWidget(self.move_playlist_track_down_button)
         playlist_actions.addWidget(self.remove_from_playlist_button)
+        playlist_actions.addWidget(self.rename_playlist_button)
         playlist_actions.addWidget(self.delete_playlist_button)
         playlist_actions.addStretch(1)
         layout.addLayout(playlist_actions)
@@ -1208,6 +1213,7 @@ class MusicLibraryPage(QWidget):
         single_row = selected_rows[0] if len(selected_rows) == 1 else None
         self.play_playlist_button.setEnabled(has_playlist and bool(self._playlist_tracks))
         self.delete_playlist_button.setEnabled(has_playlist)
+        self.rename_playlist_button.setEnabled(has_playlist)
         self.remove_from_playlist_button.setEnabled(has_playlist and bool(selected_rows))
         self.move_playlist_track_up_button.setEnabled(
             has_playlist and single_row is not None and single_row > 0
@@ -1248,6 +1254,36 @@ class MusicLibraryPage(QWidget):
         if index >= 0:
             self.playlist_combo.setCurrentIndex(index)
         self.status_label.setText("Playlist created. Select songs and choose Add Selected.")
+
+    def _rename_selected_playlist(self) -> None:
+        playlist_id = self.playlist_combo.currentData()
+        if playlist_id is None:
+            return
+        playlist_name = self.playlist_combo.currentText().rsplit("  (", 1)[0]
+        name, accepted = QInputDialog.getText(
+            self,
+            "Rename playlist",
+            "Playlist name:",
+            text=playlist_name,
+        )
+        if not accepted:
+            return
+        try:
+            renamed = self.playlist_service.rename_playlist(int(playlist_id), name)
+        except ValueError as exc:
+            QMessageBox.warning(self, "Could not rename playlist", str(exc))
+            return
+        if not renamed:
+            QMessageBox.warning(
+                self,
+                "Could not rename playlist",
+                "The selected playlist no longer exists.",
+            )
+            self._refresh_playlists()
+            return
+        cleaned_name = " ".join(name.split()).strip()
+        self._refresh_playlists()
+        self.status_label.setText(f'Playlist "{cleaned_name}" renamed.')
 
     def _add_selected_to_playlist(self) -> None:
         playlist_id = self.playlist_combo.currentData()
