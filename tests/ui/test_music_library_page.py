@@ -66,6 +66,7 @@ def test_selected_tracks_can_be_added_to_queue_or_inserted_next(
         codec="mp3",
     )
     page._tracks_by_id = {track.id: track}
+    page.playback_controller.queue.set_tracks([track])
     page.tracks_table.setRowCount(1)
     item = QTableWidgetItem(track.title)
     item.setData(Qt.ItemDataRole.UserRole, track.id)
