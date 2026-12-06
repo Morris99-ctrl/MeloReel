@@ -1157,6 +1157,7 @@ class MusicLibraryPage(QWidget):
             else []
         )
         self.playlist_tracks_table.setSortingEnabled(False)
+        self.playlist_tracks_table.clearSelection()
         self.playlist_tracks_table.setRowCount(len(self._playlist_tracks))
         for row, track in enumerate(self._playlist_tracks):
             order_item = QTableWidgetItem(str(row + 1))
