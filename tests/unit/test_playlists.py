@@ -60,6 +60,70 @@ def test_playlist_rejects_duplicate_names_and_ignores_duplicate_membership(tmp_p
         database.close()
 
 
+def test_playlist_rename_normalizes_name_and_preserves_tracks_and_order(
+    tmp_path: Path,
+) -> None:
+    database, track_ids = _database_with_tracks(tmp_path)
+    service = PlaylistService(database)
+    try:
+        playlist_id = service.create_playlist("Road Trip")
+        service.add_tracks(playlist_id, [track_ids[1], track_ids[0]])
+
+        assert service.rename_playlist(playlist_id, "  Night   Drive Mix  ") is True
+
+        playlists = service.list_playlists()
+        assert [(playlist.id, playlist.name, playlist.track_count) for playlist in playlists] == [
+            (playlist_id, "Night Drive Mix", 2)
+        ]
+        assert [track.id for track in service.list_tracks(playlist_id)] == [
+            track_ids[1], track_ids[0]
+        ]
+    finally:
+        database.close()
+
+
+def test_playlist_rename_rejects_duplicate_names_case_insensitively(
+    tmp_path: Path,
+) -> None:
+    database, _track_ids = _database_with_tracks(tmp_path)
+    service = PlaylistService(database)
+    try:
+        first_id = service.create_playlist("Favorites")
+        service.create_playlist("Road Trip")
+
+        with pytest.raises(ValueError, match="already exists"):
+            service.rename_playlist(first_id, " road TRIP ")
+
+        assert [(playlist.id, playlist.name) for playlist in service.list_playlists()] == [
+            (first_id, "Favorites"),
+            (first_id + 1, "Road Trip"),
+        ]
+        assert service.rename_playlist(first_id, " favorites ") is True
+        assert service.list_playlists()[0].name == "favorites"
+    finally:
+        database.close()
+
+
+@pytest.mark.parametrize(
+    "invalid_name",
+    ["", "   ", "\\n\\t", "x" * 161],
+)
+def test_playlist_rename_rejects_blank_and_overlong_names(
+    tmp_path: Path,
+    invalid_name: str,
+) -> None:
+    database, _track_ids = _database_with_tracks(tmp_path)
+    service = PlaylistService(database)
+    try:
+        playlist_id = service.create_playlist("Original")
+        with pytest.raises(ValueError):
+            service.rename_playlist(playlist_id, invalid_name)
+        assert service.list_playlists()[0].name == "Original"
+        assert service.rename_playlist(999999, "Valid Name") is False
+    finally:
+        database.close()
+
+
 def test_playlist_rejects_unknown_track_ids(tmp_path: Path) -> None:
     database, track_ids = _database_with_tracks(tmp_path)
     service = PlaylistService(database)
