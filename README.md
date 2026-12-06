@@ -162,6 +162,10 @@ For development and tests, override the data directory with `MELOREEL_DATA_DIR` 
 
 Open **Settings** to choose the section MeloReel opens on launch and set the default music playback volume. Volume changes apply immediately after saving; the startup section is used the next time the application starts. The page also shows the active database path and file size. Preferences are stored in the existing local SQLite settings table. See [docs/SETTINGS.md](docs/SETTINGS.md) for details.
 
+## Keyboard navigation
+
+Use **Ctrl+1** through **Ctrl+5** to open Home, Music, Cinema, Analytics and Settings in sidebar order. Press **Ctrl+K** from anywhere in the main window to open Music and focus its search field. The keyboard shortcuts do not change playback or modify media files.
+
 ## Architecture
 
 ```text
