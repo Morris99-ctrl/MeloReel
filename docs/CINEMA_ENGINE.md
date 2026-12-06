@@ -45,3 +45,10 @@ The Cinema module adds:
 - `movie_watch_sessions`: viewing session timestamps, watched seconds, last position and completion state.
 
 The tables are created automatically in the existing SQLite database. Existing music, playlists and listening analytics are retained.
+
+
+## Library discovery and viewing statistics
+
+Cinema offers independent genre and release-year facets alongside the existing watchlist and watched-state filters. Sort orders include recently added, recently watched, most watched by recorded play time, highest rated and release year.
+
+The library summary reports available movie count, watched and watchlisted counts, recorded viewing sessions and total recorded watch time. Each movie row also shows its session count and recorded watch time. These values come from the existing `movies` and `movie_watch_sessions` records; no new database tables or external metadata services are required.

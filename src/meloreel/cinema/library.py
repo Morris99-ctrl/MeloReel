@@ -10,7 +10,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Callable
 
-from sqlalchemy import func, or_, select
+from sqlalchemy import case, func, or_, select
 
 from meloreel.cinema.metadata import (
     METADATA_PIPELINE_VERSION,
@@ -18,7 +18,7 @@ from meloreel.cinema.metadata import (
     MovieMetadataExtractor,
 )
 from meloreel.database.connection import Database
-from meloreel.database.models import LibraryLocation, Movie
+from meloreel.database.models import LibraryLocation, Movie, MovieWatchSession
 
 logger = logging.getLogger("meloreel.cinema.library")
 
@@ -56,6 +56,19 @@ class MovieListItem:
     is_watchlisted: bool
     user_rating: float | None
     is_available: bool
+    added_at: datetime | None = None
+    last_watched_at: datetime | None = None
+    watch_count: int = 0
+    total_watched_seconds: float = 0.0
+
+
+@dataclass(frozen=True, slots=True)
+class MovieLibraryStatistics:
+    movie_count: int
+    watched_count: int
+    watchlist_count: int
+    session_count: int
+    total_watched_seconds: float
 
 
 class MovieLibraryService:
@@ -106,9 +119,19 @@ class MovieLibraryService:
         location_id: int | None = None,
         filter_mode: str = "all",
         search: str = "",
+        genre: str | None = None,
+        year: int | None = None,
+        sort_by: str = "title",
     ) -> list[MovieListItem]:
         with self.database.session() as session:
-            statement = select(Movie).where(Movie.is_available.is_(True))
+            watch_totals = _watch_totals_subquery()
+            watch_count = func.coalesce(watch_totals.c.watch_count, 0)
+            watched_seconds = func.coalesce(watch_totals.c.total_watched_seconds, 0.0)
+            statement = (
+                select(Movie, watch_count, watched_seconds)
+                .outerjoin(watch_totals, watch_totals.c.movie_id == Movie.id)
+                .where(Movie.is_available.is_(True))
+            )
             if location_id is not None:
                 statement = statement.where(Movie.library_location_id == location_id)
             if filter_mode == "watchlist":
@@ -124,9 +147,99 @@ class MovieLibraryService:
             query = search.strip()
             if query:
                 pattern = f"%{query}%"
-                statement = statement.where(or_(Movie.title.ilike(pattern), Movie.overview.ilike(pattern)))
-            movies = session.scalars(statement.order_by(Movie.title.collate("NOCASE"))).all()
-            return [_to_list_item(movie) for movie in movies]
+                statement = statement.where(
+                    or_(Movie.title.ilike(pattern), Movie.overview.ilike(pattern))
+                )
+            if year is not None:
+                statement = statement.where(Movie.year == int(year))
+
+            title_order = func.lower(Movie.title)
+            if sort_by == "recently_added":
+                ordering = (Movie.added_at.desc(), title_order)
+            elif sort_by == "recently_watched":
+                statement = statement.where(Movie.last_watched_at.is_not(None))
+                ordering = (Movie.last_watched_at.desc(), title_order)
+            elif sort_by == "most_watched":
+                statement = statement.where(watch_count > 0)
+                ordering = (watched_seconds.desc(), watch_count.desc(), title_order)
+            elif sort_by == "highest_rated":
+                statement = statement.where(Movie.user_rating.is_not(None))
+                ordering = (Movie.user_rating.desc(), title_order)
+            elif sort_by == "year":
+                ordering = (Movie.year.desc().nullslast(), title_order)
+            else:
+                ordering = (title_order,)
+
+            rows = session.execute(statement.order_by(*ordering)).all()
+            items = [
+                _to_list_item(
+                    movie,
+                    watch_count=int(count or 0),
+                    total_watched_seconds=float(seconds or 0.0),
+                )
+                for movie, count, seconds in rows
+            ]
+            genre_key = str(genre or "").strip().casefold()
+            if genre_key:
+                items = [
+                    item for item in items
+                    if any(value.casefold() == genre_key for value in item.genres)
+                ]
+            return items
+
+    def list_genres(self, *, location_id: int | None = None) -> list[str]:
+        with self.database.session() as session:
+            statement = select(Movie.genres_json).where(Movie.is_available.is_(True))
+            if location_id is not None:
+                statement = statement.where(Movie.library_location_id == location_id)
+            genre_names: set[str] = set()
+            for encoded in session.scalars(statement):
+                try:
+                    values = json.loads(encoded or "[]")
+                except (TypeError, ValueError, json.JSONDecodeError):
+                    continue
+                if isinstance(values, list):
+                    genre_names.update(
+                        str(value).strip() for value in values if str(value).strip()
+                    )
+            return sorted(genre_names, key=str.casefold)
+
+    def list_years(self, *, location_id: int | None = None) -> list[int]:
+        with self.database.session() as session:
+            statement = (
+                select(Movie.year)
+                .where(Movie.is_available.is_(True), Movie.year.is_not(None))
+                .distinct()
+                .order_by(Movie.year.desc())
+            )
+            if location_id is not None:
+                statement = statement.where(Movie.library_location_id == location_id)
+            return [int(value) for value in session.scalars(statement).all()]
+
+    def get_statistics(self, *, location_id: int | None = None) -> MovieLibraryStatistics:
+        with self.database.session() as session:
+            watch_totals = _watch_totals_subquery()
+            statement = (
+                select(
+                    func.count(Movie.id),
+                    func.coalesce(func.sum(case((Movie.is_watched.is_(True), 1), else_=0)), 0),
+                    func.coalesce(func.sum(case((Movie.is_watchlisted.is_(True), 1), else_=0)), 0),
+                    func.coalesce(func.sum(watch_totals.c.watch_count), 0),
+                    func.coalesce(func.sum(watch_totals.c.total_watched_seconds), 0.0),
+                )
+                .outerjoin(watch_totals, watch_totals.c.movie_id == Movie.id)
+                .where(Movie.is_available.is_(True))
+            )
+            if location_id is not None:
+                statement = statement.where(Movie.library_location_id == location_id)
+            row = session.execute(statement).one()
+            return MovieLibraryStatistics(
+                movie_count=int(row[0] or 0),
+                watched_count=int(row[1] or 0),
+                watchlist_count=int(row[2] or 0),
+                session_count=int(row[3] or 0),
+                total_watched_seconds=float(row[4] or 0.0),
+            )
 
     def get_movie(self, movie_id: int) -> MovieListItem | None:
         with self.database.session() as session:
@@ -282,7 +395,27 @@ class MovieLibraryService:
         return found, errors
 
 
-def _to_list_item(movie: Movie) -> MovieListItem:
+def _watch_totals_subquery():
+    """Aggregate session counts and actual watched time once per movie."""
+
+    return (
+        select(
+            MovieWatchSession.movie_id.label("movie_id"),
+            func.count(MovieWatchSession.id).label("watch_count"),
+            func.coalesce(func.sum(MovieWatchSession.watched_seconds), 0.0)
+            .label("total_watched_seconds"),
+        )
+        .group_by(MovieWatchSession.movie_id)
+        .subquery()
+    )
+
+
+def _to_list_item(
+    movie: Movie,
+    *,
+    watch_count: int = 0,
+    total_watched_seconds: float = 0.0,
+) -> MovieListItem:
     try:
         raw_genres = json.loads(movie.genres_json or "[]")
         genres = tuple(str(item) for item in raw_genres if str(item).strip())
@@ -302,4 +435,8 @@ def _to_list_item(movie: Movie) -> MovieListItem:
         is_watchlisted=movie.is_watchlisted,
         user_rating=movie.user_rating,
         is_available=movie.is_available,
+        added_at=movie.added_at,
+        last_watched_at=movie.last_watched_at,
+        watch_count=watch_count,
+        total_watched_seconds=total_watched_seconds,
     )

@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Add Cinema discovery sorting for recently added, recently watched, most watched, highest rated and release year.
+- Add independent genre and release-year filters that combine with watchlist and watched-state filters.
+- Show per-movie watch-session counts and total recorded watch time, plus library-wide viewing statistics.
+- Derive Cinema intelligence from existing records without a schema migration or media-file changes.
+
 - Add a **Continue Watching** Cinema filter for available, unfinished movies with saved progress.
 - Show movie progress as elapsed time and percentage, plus the saved resume point and remaining runtime when known.
 - Make the selected movie action explicit: Resume movie, Play movie or Play again.

@@ -18,5 +18,12 @@ def test_cinema_navigation_opens_real_movie_library(qtbot, tmp_path: Path) -> No
 
     assert window.cinema_page is not None
     assert window.page_stack.currentWidget() is window.cinema_page
-    assert window.cinema_page.movies_table.columnCount() == 6
+    assert window.cinema_page.movies_table.columnCount() == 8
+    assert [
+        window.cinema_page.movies_table.horizontalHeaderItem(column).text()
+        for column in range(window.cinema_page.movies_table.columnCount())
+    ] == [
+        "Movie", "Year", "Runtime", "Genres", "Progress", "Rating",
+        "Sessions", "Time watched",
+    ]
     assert window.cinema_page.objectName() == "cinemaPage"
