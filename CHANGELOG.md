@@ -19,6 +19,7 @@
 - Improve album artwork sizing, browse-table proportions, row spacing and selection feedback.
 - Add direct album playback and one-click album-to-playlist actions in disc and track order.
 - Preserve album sequence when shuffle is enabled for other queues without changing the global shuffle preference.
+- Add full artist playback and artist-to-playlist actions, ordered by release year, album, disc and track.
 
 
 ## 0.6.0 - Cinema engine
