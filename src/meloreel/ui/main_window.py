@@ -153,7 +153,10 @@ class MainWindow(QMainWindow):
                 continue
 
             if name == "Analytics":
-                self.analytics_page = AnalyticsPage(self.database)
+                self.analytics_page = AnalyticsPage(
+                    self.database,
+                    playback_controller=self.playback_controller,
+                )
                 self.listening_tracker.report_changed.connect(self.analytics_page.refresh)
                 self.page_stack.addWidget(self.analytics_page)
                 continue

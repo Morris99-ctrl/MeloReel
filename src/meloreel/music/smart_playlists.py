@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import math
 from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from sqlalchemy import and_, func, or_, select
@@ -15,6 +16,7 @@ from meloreel.database.models import (
     Album,
     Artist,
     Genre,
+    ListeningSession,
     SmartPlaylist,
     Track,
     TrackGenre,
@@ -32,6 +34,9 @@ RULE_FIELDS = (
     ("codec", "Audio codec"),
     ("bitrate", "Bitrate (kbps)"),
     ("lossless", "Lossless"),
+    ("play_count", "Qualified play count"),
+    ("listened_time", "Total listened time (seconds)"),
+    ("last_played", "Last played"),
 )
 
 FIELD_OPERATORS: dict[str, tuple[tuple[str, str], ...]] = {
@@ -87,6 +92,23 @@ FIELD_OPERATORS: dict[str, tuple[tuple[str, str], ...]] = {
         ("is_set", "is set"),
     ),
     "lossless": (("is", "is"),),
+    "play_count": (
+        ("equals", "is"),
+        ("greater_than", "is greater than"),
+        ("less_than", "is less than"),
+        ("between", "is between"),
+    ),
+    "listened_time": (
+        ("equals", "is"),
+        ("greater_than", "is greater than"),
+        ("less_than", "is less than"),
+        ("between", "is between"),
+    ),
+    "last_played": (
+        ("within_days", "was within the last N days"),
+        ("older_than_days", "was more than N days ago"),
+        ("is_set", "has been played"),
+    ),
 }
 
 
@@ -144,9 +166,13 @@ def _number(value: Any, field: str) -> float | int:
         raise ValueError(f"A numeric value is required for {field}.") from exc
     if not math.isfinite(parsed) or parsed < 0:
         raise ValueError(f"The value for {field} must be a finite, non-negative number.")
-    if field == "year":
+    if field in {"year", "last_played"}:
         if not parsed.is_integer():
-            raise ValueError("Release year must be a whole number.")
+            raise ValueError(
+                "Release year must be a whole number."
+                if field == "year"
+                else "The day count must be a whole number."
+            )
         return int(parsed)
     return parsed
 
@@ -183,6 +209,12 @@ def _normalise_rule(rule: SmartPlaylistRule | dict[str, Any]) -> SmartPlaylistRu
         if len(cleaned) > 512:
             raise ValueError("Smart playlist text values cannot exceed 512 characters.")
         return SmartPlaylistRule(field, operator, cleaned)
+
+    if field == "last_played":
+        days = _number(value, field)
+        if days < 1:
+            raise ValueError("Last played day counts must be at least 1.")
+        return SmartPlaylistRule(field, operator, days)
 
     if operator == "between":
         if isinstance(value, str):
@@ -293,6 +325,44 @@ def _condition(rule: SmartPlaylistRule):
         column = Track.bitrate_kbps
     elif field == "lossless":
         return Track.is_lossless.is_(value)
+    elif field == "play_count":
+        column = (
+            select(func.count(ListeningSession.id))
+            .where(
+                ListeningSession.track_id == Track.id,
+                ListeningSession.qualified_play.is_(True),
+            )
+            .correlate(Track)
+            .scalar_subquery()
+        )
+    elif field == "listened_time":
+        column = (
+            select(func.coalesce(func.sum(ListeningSession.listened_seconds), 0.0))
+            .where(
+                ListeningSession.track_id == Track.id,
+                ListeningSession.listened_seconds > 0,
+            )
+            .correlate(Track)
+            .scalar_subquery()
+        )
+    elif field == "last_played":
+        last_played = (
+            select(func.max(ListeningSession.started_at))
+            .where(
+                ListeningSession.track_id == Track.id,
+                ListeningSession.listened_seconds > 0,
+            )
+            .correlate(Track)
+            .scalar_subquery()
+        )
+        if operator == "is_set":
+            return last_played.is_not(None)
+        cutoff = datetime.now(UTC) - timedelta(days=int(value))
+        if operator == "within_days":
+            return last_played >= cutoff
+        if operator == "older_than_days":
+            return and_(last_played.is_not(None), last_played < cutoff)
+        raise ValueError(f"Unsupported operator for {field}.")
     else:
         raise ValueError(f"Unsupported smart playlist field: {field}.")
 

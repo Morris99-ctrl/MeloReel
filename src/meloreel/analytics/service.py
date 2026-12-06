@@ -6,12 +6,13 @@ import calendar
 import json
 from collections import defaultdict
 from dataclasses import dataclass
-from datetime import UTC, date, datetime, tzinfo
+from datetime import UTC, date, datetime, timedelta, tzinfo
 
-from sqlalchemy import select, update
+from sqlalchemy import case, func, select, update
+from sqlalchemy.orm import joinedload, selectinload
 
 from meloreel.database.connection import Database
-from meloreel.database.models import ListeningSession
+from meloreel.database.models import Album, ListeningSession, Track, TrackGenre
 from meloreel.music.library import TrackListItem
 
 
@@ -31,6 +32,18 @@ class DailyListening:
 
     day: date
     listened_seconds: float
+
+
+@dataclass(frozen=True, slots=True)
+class TrackListeningInsight:
+    """Listening statistics for one currently available library track."""
+
+    track: TrackListItem
+    play_count: int
+    session_count: int
+    listened_seconds: float
+    first_played_at: datetime | None
+    last_played_at: datetime | None
 
 
 @dataclass(frozen=True, slots=True)
@@ -138,6 +151,193 @@ class ListeningAnalyticsService:
                 .values(ended_at=timestamp)
             )
             return int(result.rowcount or 0)
+
+    def track_insights(
+        self,
+        *,
+        view: str = "recently_played",
+        limit: int = 100,
+        played_since: datetime | None = None,
+        played_before: datetime | None = None,
+    ) -> list[TrackListeningInsight]:
+        """Return track-level discovery views using durable listening sessions.
+
+        Date bounds are UTC instants applied to session start times. A session
+        contributes listened time and last-played information only after genuine
+        forward playback progress. Play counts use the existing qualified-play
+        flag, so this method does not invent a second definition of a play.
+        """
+
+        allowed_views = {
+            "recently_played",
+            "most_played",
+            "least_played",
+            "never_played",
+            "most_listened",
+        }
+        if view not in allowed_views:
+            raise ValueError(f"Unsupported listening discovery view: {view}.")
+        if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 500:
+            raise ValueError("Listening discovery limit must be between 1 and 500.")
+
+        start = _as_utc(played_since) if played_since is not None else None
+        end = _as_utc(played_before) if played_before is not None else None
+        if start is not None and end is not None and start >= end:
+            raise ValueError("The listening date range must end after it starts.")
+
+        positive_session = case(
+            (ListeningSession.listened_seconds > 0, 1),
+            else_=0,
+        )
+        positive_seconds = case(
+            (ListeningSession.listened_seconds > 0, ListeningSession.listened_seconds),
+            else_=0.0,
+        )
+        qualified_play = case(
+            (ListeningSession.qualified_play.is_(True), 1),
+            else_=0,
+        )
+        played_at = case(
+            (ListeningSession.listened_seconds > 0, ListeningSession.started_at),
+            else_=None,
+        )
+
+        aggregate_statement = select(
+            ListeningSession.track_id.label("track_id"),
+            func.sum(qualified_play).label("play_count"),
+            func.sum(positive_session).label("session_count"),
+            func.sum(positive_seconds).label("listened_seconds"),
+            func.min(played_at).label("first_played_at"),
+            func.max(played_at).label("last_played_at"),
+        ).where(ListeningSession.track_id.is_not(None))
+        if start is not None:
+            aggregate_statement = aggregate_statement.where(
+                ListeningSession.started_at >= start
+            )
+        if end is not None:
+            aggregate_statement = aggregate_statement.where(
+                ListeningSession.started_at < end
+            )
+        aggregates = aggregate_statement.group_by(ListeningSession.track_id).subquery()
+
+        play_count = func.coalesce(aggregates.c.play_count, 0)
+        session_count = func.coalesce(aggregates.c.session_count, 0)
+        listened_seconds = func.coalesce(aggregates.c.listened_seconds, 0.0)
+        statement = (
+            select(
+                Track,
+                play_count.label("play_count"),
+                session_count.label("session_count"),
+                listened_seconds.label("listened_seconds"),
+                aggregates.c.first_played_at,
+                aggregates.c.last_played_at,
+            )
+            .outerjoin(aggregates, aggregates.c.track_id == Track.id)
+            .options(
+                joinedload(Track.artist),
+                joinedload(Track.album).joinedload(Album.artist),
+                selectinload(Track.track_genres).joinedload(TrackGenre.genre),
+            )
+            .where(Track.is_available.is_(True))
+        )
+
+        if view == "recently_played":
+            statement = (
+                statement.where(session_count > 0)
+                .order_by(
+                    aggregates.c.last_played_at.desc().nulls_last(),
+                    Track.title.collate("NOCASE"),
+                    Track.path,
+                )
+            )
+        elif view == "most_played":
+            statement = (
+                statement.where(play_count > 0)
+                .order_by(
+                    play_count.desc(),
+                    listened_seconds.desc(),
+                    Track.title.collate("NOCASE"),
+                    Track.path,
+                )
+            )
+        elif view == "least_played":
+            statement = (
+                statement.where(play_count > 0)
+                .order_by(
+                    play_count.asc(),
+                    listened_seconds.asc(),
+                    Track.title.collate("NOCASE"),
+                    Track.path,
+                )
+            )
+        elif view == "never_played":
+            statement = statement.where(session_count == 0).order_by(
+                Track.title.collate("NOCASE"), Track.path
+            )
+        else:
+            statement = (
+                statement.where(listened_seconds > 0)
+                .order_by(
+                    listened_seconds.desc(),
+                    play_count.desc(),
+                    Track.title.collate("NOCASE"),
+                    Track.path,
+                )
+            )
+
+        statement = statement.limit(limit)
+        with self.database.session() as session:
+            rows = session.execute(statement).unique().all()
+
+        insights: list[TrackListeningInsight] = []
+        for row in rows:
+            track = row[0]
+            album = track.album
+            genre_links = sorted(
+                track.track_genres,
+                key=lambda item: item.genre.name.casefold(),
+            )
+            item = TrackListItem(
+                id=track.id,
+                title=track.title,
+                artist=track.artist.name if track.artist else "Unknown Artist",
+                album=album.title if album else "Unknown Album",
+                genres=", ".join(link.genre.name for link in genre_links),
+                duration_seconds=track.duration_seconds,
+                path=track.path,
+                artwork_path=track.artwork_path or (album.artwork_path if album else None),
+                mime_type=track.mime_type,
+                codec=track.codec,
+                album_artist=(
+                    album.artist.name
+                    if album and album.artist
+                    else (track.artist.name if track.artist else None)
+                ),
+                release_year=(
+                    album.release_year
+                    if album and album.release_year is not None
+                    else track.release_year
+                ),
+                disc_number=track.disc_number,
+                track_number=track.track_number,
+                genre_tooltip="\n".join(
+                    f"{link.genre.name}: {link.source}"
+                    for link in genre_links
+                ) or None,
+            )
+            first_played = row[4]
+            last_played = row[5]
+            insights.append(
+                TrackListeningInsight(
+                    track=item,
+                    play_count=int(row[1] or 0),
+                    session_count=int(row[2] or 0),
+                    listened_seconds=float(row[3] or 0.0),
+                    first_played_at=_as_utc(first_played) if first_played is not None else None,
+                    last_played_at=_as_utc(last_played) if last_played is not None else None,
+                )
+            )
+        return insights
 
     def monthly_report(
         self,
