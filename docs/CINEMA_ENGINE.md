@@ -27,7 +27,11 @@ Embedded subtitle tracks can be selected through Qt Multimedia's subtitle-track 
 
 Qt 6.12 added selection of audio, video and subtitle tracks to Qt Multimedia. The exact formats/codecs and embedded-track availability depend on the deployed media backend and the content itself.
 
-## Watch history and resume
+## Continue Watching, watch history and resume
+
+The **Continue Watching** filter shows available movies that are not marked watched and have a saved playhead position greater than zero. The Progress column displays elapsed and total runtime with a percentage when a runtime is known. For files without a known runtime, it shows the saved resume position without inventing a percentage.
+
+Selecting an unfinished movie displays its resume position and estimated remaining runtime when available. The primary action changes to **Resume movie** and opens the player at the saved position. Movies without saved progress use **Play movie**; watched movies use **Play again** and start at the beginning.
 
 MeloReel creates a watch session when playback starts and checkpoints the playhead and plausible forward media progress. Pauses and seeks do not add watch time. Playback position and watch time are persisted periodically, so closing the player or an unexpected application shutdown retains the last saved resume point. Interrupted sessions are closed during Cinema startup.
 

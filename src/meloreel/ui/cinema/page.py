@@ -108,6 +108,7 @@ class CinemaLibraryPage(QWidget):
         self.filter_combo = QComboBox(self)
         self.filter_combo.setObjectName("movieFilterCombo")
         self.filter_combo.addItem("All movies", "all")
+        self.filter_combo.addItem("Continue Watching", "continue_watching")
         self.filter_combo.addItem("Watchlist", "watchlist")
         self.filter_combo.addItem("Watched", "watched")
         self.filter_combo.addItem("Not watched", "unwatched")
@@ -175,6 +176,17 @@ class CinemaLibraryPage(QWidget):
         self.detail_overview.setMinimumHeight(65)
         detail_layout.addWidget(self.detail_title)
         detail_layout.addWidget(self.detail_meta)
+        self.resume_progress_label = QLabel("")
+        self.resume_progress_label.setObjectName("movieResumeProgressLabel")
+        self.resume_progress_label.setWordWrap(True)
+        self.resume_progress_label.hide()
+        self.resume_progress_bar = QProgressBar(self)
+        self.resume_progress_bar.setObjectName("movieResumeProgressBar")
+        self.resume_progress_bar.setRange(0, 100)
+        self.resume_progress_bar.setTextVisible(True)
+        self.resume_progress_bar.hide()
+        detail_layout.addWidget(self.resume_progress_label)
+        detail_layout.addWidget(self.resume_progress_bar)
         detail_layout.addWidget(self.detail_overview, 1)
 
         self.play_button = QPushButton("▶  Play movie")
@@ -258,12 +270,14 @@ class CinemaLibraryPage(QWidget):
         for row, movie in enumerate(movies):
             title_item = QTableWidgetItem(movie.title)
             title_item.setData(Qt.ItemDataRole.UserRole, movie.id)
+            progress_item = QTableWidgetItem(_movie_progress_text(movie))
+            progress_item.setToolTip(_movie_progress_tooltip(movie))
             values = [
                 title_item,
                 QTableWidgetItem(str(movie.year) if movie.year else "—"),
                 QTableWidgetItem(_format_runtime(movie.runtime_seconds)),
                 QTableWidgetItem(", ".join(movie.genres) if movie.genres else "—"),
-                QTableWidgetItem(_format_runtime(movie.last_position_seconds) if movie.last_position_seconds > 0 else ("Watched" if movie.is_watched else "Not started")),
+                progress_item,
                 QTableWidgetItem(f"{movie.user_rating:.1f}/10" if movie.user_rating is not None else "—"),
             ]
             for column, item in enumerate(values):
@@ -275,8 +289,7 @@ class CinemaLibraryPage(QWidget):
             self._select_movie_id(selected_id)
         elif movies:
             self.movies_table.selectRow(0)
-        else:
-            self._show_movie_details(None)
+        self._selection_changed()
         self.status_label.setText(f"{len(movies):,} movie file(s) in this view.")
 
     def _selected_movie_id(self) -> int | None:
@@ -312,11 +325,49 @@ class CinemaLibraryPage(QWidget):
             self.detail_title.setText("Select a movie")
             self.detail_meta.setText("Your movie details will appear here.")
             self.detail_overview.setText("")
+            self.play_button.setText("▶  Play movie")
+            self.play_button.setToolTip("Start the selected movie from the beginning.")
+            self.resume_progress_label.clear()
+            self.resume_progress_label.hide()
+            self.resume_progress_bar.setValue(0)
+            self.resume_progress_bar.hide()
             self.watchlist_button.setText("Add to watchlist")
             self.watched_button.setText("Mark watched")
             return
 
         self.detail_title.setText(movie.title)
+        position = max(0.0, float(movie.last_position_seconds or 0.0))
+        duration = max(0.0, float(movie.runtime_seconds or 0.0))
+        can_resume = position > 0 and not movie.is_watched
+        if can_resume:
+            self.play_button.setText("▶  Resume movie")
+            self.play_button.setToolTip(f"Continue from {_format_runtime(position)}.")
+            if duration > 0:
+                percentage = int(min(position, duration) / duration * 100)
+                remaining = max(0.0, duration - position)
+                self.resume_progress_label.setText(
+                    f"Resume at {_format_runtime(position)} · "
+                    f"{_format_runtime(remaining)} remaining"
+                )
+                self.resume_progress_bar.setValue(percentage)
+                self.resume_progress_bar.setFormat(f"{percentage}% watched")
+                self.resume_progress_bar.show()
+            else:
+                self.resume_progress_label.setText(
+                    f"Resume at {_format_runtime(position)} · total runtime unknown"
+                )
+                self.resume_progress_bar.setValue(0)
+                self.resume_progress_bar.hide()
+            self.resume_progress_label.show()
+        else:
+            self.play_button.setText(
+                "▶  Play again" if movie.is_watched else "▶  Play movie"
+            )
+            self.play_button.setToolTip("Start the movie from the beginning.")
+            self.resume_progress_label.clear()
+            self.resume_progress_label.hide()
+            self.resume_progress_bar.setValue(0)
+            self.resume_progress_bar.hide()
         meta = [str(movie.year) if movie.year else None]
         if movie.runtime_seconds:
             meta.append(_format_runtime(movie.runtime_seconds))
@@ -486,6 +537,41 @@ class CinemaLibraryPage(QWidget):
         if self._player_dialog is not None:
             self._player_dialog.close()
             self._player_dialog = None
+
+
+def _movie_progress_text(movie: MovieListItem) -> str:
+    """Describe a movie playhead without guessing when its runtime is unknown."""
+
+    if movie.is_watched:
+        return "Watched"
+    position = max(0.0, float(movie.last_position_seconds or 0.0))
+    duration = max(0.0, float(movie.runtime_seconds or 0.0))
+    if position <= 0:
+        return "Not started"
+    if duration > 0:
+        percentage = int(min(position, duration) / duration * 100)
+        return (
+            f"{percentage}% · {_format_runtime(position)} / "
+            f"{_format_runtime(duration)}"
+        )
+    return f"Resume at {_format_runtime(position)}"
+
+
+def _movie_progress_tooltip(movie: MovieListItem) -> str:
+    if movie.is_watched:
+        return "This movie is marked as watched."
+    position = max(0.0, float(movie.last_position_seconds or 0.0))
+    duration = max(0.0, float(movie.runtime_seconds or 0.0))
+    if position <= 0:
+        return "This movie has not been started."
+    if duration > 0:
+        percentage = int(min(position, duration) / duration * 100)
+        remaining = max(0.0, duration - position)
+        return (
+            f"{percentage}% watched. Resume at {_format_runtime(position)}; "
+            f"{_format_runtime(remaining)} remaining."
+        )
+    return f"Resume at {_format_runtime(position)}. Total runtime is unknown."
 
 
 def _format_runtime(seconds: float | None) -> str:

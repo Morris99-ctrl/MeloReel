@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Add a **Continue Watching** Cinema filter for available, unfinished movies with saved progress.
+- Show movie progress as elapsed time and percentage, plus the saved resume point and remaining runtime when known.
+- Make the selected movie action explicit: Resume movie, Play movie or Play again.
+- Document the playback hotkeys added in Phase 11 alongside the existing navigation shortcuts.
+
 - Add **Add to Queue** and **Play Next** for selected music tracks without interrupting the current item.
 - Preserve the current playback checkpoint, shuffle order and repeat settings when new tracks are appended or inserted next.
 - Checkpoint the current music playhead and resume from that position after an explicit Play action, without autoplaying on launch.
