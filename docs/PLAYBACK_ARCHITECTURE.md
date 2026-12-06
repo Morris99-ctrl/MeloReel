@@ -42,3 +42,12 @@ The new tables are created by the existing idempotent SQLAlchemy `create_all` st
 ## Media backend
 
 The player uses Qt Multimedia's `QMediaPlayer` and `QAudioOutput`. `setSource()` is asynchronous, so the controller listens to playback-state, media-status, position, duration and error signals. Actual decoder/codec support depends on the Qt multimedia backend and its runtime libraries. Validate every media family in the target collection on Windows before packaging a release.
+
+
+## Keyboard and collection controls
+
+Playback can be controlled from anywhere in the main window with **Ctrl+Alt+Space** to toggle play or pause, **Ctrl+Alt+Left** to play the previous track, and **Ctrl+Alt+Right** to play the next track. These combinations are separate from the existing section navigation and Music search shortcuts.
+
+The queue inspector also supports row context actions: **Play Now**, **Play Next**, and **Remove from Queue**. Play Next moves the selected queue entry immediately after the current entry without interrupting the current track.
+
+Album and artist collections can be appended to the queue or inserted to play next. These actions use the same disc, track, release-year and album ordering as Play Album and Play Artist. They do not replace the active queue. When the queue is empty, Add to Queue selects the first added track without starting audio; Play Next starts it.

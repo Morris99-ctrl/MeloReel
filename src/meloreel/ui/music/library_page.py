@@ -401,6 +401,20 @@ class MusicLibraryPage(QWidget):
             "Play every available track in disc and track order, ignoring the current search and genre filters."
         )
         self.play_album_button.clicked.connect(self._play_selected_album)
+        self.add_album_to_queue_button = QPushButton("Add to Queue")
+        self.add_album_to_queue_button.setObjectName("addAlbumToQueueButton")
+        self.add_album_to_queue_button.setToolTip(
+            "Append the selected album in disc and track order after the current queue."
+        )
+        self.add_album_to_queue_button.setEnabled(False)
+        self.add_album_to_queue_button.clicked.connect(self._add_selected_album_to_queue)
+        self.play_album_next_button = QPushButton("Play Next")
+        self.play_album_next_button.setObjectName("playAlbumNextButton")
+        self.play_album_next_button.setToolTip(
+            "Insert the selected album in disc and track order immediately after the current track."
+        )
+        self.play_album_next_button.setEnabled(False)
+        self.play_album_next_button.clicked.connect(self._play_selected_album_next)
         self.add_album_to_playlist_button = QPushButton("Add Album to Playlist")
         self.add_album_to_playlist_button.setObjectName("addAlbumToPlaylistButton")
         self.add_album_to_playlist_button.setEnabled(False)
@@ -409,6 +423,8 @@ class MusicLibraryPage(QWidget):
         )
         self.add_album_to_playlist_button.clicked.connect(self._add_selected_album_to_playlist)
         album_actions.addWidget(self.play_album_button)
+        album_actions.addWidget(self.add_album_to_queue_button)
+        album_actions.addWidget(self.play_album_next_button)
         album_actions.addWidget(self.add_album_to_playlist_button)
         album_actions.addStretch(1)
         albums_layout.addLayout(album_actions)
@@ -462,6 +478,20 @@ class MusicLibraryPage(QWidget):
             "Play the selected artist's full collection in release year, album, disc and track order, ignoring current filters."
         )
         self.play_artist_button.clicked.connect(self._play_selected_artist)
+        self.add_artist_to_queue_button = QPushButton("Add to Queue")
+        self.add_artist_to_queue_button.setObjectName("addArtistToQueueButton")
+        self.add_artist_to_queue_button.setToolTip(
+            "Append the selected artist collection in release and track order after the current queue."
+        )
+        self.add_artist_to_queue_button.setEnabled(False)
+        self.add_artist_to_queue_button.clicked.connect(self._add_selected_artist_to_queue)
+        self.play_artist_next_button = QPushButton("Play Next")
+        self.play_artist_next_button.setObjectName("playArtistNextButton")
+        self.play_artist_next_button.setToolTip(
+            "Insert the selected artist collection in release and track order immediately after the current track."
+        )
+        self.play_artist_next_button.setEnabled(False)
+        self.play_artist_next_button.clicked.connect(self._play_selected_artist_next)
         self.add_artist_to_playlist_button = QPushButton("Add Artist to Playlist")
         self.add_artist_to_playlist_button.setObjectName("addArtistToPlaylistButton")
         self.add_artist_to_playlist_button.setEnabled(False)
@@ -470,6 +500,8 @@ class MusicLibraryPage(QWidget):
         )
         self.add_artist_to_playlist_button.clicked.connect(self._add_selected_artist_to_playlist)
         artist_actions.addWidget(self.play_artist_button)
+        artist_actions.addWidget(self.add_artist_to_queue_button)
+        artist_actions.addWidget(self.play_artist_next_button)
         artist_actions.addWidget(self.add_artist_to_playlist_button)
         artist_actions.addStretch(1)
         artists_layout.addLayout(artist_actions)
@@ -1153,6 +1185,8 @@ class MusicLibraryPage(QWidget):
     def _update_album_action_state(self, *_args) -> None:
         has_album = bool(self._selected_album_tracks())
         self.play_album_button.setEnabled(has_album)
+        self.add_album_to_queue_button.setEnabled(has_album)
+        self.play_album_next_button.setEnabled(has_album)
         self.add_album_to_playlist_button.setEnabled(
             has_album and self._selected_manual_playlist_id() is not None
         )
@@ -1164,6 +1198,16 @@ class MusicLibraryPage(QWidget):
             return
         self.playback_controller.play_queue(tracks, 0, preserve_order=True)
         self.status_label.setText(f"Playing album: {tracks[0].album}")
+
+    def _add_selected_album_to_queue(self) -> None:
+        self._enqueue_collection_to_queue(
+            self._selected_album_tracks(), collection_type="album", play_next=False
+        )
+
+    def _play_selected_album_next(self) -> None:
+        self._enqueue_collection_to_queue(
+            self._selected_album_tracks(), collection_type="album", play_next=True
+        )
 
     def _add_selected_album_to_playlist(self) -> None:
         playlist_id = self._selected_manual_playlist_id()
@@ -1246,6 +1290,8 @@ class MusicLibraryPage(QWidget):
     def _update_artist_action_state(self, *_args) -> None:
         has_artist = bool(self._selected_artist_tracks())
         self.play_artist_button.setEnabled(has_artist)
+        self.add_artist_to_queue_button.setEnabled(has_artist)
+        self.play_artist_next_button.setEnabled(has_artist)
         self.add_artist_to_playlist_button.setEnabled(
             has_artist and self._selected_manual_playlist_id() is not None
         )
@@ -1257,6 +1303,44 @@ class MusicLibraryPage(QWidget):
             return
         self.playback_controller.play_queue(tracks, 0, preserve_order=True)
         self.status_label.setText(f"Playing artist: {tracks[0].artist}")
+
+    def _add_selected_artist_to_queue(self) -> None:
+        self._enqueue_collection_to_queue(
+            self._selected_artist_tracks(), collection_type="artist", play_next=False
+        )
+
+    def _play_selected_artist_next(self) -> None:
+        self._enqueue_collection_to_queue(
+            self._selected_artist_tracks(), collection_type="artist", play_next=True
+        )
+
+    def _enqueue_collection_to_queue(
+        self,
+        tracks: list[TrackListItem],
+        *,
+        collection_type: str,
+        play_next: bool,
+    ) -> None:
+        """Queue a complete album or artist collection in its precomputed order."""
+
+        if not tracks:
+            return
+        had_current_track = self.playback_controller.current_track is not None
+        added = self.playback_controller.enqueue_tracks(tracks, play_next=play_next)
+        collection_name = tracks[0].album if collection_type == "album" else tracks[0].artist
+        if play_next and had_current_track:
+            message = f"Queued {added:,} track(s) from {collection_name} to play next."
+        elif play_next:
+            message = (
+                f"Started playback with {added:,} track(s) from {collection_name} "
+                "because the queue was empty."
+            )
+        else:
+            message = (
+                f"Added {added:,} track(s) from {collection_name} "
+                "to the end of the playback queue."
+            )
+        self.status_label.setText(message)
 
     def _add_selected_artist_to_playlist(self) -> None:
         playlist_id = self._selected_manual_playlist_id()

@@ -175,6 +175,21 @@ class MainWindow(QMainWindow):
         search_shortcut.activated.connect(self._focus_music_search)
         self._navigation_shortcuts.append(search_shortcut)
 
+        playback_shortcuts = (
+            ("Ctrl+Alt+Space", self.playback_controller.toggle_play_pause,
+             "Toggle music playback"),
+            ("Ctrl+Alt+Left", self.playback_controller.previous_track,
+             "Play the previous track"),
+            ("Ctrl+Alt+Right", self.playback_controller.next_track,
+             "Play the next track"),
+        )
+        for sequence, callback, description in playback_shortcuts:
+            shortcut = QShortcut(QKeySequence(sequence), self)
+            shortcut.setContext(Qt.ShortcutContext.WindowShortcut)
+            shortcut.setWhatsThis(description)
+            shortcut.activated.connect(callback)
+            self._navigation_shortcuts.append(shortcut)
+
     def _focus_music_search(self) -> None:
         """Open Music and move keyboard focus directly to the search field."""
 

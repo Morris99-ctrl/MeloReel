@@ -13,6 +13,7 @@ from PySide6.QtWidgets import (
     QHBoxLayout,
     QLabel,
     QListWidget,
+    QMenu,
     QPushButton,
     QSlider,
     QVBoxLayout,
@@ -41,6 +42,10 @@ class PlaybackQueueDialog(QDialog):
         self.queue_list = QListWidget()
         self.queue_list.setObjectName("playbackQueueList")
         self.queue_list.currentRowChanged.connect(self._update_action_state)
+        self.queue_list.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+        self.queue_list.customContextMenuRequested.connect(
+            self._show_queue_context_menu
+        )
 
         reorder_actions = QHBoxLayout()
         self.move_up_button = QPushButton("Move Up")
@@ -123,11 +128,54 @@ class PlaybackQueueDialog(QDialog):
             self.controller.remove_queue_item(row)
 
     def _play_selected(self) -> None:
-        row = self.queue_list.currentRow()
+        self._play_queue_row(self.queue_list.currentRow())
+
+    def _play_queue_row(self, row: int) -> None:
         tracks = list(self.controller.queue.ordered_tracks)
         if 0 <= row < len(tracks):
             self.controller.play_queue(tracks, row, preserve_order=True)
             self.accept()
+
+    def _move_queue_row_next(self, row: int) -> None:
+        current_position = self.controller.queue.current_order_position
+        count = len(self.controller.queue.ordered_tracks)
+        if not 0 <= row < count or current_position < 0 or row == current_position:
+            return
+        target_position = (
+            current_position if row < current_position else current_position + 1
+        )
+        self.controller.move_queue_item(row, target_position)
+        self.queue_list.setCurrentRow(target_position)
+
+    def _remove_queue_row(self, row: int) -> None:
+        if 0 <= row < self.queue_list.count():
+            self.controller.remove_queue_item(row)
+
+    def _build_queue_context_menu(self, row: int) -> QMenu:
+        """Build actions for one queue row, keeping the menu easy to test."""
+
+        menu = QMenu(self)
+        if not 0 <= row < len(self.controller.queue.ordered_tracks):
+            return menu
+        play_now_action = menu.addAction("Play Now")
+        play_now_action.triggered.connect(lambda: self._play_queue_row(row))
+        play_next_action = menu.addAction("Play Next")
+        current_position = self.controller.queue.current_order_position
+        play_next_action.setEnabled(current_position >= 0 and row != current_position)
+        play_next_action.triggered.connect(lambda: self._move_queue_row_next(row))
+        menu.addSeparator()
+        remove_action = menu.addAction("Remove from Queue")
+        remove_action.triggered.connect(lambda: self._remove_queue_row(row))
+        return menu
+
+    def _show_queue_context_menu(self, position) -> None:
+        item = self.queue_list.itemAt(position)
+        if item is None:
+            return
+        row = self.queue_list.row(item)
+        self.queue_list.setCurrentRow(row)
+        menu = self._build_queue_context_menu(row)
+        menu.exec(self.queue_list.viewport().mapToGlobal(position))
 
     def _disconnect_queue_signal(self, *_args) -> None:
         """Stop receiving queue updates after this dialog has finished."""
