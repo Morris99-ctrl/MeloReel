@@ -102,6 +102,8 @@ Open **Home** for available track, artist, album, movie and playlist counts, reg
 
 The scanner and playback engine do not move, rename, rewrite or delete source audio files. It stores a path and extracted metadata in SQLite. Unchanged files are skipped on later scans by comparing file size, modification timestamp and metadata-pipeline version. When extraction logic changes, the next scan automatically re-indexes old records once without requiring deletion of the database. Files that disappear from a successfully scanned folder are marked unavailable rather than deleted from the database.
 
+MeloReel remembers the last selected music folder, search text, genre filter and browse tab on this computer. Use **Reset Filters** to clear search and genre filters and return to Tracks. Search and genre indexes are prepared when a folder is loaded, artwork icons are cached for the current Music page, and table redraws are batched to keep repeated browsing work lighter for larger collections.
+
 Folder roots may not overlap. Register one parent folder or its subfolders, not both, to avoid duplicate library ownership.
 
 
