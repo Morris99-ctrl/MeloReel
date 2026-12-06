@@ -29,6 +29,7 @@ def test_queue_state_round_trip_preserves_order_position_and_modes(
         order=(2, 0, 3, 1),
         current_position=2,
         shuffle_enabled=True,
+        shuffle_current_queue=True,
         repeat_mode=RepeatMode.ALL,
     )
     try:
@@ -107,6 +108,7 @@ def test_playback_queue_restores_exact_shuffle_order_and_current_track() -> None
         (2, 0, 3, 1),
         2,
         shuffle_enabled=True,
+        shuffle_current_queue=True,
         repeat_mode=RepeatMode.ALL,
     )
     assert current == "D"
@@ -121,6 +123,22 @@ def test_playback_queue_restores_exact_shuffle_order_and_current_track() -> None
     queue.set_shuffle(False)
     assert queue.current_track == "B"
     assert queue.next_track() == "C"
+
+
+def test_restored_repeat_all_honours_preserve_order_override() -> None:
+    queue = PlaybackQueue[str]()
+    queue.restore_state(
+        ["A", "B", "C"],
+        (0, 1, 2),
+        1,
+        shuffle_enabled=True,
+        shuffle_current_queue=False,
+        repeat_mode=RepeatMode.ALL,
+    )
+    assert queue.shuffle_enabled is True
+    assert queue.shuffle_current_queue is False
+    assert queue.next_track() == "C"
+    assert queue.next_track() == "A"
 
 
 def test_playback_queue_rejects_invalid_restore_order() -> None:
