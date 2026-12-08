@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
@@ -26,7 +26,7 @@ def test_analytics_page_shows_monthly_cinema_viewing_report(
     location_id = library.add_location(root)
     library.scan_location(location_id)
     movie = library.list_movies(location_id=location_id)[0]
-    now = datetime.now().astimezone()
+    now = datetime.now(UTC)
 
     with database.session() as session:
         saved_movie = session.get(Movie, movie.id)
