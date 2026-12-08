@@ -123,7 +123,8 @@ class MovieLibraryAuditService:
                 except (TypeError, ValueError, json.JSONDecodeError):
                     raw_genres = None
                 if not isinstance(raw_genres, list) or not any(
-                    str(value).strip() for value in raw_genres
+                    isinstance(value, str) and value.strip()
+                    for value in raw_genres
                 ):
                     add_issue(
                         "missing_genres",
