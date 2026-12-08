@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import datetime
 
-from sqlalchemy import func, select
+from sqlalchemy import case, func, select
 
 from meloreel.database.connection import Database
 from meloreel.database.models import (
@@ -53,13 +53,14 @@ class RecentlyAddedMovie:
 
 @dataclass(frozen=True, slots=True)
 class RecentListeningItem:
-    """A recent listening-session snapshot."""
+    """A recent listening-session snapshot and optional playable library track."""
 
     title: str
     artist: str
     started_at: datetime
     listened_seconds: float
     qualified_play: bool
+    track_id: int | None
 
 
 @dataclass(frozen=True, slots=True)
@@ -179,7 +180,13 @@ class HomeDashboardService:
                     ListeningSession.started_at,
                     ListeningSession.listened_seconds,
                     ListeningSession.qualified_play,
+                    case(
+                        (Track.is_available.is_(True), Track.id),
+                        else_=None,
+                    ),
                 )
+                .select_from(ListeningSession)
+                .outerjoin(Track, ListeningSession.track_id == Track.id)
                 .where(ListeningSession.listened_seconds > 0)
                 .order_by(ListeningSession.started_at.desc(), ListeningSession.id.desc())
                 .limit(limit)
@@ -235,6 +242,7 @@ class HomeDashboardService:
                     started_at=row[2],
                     listened_seconds=max(0.0, float(row[3] or 0.0)),
                     qualified_play=bool(row[4]),
+                    track_id=int(row[5]) if row[5] is not None else None,
                 )
                 for row in listening_rows
             ),
