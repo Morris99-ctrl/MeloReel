@@ -24,6 +24,8 @@ Unavailable source files are not counted as available media and are not shown in
 
 The dashboard shows up to five recently added tracks, recently indexed movies and listening sessions with positive recorded listening time. Recent lists are ordered newest first. Listening history uses the session's saved title and artist snapshot, so prior activity remains visible even if its source file later becomes unavailable.
 
+Select a recent listening row and choose **Play again**, or double-click the row, to start that available library track through the existing Music playback queue. Historical sessions whose source track is missing or unavailable remain visible but cannot be replayed. Playback uses the current indexed track and starts from the beginning; it does not rewrite or resume an old listening session.
+
 Timestamps are stored in UTC and displayed in the computer's local timezone. The dashboard refreshes when Home is opened and also has a manual Refresh button.
 
 ## Data and Cinema boundary
