@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Add **Play selected** and **Open in Cinema** actions to Home recently added music and movies.
+- Retain stable catalogue IDs for recent additions and route actions through the existing Music queue and Cinema selection flow.
+- Recheck media availability when a Home action runs, without adding a migration or changing original media.
 - Add a **Play again** action to Home recent listening activity, including double-click playback for an available selected track.
 - Keep unavailable or deleted source tracks visible in historical listening snapshots while disabling replay for those entries.
 - Route replay through the existing Music library service and shared playback queue without adding a migration or changing prior listening sessions.
