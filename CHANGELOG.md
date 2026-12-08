@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Add embedded Cinema audio track selection for alternate languages and commentary tracks.
+- Show available audio track language, codec and bitrate metadata when supplied by the media backend, with safe fallback labels when metadata is absent.
+- Keep audio track selection session-only and leave movie files, database records and network behaviour unchanged.
 - Add a read-only Cinema library audit for unavailable entries, missing or changed video files, incomplete local metadata and broken poster references.
 - Run Cinema audits in a background worker, show progress and export review findings to CSV without hashing video content or changing media/database records.
 - Add a reproducible Windows 64-bit PyInstaller build with Qt Multimedia FFmpeg runtime checks and Windows executable version metadata.

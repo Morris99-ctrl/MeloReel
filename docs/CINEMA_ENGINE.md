@@ -25,9 +25,11 @@ Choose **Audit Library** in Cinema to run a read-only health check across indexe
 
 The audit does not scan or re-index folders, change database records, repair metadata, fetch remote information, open movie content, or hash large video files. A missing or changed file is reported for review; the user remains in control of any later library scan or repair. Original movies, NFO files and poster sidecars are never modified.
 
-## Playback and subtitles
+## Playback, audio tracks and subtitles
 
 The video player uses Qt Multimedia `QMediaPlayer` with `QVideoWidget` for video output. It supports play/pause, stop, seeking, volume, fullscreen and resume from the last saved position. The player-reported duration is saved to the local movie record after the file loads, so files without NFO runtime data are populated after first playback.
+
+Use the **Audio** selector to switch between embedded audio tracks, such as alternate languages or commentary. Track labels include language, codec and bitrate when the media backend exposes those values; otherwise MeloReel uses a simple track number. The selector is disabled when no audio tracks are reported. Audio track selection is session-only and does not modify the movie or its metadata.
 
 Embedded subtitle tracks can be selected through Qt Multimedia's subtitle-track API. External `.srt` files can be selected with **Load SRT…**; matching same-name `.srt` and language-suffixed sidecars are also listed automatically. External SRT cues are rendered as a timed overlay. Subtitle files are limited to 10 MB and unsupported markup is escaped.
 
