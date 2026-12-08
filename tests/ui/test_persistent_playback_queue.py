@@ -87,7 +87,8 @@ def test_main_window_restores_queue_without_starting_audio(
             window.playback_controller.player.playbackState()
             == QMediaPlayer.PlaybackState.StoppedState
         )
-        assert "2 track(s)" in window.statusBar().currentMessage()
+        assert window.toast_notification.isVisible()
+        assert "2 track(s)" in window.toast_notification.message_label.text()
 
         # Restoring the queue prunes unavailable tracks from the saved snapshot.
         saved = queue_service.load()
