@@ -46,7 +46,11 @@ def test_html_navigation_panel_loads_bundled_local_assets(qtbot) -> None:
     assert panel.width() == 220
 
     requested: list[str] = []
+    toggles: list[bool] = []
+    commands: list[bool] = []
     panel.navigation_requested.connect(requested.append)
+    panel.toggle_requested.connect(lambda: toggles.append(True))
+    panel.command_palette_requested.connect(lambda: commands.append(True))
 
     bridge_state = {"ready": False}
 
@@ -64,6 +68,16 @@ def test_html_navigation_panel_loads_bundled_local_assets(qtbot) -> None:
         'document.querySelector(\'[data-page="Cinema"]\').click()'
     )
     qtbot.waitUntil(lambda: requested == ["Cinema"], timeout=5000)
+    panel.page().runJavaScript(
+        'document.getElementById("collapseButton").click()'
+    )
+    panel.page().runJavaScript(
+        'document.getElementById("commandButton").click()'
+    )
+    qtbot.waitUntil(
+        lambda: toggles == [True] and commands == [True],
+        timeout=5000,
+    )
 
     panel.request_navigation("Not a page")
     assert requested == ["Cinema"]
