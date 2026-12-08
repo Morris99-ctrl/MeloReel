@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import json
-from datetime import datetime
+from datetime import UTC, datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -55,18 +55,18 @@ def test_monthly_report_aggregates_movies_genres_and_local_days(tmp_path: Path) 
                 [
                     MovieWatchSession(
                         movie_id=first_movie,
-                        started_at=datetime(2026, 12, 5, 9, 0, tzinfo=zone),
+                        started_at=datetime(2026, 12, 5, 9, 0, tzinfo=zone).astimezone(UTC),
                         watched_seconds=1200.0,
                     ),
                     MovieWatchSession(
                         movie_id=first_movie,
-                        started_at=datetime(2026, 12, 5, 10, 0, tzinfo=zone),
+                        started_at=datetime(2026, 12, 5, 10, 0, tzinfo=zone).astimezone(UTC),
                         watched_seconds=600.0,
                         completed=True,
                     ),
                     MovieWatchSession(
                         movie_id=second_movie,
-                        started_at=datetime(2026, 12, 6, 12, 0, tzinfo=zone),
+                        started_at=datetime(2026, 12, 6, 12, 0, tzinfo=zone).astimezone(UTC),
                         watched_seconds=1800.0,
                         completed=True,
                     ),
@@ -103,17 +103,17 @@ def test_monthly_report_uses_local_calendar_boundaries(tmp_path: Path) -> None:
                 [
                     MovieWatchSession(
                         movie_id=movie_id,
-                        started_at=datetime(2026, 12, 1, 0, 30, tzinfo=zone),
+                        started_at=datetime(2026, 12, 1, 0, 30, tzinfo=zone).astimezone(UTC),
                         watched_seconds=75.0,
                     ),
                     MovieWatchSession(
                         movie_id=movie_id,
-                        started_at=datetime(2026, 11, 30, 23, 59, tzinfo=zone),
+                        started_at=datetime(2026, 11, 30, 23, 59, tzinfo=zone).astimezone(UTC),
                         watched_seconds=95.0,
                     ),
                     MovieWatchSession(
                         movie_id=movie_id,
-                        started_at=datetime(2027, 1, 1, 0, 0, tzinfo=zone),
+                        started_at=datetime(2027, 1, 1, 0, 0, tzinfo=zone).astimezone(UTC),
                         watched_seconds=120.0,
                     ),
                 ]
