@@ -1,3 +1,4 @@
+import json
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -29,11 +30,16 @@ def _read_js(page: HomeDashboardPage, qtbot, expression: str):
     result = {"complete": False, "value": None}
 
     page.page().runJavaScript(
-        expression,
+        f"JSON.stringify({expression})",
         lambda value: result.update(complete=True, value=value),
     )
     qtbot.waitUntil(lambda: result["complete"], timeout=5000)
-    return result["value"]
+
+    raw_value = result["value"]
+    assert isinstance(raw_value, str), (
+        "Qt WebEngine did not return a JSON string for the requested page value."
+    )
+    return json.loads(raw_value)
 
 
 def _create_database(path: Path) -> Database:
