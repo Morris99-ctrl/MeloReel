@@ -40,6 +40,7 @@ class PaletteEntry:
     title: str
     subtitle: str
     entity_id: int | None = None
+    location_id: int | None = None
     action: str | None = None
     keywords: str = ""
 
@@ -173,7 +174,7 @@ class CommandPalette(QDialog):
         results: list[PaletteEntry] = []
         with self.database.session() as session:
             track_rows = session.execute(
-                select(Track.id, Track.title, Artist.name, Album.title)
+                select(Track.id, Track.title, Artist.name, Album.title, Track.library_location_id)
                 .outerjoin(Artist, Track.artist_id == Artist.id)
                 .outerjoin(Album, Track.album_id == Album.id)
                 .where(
@@ -194,12 +195,13 @@ class CommandPalette(QDialog):
                     title=str(title),
                     subtitle=f"{artist or 'Unknown Artist'} · {album or 'Unknown Album'}",
                     entity_id=int(track_id),
+                    location_id=int(location_id),
                 )
-                for track_id, title, artist, album in track_rows
+                for track_id, title, artist, album, location_id in track_rows
             )
 
             artist_rows = session.execute(
-                select(Artist.id, Artist.name)
+                select(Artist.id, Artist.name, func.min(Track.library_location_id))
                 .join(Track, Track.artist_id == Artist.id)
                 .where(
                     Track.is_available.is_(True),
@@ -215,12 +217,13 @@ class CommandPalette(QDialog):
                     title=str(name),
                     subtitle="Browse this artist in Music",
                     entity_id=int(artist_id),
+                    location_id=int(location_id),
                 )
-                for artist_id, name in artist_rows
+                for artist_id, name, location_id in artist_rows
             )
 
             album_rows = session.execute(
-                select(Album.id, Album.title, Artist.name)
+                select(Album.id, Album.title, Artist.name, func.min(Track.library_location_id))
                 .join(Track, Track.album_id == Album.id)
                 .outerjoin(Artist, Album.artist_id == Artist.id)
                 .where(
@@ -237,8 +240,9 @@ class CommandPalette(QDialog):
                     title=str(title),
                     subtitle=f"Album · {artist or 'Unknown Artist'}",
                     entity_id=int(album_id),
+                    location_id=int(location_id),
                 )
-                for album_id, title, artist in album_rows
+                for album_id, title, artist, location_id in album_rows
             )
 
             movie_rows = session.execute(
