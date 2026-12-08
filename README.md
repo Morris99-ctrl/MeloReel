@@ -11,7 +11,7 @@ The library scanner registers folders, extracts embedded metadata, normalises ex
 - [x] Project packaging and dependency configuration
 - [x] PySide6 desktop application shell
 - [x] Persisted startup-section and default music-volume preferences
-- [x] Home dashboard with collection totals, recent additions and listening activity
+- [x] Home dashboard with collection totals, recent additions, listening activity and movie resume actions
 - [x] Local SQLite database and application logging
 - [x] Automated unit and UI tests
 - [x] Music folder registration and background scanning
@@ -91,7 +91,7 @@ python -m pytest -q
 
 ## Home dashboard
 
-Open **Home** for available track, artist, album, movie and playlist counts, registered library-folder totals, recently added music and movies, and recent listening sessions. The dashboard refreshes when you return to Home or use its **Refresh** button. It is read-only and uses the current local catalogue; it does not trigger scans or change media records. See [docs/HOME_DASHBOARD.md](docs/HOME_DASHBOARD.md) for count and history rules.
+Open **Home** for available track, artist, album, movie and playlist counts, registered library-folder totals, recently added music and movies, and recent listening sessions. **Continue Watching** lists available unfinished movies with saved progress, remaining runtime when known, and a direct Resume action. The dashboard refreshes when you return to Home or use its **Refresh** button. Its data comes from the local catalogue; it does not trigger scans or modify media files. Resuming a movie uses Cinema's existing player and watch tracker. See [docs/HOME_DASHBOARD.md](docs/HOME_DASHBOARD.md) for count, resume and history rules.
 
 ## Music library workflow
 
