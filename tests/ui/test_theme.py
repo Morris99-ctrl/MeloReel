@@ -78,9 +78,9 @@ def test_svg_icon_rejects_unknown_names_and_invalid_sizes() -> None:
 def test_stylesheet_builder_is_stable_and_workspace_aware() -> None:
     stylesheet = build_application_stylesheet()
 
-    assert 'QWidget[workspace="music"]' in stylesheet
-    assert 'QWidget[workspace="cinema"]' in stylesheet
-    assert 'QMainWindow[workspace="cinema"]' in stylesheet
+    assert 'QWidget#musicLibraryPage[workspace="music"]' in stylesheet
+    assert 'QWidget#cinemaPage[workspace="cinema"]' in stylesheet
+    assert 'QMainWindow[activeWorkspace="cinema"]' in stylesheet
 
 
 @pytest.mark.ui
