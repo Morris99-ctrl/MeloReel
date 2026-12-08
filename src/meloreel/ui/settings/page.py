@@ -6,19 +6,24 @@ from pathlib import Path
 
 from PySide6.QtCore import Signal, Qt
 from PySide6.QtWidgets import (
+    QCheckBox,
     QComboBox,
     QFrame,
     QFormLayout,
     QHBoxLayout,
     QLabel,
+    QListWidget,
+    QListWidgetItem,
     QPushButton,
     QScrollArea,
     QSlider,
+    QSpinBox,
     QVBoxLayout,
     QWidget,
 )
 
 from meloreel.ui.theme import apply_workspace_theme
+from meloreel.database.backups import DatabaseBackupService
 from meloreel.core.preferences import (
     AppPreferences,
     AppPreferencesService,
@@ -28,21 +33,29 @@ from meloreel.core.preferences import (
 
 
 class SettingsPage(QWidget):
-    """Edit supported application preferences without changing media files."""
+    """Edit preferences and manage safe local database backups."""
 
     preferences_saved = Signal(object)
+    restore_backup_requested = Signal(str)
 
     def __init__(
         self,
         preferences_service: AppPreferencesService,
         database_path: Path,
         parent: QWidget | None = None,
+        backup_service: DatabaseBackupService | None = None,
     ) -> None:
         super().__init__(parent)
         self.setObjectName("settingsPage")
         self.preferences_service = preferences_service
         self.database_path = database_path.expanduser().resolve()
         self.preferences = self.preferences_service.load()
+        try:
+            self.backup_service = backup_service or DatabaseBackupService(
+                self.preferences_service.database
+            )
+        except RuntimeError:
+            self.backup_service = None
         self._build_interface()
         self._apply_styles()
         self._populate_preferences(self.preferences)
@@ -144,6 +157,77 @@ class SettingsPage(QWidget):
         storage_layout.addLayout(details)
         layout.addWidget(storage_card)
 
+        backup_card = QFrame()
+        backup_card.setObjectName("settingsCard")
+        backup_layout = QVBoxLayout(backup_card)
+        backup_layout.setContentsMargins(20, 18, 20, 18)
+        backup_layout.setSpacing(10)
+        backup_heading = QLabel("DATABASE BACKUPS")
+        backup_heading.setObjectName("settingsSectionHeading")
+        backup_description = QLabel(
+            "Create verified snapshots of your local catalogue, playlists, ratings, "
+            "collections, listening history and preferences. Restoring a backup "
+            "replaces the active database and closes MeloReel so it can reopen cleanly."
+        )
+        backup_description.setObjectName("settingsDescription")
+        backup_description.setWordWrap(True)
+        self.automatic_backups_checkbox = QCheckBox(
+            "Create an automatic backup every 24 hours while MeloReel is running"
+        )
+        self.automatic_backups_checkbox.setObjectName("automaticBackupsEnabled")
+        retention_row = QHBoxLayout()
+        retention_label = QLabel("Keep automatic backups")
+        self.backup_retention_spin = QSpinBox()
+        self.backup_retention_spin.setObjectName("backupRetentionCount")
+        self.backup_retention_spin.setRange(1, 100)
+        self.backup_retention_spin.setSuffix(" backups")
+        retention_row.addWidget(retention_label)
+        retention_row.addWidget(self.backup_retention_spin)
+        retention_row.addStretch(1)
+        self.backup_directory_label = QLabel(
+            str(self.backup_service.backup_directory)
+            if self.backup_service is not None
+            else "Backups are unavailable for an in-memory database."
+        )
+        self.backup_directory_label.setObjectName("backupDirectoryLabel")
+        self.backup_directory_label.setWordWrap(True)
+        self.backup_list = QListWidget()
+        self.backup_list.setObjectName("databaseBackupList")
+        self.backup_list.setMinimumHeight(130)
+        self.backup_list.currentRowChanged.connect(self._update_backup_actions)
+        backup_actions = QHBoxLayout()
+        self.create_backup_button = QPushButton("Back Up Now")
+        self.create_backup_button.setObjectName("createDatabaseBackupButton")
+        self.create_backup_button.clicked.connect(self._create_manual_backup)
+        self.verify_backup_button = QPushButton("Verify Selected")
+        self.verify_backup_button.setObjectName("verifyDatabaseBackupButton")
+        self.verify_backup_button.setEnabled(False)
+        self.verify_backup_button.clicked.connect(self._verify_selected_backup)
+        self.restore_backup_button = QPushButton("Restore Selected")
+        self.restore_backup_button.setObjectName("restoreDatabaseBackupButton")
+        self.restore_backup_button.setEnabled(False)
+        self.restore_backup_button.clicked.connect(self._request_restore_selected_backup)
+        self.refresh_backups_button = QPushButton("Refresh")
+        self.refresh_backups_button.setObjectName("refreshDatabaseBackupsButton")
+        self.refresh_backups_button.clicked.connect(self.refresh_backups)
+        for button in (
+            self.create_backup_button,
+            self.verify_backup_button,
+            self.restore_backup_button,
+            self.refresh_backups_button,
+        ):
+            backup_actions.addWidget(button)
+        backup_actions.addStretch(1)
+        backup_layout.addWidget(backup_heading)
+        backup_layout.addWidget(backup_description)
+        backup_layout.addWidget(self.automatic_backups_checkbox)
+        backup_layout.addLayout(retention_row)
+        backup_layout.addWidget(QLabel("Backup folder"))
+        backup_layout.addWidget(self.backup_directory_label)
+        backup_layout.addWidget(self.backup_list)
+        backup_layout.addLayout(backup_actions)
+        layout.addWidget(backup_card)
+
         actions = QHBoxLayout()
         self.save_button = QPushButton("Save Preferences")
         self.save_button.setObjectName("savePreferencesButton")
@@ -170,7 +254,12 @@ class SettingsPage(QWidget):
         index = self.start_page_combo.findData(preferences.start_page)
         self.start_page_combo.setCurrentIndex(index if index >= 0 else 0)
         self.volume_slider.setValue(preferences.default_volume_percent)
+        self.automatic_backups_checkbox.setChecked(
+            preferences.automatic_backups_enabled
+        )
+        self.backup_retention_spin.setValue(preferences.backup_retention_count)
         self._update_volume_label(self.volume_slider.value())
+        self.refresh_backups()
 
     def _update_volume_label(self, value: int) -> None:
         self.volume_value_label.setText(f"{value}%")
@@ -179,6 +268,8 @@ class SettingsPage(QWidget):
         preferences = AppPreferences(
             start_page=str(self.start_page_combo.currentData() or DEFAULT_START_PAGE),
             default_volume_percent=self.volume_slider.value(),
+            automatic_backups_enabled=self.automatic_backups_checkbox.isChecked(),
+            backup_retention_count=self.backup_retention_spin.value(),
         )
         try:
             self.preferences = self.preferences_service.save(preferences)
@@ -196,13 +287,82 @@ class SettingsPage(QWidget):
         self.preferences_saved.emit(self.preferences)
         self.status_label.setText("Default preferences restored.")
 
+    def refresh_backups(self) -> None:
+        """Reload managed backup records without changing the active database."""
+
+        self.backup_list.clear()
+        if self.backup_service is None:
+            self.create_backup_button.setEnabled(False)
+            self.verify_backup_button.setEnabled(False)
+            self.restore_backup_button.setEnabled(False)
+            return
+        for backup in self.backup_service.list_backups():
+            timestamp = backup.created_at.astimezone().strftime("%Y-%m-%d %H:%M:%S")
+            size = _format_file_size(backup.size_bytes)
+            item = QListWidgetItem(
+                f"{backup.kind.replace('-', ' ').title()}  ·  {timestamp}  ·  {size}"
+            )
+            item.setData(Qt.ItemDataRole.UserRole, str(backup.path))
+            item.setToolTip(str(backup.path))
+            self.backup_list.addItem(item)
+        self.create_backup_button.setEnabled(True)
+        self._update_backup_actions()
+
+    def _selected_backup_path(self) -> Path | None:
+        item = self.backup_list.currentItem()
+        if item is None:
+            return None
+        value = item.data(Qt.ItemDataRole.UserRole)
+        return Path(str(value)) if value else None
+
+    def _update_backup_actions(self, *_args) -> None:
+        selected = self._selected_backup_path() is not None
+        self.verify_backup_button.setEnabled(
+            self.backup_service is not None and selected
+        )
+        self.restore_backup_button.setEnabled(
+            self.backup_service is not None and selected
+        )
+
+    def _create_manual_backup(self) -> None:
+        if self.backup_service is None:
+            return
+        try:
+            backup = self.backup_service.create_backup("manual")
+        except Exception as exc:
+            self.status_label.setText(f"Backup failed: {exc}")
+            return
+        self.refresh_backups()
+        self.status_label.setText(
+            f"Backup created and verified: {backup.path.name}"
+        )
+
+    def _verify_selected_backup(self) -> None:
+        path = self._selected_backup_path()
+        if self.backup_service is None or path is None:
+            return
+        result = self.backup_service.verify_backup(path)
+        status = "Verified" if result.is_valid else "Verification failed"
+        self.status_label.setText(f"{status}: {result.message}")
+
+    def _request_restore_selected_backup(self) -> None:
+        path = self._selected_backup_path()
+        if path is not None:
+            self.restore_backup_requested.emit(str(path))
+
     def _database_size_text(self) -> str:
         try:
             size = self.database_path.stat().st_size
         except OSError:
             return "Not available"
-        if size < 1024:
-            return f"{size} B"
-        if size < 1024 * 1024:
-            return f"{size / 1024:.1f} KB"
+        return _format_file_size(size)
+
+
+def _format_file_size(size: int) -> str:
+    if size < 1024:
+        return f"{size} B"
+    if size < 1024 * 1024:
+        return f"{size / 1024:.1f} KB"
+    if size < 1024 * 1024 * 1024:
         return f"{size / (1024 * 1024):.2f} MB"
+    return f"{size / (1024 * 1024 * 1024):.2f} GB"
