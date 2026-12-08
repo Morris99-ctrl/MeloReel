@@ -11,7 +11,7 @@ from pathlib import Path
 from uuid import uuid4
 
 from meloreel.database.connection import Database
-_REQUIRED_TABLES = frozenset(
+_BASE_REQUIRED_TABLES = frozenset(
     {
         "app_settings",
         "library_locations",
@@ -28,6 +28,14 @@ _REQUIRED_TABLES = frozenset(
         "alembic_version",
     }
 )
+_REVISION_REQUIRED_TABLES = {
+    "0001_initial_schema": _BASE_REQUIRED_TABLES,
+    "0002_smart_playlists": _BASE_REQUIRED_TABLES | {"smart_playlists"},
+    "0003_movie_collections": (
+        _BASE_REQUIRED_TABLES
+        | {"smart_playlists", "movie_collections", "movie_collection_items"}
+    ),
+}
 
 _BACKUP_NAME = re.compile(
     r"^meloreel-(manual|automatic|before-restore)-(\d{8}T\d{12}Z)-([0-9a-f]{6})\.sqlite3$"
@@ -148,12 +156,13 @@ class DatabaseBackupService:
                         "SELECT name FROM sqlite_master WHERE type = 'table'"
                     ).fetchall()
                 }
-                missing_tables = sorted(_REQUIRED_TABLES - tables)
-                if missing_tables:
+                missing_base_tables = sorted(_BASE_REQUIRED_TABLES - tables)
+                if missing_base_tables:
                     return BackupVerification(
                         path,
                         False,
-                        "Required MeloReel tables are missing: " + ", ".join(missing_tables),
+                        "Required MeloReel tables are missing: "
+                        + ", ".join(missing_base_tables),
                         table_count=len(tables),
                         foreign_key_errors=len(foreign_key_rows),
                     )
@@ -165,6 +174,28 @@ class DatabaseBackupService:
                         path,
                         False,
                         "The backup has no single valid Alembic schema revision.",
+                        table_count=len(tables),
+                        foreign_key_errors=len(foreign_key_rows),
+                    )
+                revision = str(revision_rows[0][0])
+                revision_tables = _REVISION_REQUIRED_TABLES.get(revision)
+                if revision_tables is None:
+                    return BackupVerification(
+                        path,
+                        False,
+                        f"The backup uses an unsupported Alembic schema revision: {revision}.",
+                        schema_revision=revision,
+                        table_count=len(tables),
+                        foreign_key_errors=len(foreign_key_rows),
+                    )
+                missing_revision_tables = sorted(revision_tables - tables)
+                if missing_revision_tables:
+                    return BackupVerification(
+                        path,
+                        False,
+                        "Tables required by schema revision "
+                        f"{revision} are missing: " + ", ".join(missing_revision_tables),
+                        schema_revision=revision,
                         table_count=len(tables),
                         foreign_key_errors=len(foreign_key_rows),
                     )
