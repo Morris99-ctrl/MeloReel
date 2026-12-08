@@ -91,7 +91,7 @@ python -m pytest -q
 
 ## Home dashboard
 
-Open **Home** for available track, artist, album, movie and playlist counts, registered library-folder totals, recently added music and movies, and recent listening sessions. **Continue Watching** lists available unfinished movies with saved progress, remaining runtime when known, and a direct Resume action. The dashboard refreshes when you return to Home or use its **Refresh** button. Its data comes from the local catalogue; it does not trigger scans or modify media files. Resuming a movie uses Cinema's existing player and watch tracker. See [docs/HOME_DASHBOARD.md](docs/HOME_DASHBOARD.md) for count, resume and history rules.
+Open **Home** for available track, artist, album, movie and playlist counts, registered library-folder totals, recently added music and movies, and recent listening sessions. Select an available row in recent listening activity and choose **Play again** (or double-click it) to replay the track through the shared Music queue. Unavailable source tracks remain visible in history but cannot be replayed. **Continue Watching** lists available unfinished movies with saved progress, remaining runtime when known, and a direct Resume action. The dashboard refreshes when you return to Home or use its **Refresh** button. Its data comes from the local catalogue; it does not trigger scans or modify media files. Resuming a movie uses Cinema's existing player and watch tracker. See [docs/HOME_DASHBOARD.md](docs/HOME_DASHBOARD.md) for count, resume and history rules.
 
 ## Music library workflow
 
