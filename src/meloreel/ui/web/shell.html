@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy"
+        content="default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self' qrc:; connect-src qrc:; object-src 'none'; base-uri 'none';">
+  <meta name="color-scheme" content="dark">
+  <title>MeloReel navigation</title>
+  <link rel="stylesheet" href="tokens.css">
+  <link rel="stylesheet" href="shell.css">
+  <script src="qrc:///qtwebchannel/qwebchannel.js"></script>
+  <script src="shell.js" defer></script>
+</head>
+<body>
+  <aside class="sidebar" aria-label="Main navigation">
+    <header class="brand-row">
+      <div class="brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 40 40" role="presentation">
+          <path d="M8 27.5V12.8l12-6 12 6v14.7l-12 6-12-6Z"/>
+          <path d="m8.5 13 11.5 6 11.5-6M20 19v14"/>
+          <path d="M15.6 15.5v7.8a3 3 0 1 0 2.1-2.9V13.8l8.5-2v8.1a3 3 0 1 0 2.1-2.9v-8"/>
+        </svg>
+      </div>
+      <div class="brand-copy">
+        <span class="brand-name">MeloReel</span>
+        <span class="brand-tagline">YOUR ENTERTAINMENT UNIVERSE</span>
+      </div>
+      <button class="collapse-button" id="collapseButton" type="button"
+              aria-label="Collapse navigation" aria-expanded="true"
+              title="Collapse navigation">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="m14.5 5-7 7 7 7"/>
+        </svg>
+      </button>
+    </header>
+
+    <div class="brand-rule"></div>
+
+    <div class="section-label">YOUR LIBRARY</div>
+    <nav class="navigation-list" aria-label="Workspaces">
+      <button class="navigation-item" type="button" data-page="Home"
+              aria-current="page">
+        <span class="navigation-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24"><path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z"/></svg>
+        </span>
+        <span class="navigation-label">Home</span>
+        <span class="active-indicator" aria-hidden="true"></span>
+      </button>
+      <button class="navigation-item" type="button" data-page="Music">
+        <span class="navigation-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>
+        </span>
+        <span class="navigation-label">Music</span>
+        <span class="active-indicator" aria-hidden="true"></span>
+      </button>
+      <button class="navigation-item" type="button" data-page="Cinema">
+        <span class="navigation-icon" aria-hidden="true">
+          <rect x="3" y="4" width="18" height="16" rx="2"/>
+          <path d="M7 4v16M17 4v16M3 9h4m-4 6h4m10-6h4m-4 6h4"/>
+        </span>
+        <span class="navigation-label">Cinema</span>
+        <span class="active-indicator" aria-hidden="true"></span>
+      </button>
+      <button class="navigation-item" type="button" data-page="Analytics">
+        <span class="navigation-icon" aria-hidden="true">
+          <path d="M4 19V5m0 14h17"/><rect x="7" y="11" width="3" height="5" rx=".5"/>
+          <rect x="13" y="7" width="3" height="9" rx=".5"/><rect x="19" y="3" width="2" height="13" rx=".5"/>
+        </span>
+        <span class="navigation-label">Analytics</span>
+        <span class="active-indicator" aria-hidden="true"></span>
+      </button>
+    </nav>
+
+    <div class="sidebar-spacer"></div>
+
+    <div class="bottom-navigation">
+      <div class="library-status">
+        <span class="status-dot" aria-hidden="true"></span>
+        <span class="status-copy">
+          <span class="status-title">LOCAL LIBRARY</span>
+          <span class="status-detail">Your media stays yours</span>
+        </span>
+      </div>
+      <button class="navigation-item settings-item" type="button" data-page="Settings">
+        <span class="navigation-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24">
+            <circle cx="12" cy="12" r="3"/>
+            <path d="m19.4 15 .1.1 1.2 2.1-2.1 2.1-2.2-1.2-.1.1-2.4 1v2.5h-3v-2.5l-2.4-1-.1-.1-2.2 1.2-2.1-2.1L5.3 15l.1-.1-.9-2.4H2v-3h2.5l.9-2.4-.1-.1-1.2-2.1 2.1-2.1 2.2 1.2.1-.1 2.4-1V2h3v2.5l2.4 1 .1.1 2.2-1.2 2.1 2.1-1.2 2.1-.1.1.9 2.4H22v3h-2.5z"/>
+          </svg>
+        </span>
+        <span class="navigation-label">Settings</span>
+        <span class="active-indicator" aria-hidden="true"></span>
+      </button>
+      <button class="command-button" id="commandButton" type="button">
+        <span class="command-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 5 5"/></svg>
+        </span>
+        <span class="command-copy">Command Center</span>
+        <kbd>Ctrl K</kbd>
+      </button>
+    </div>
+  </aside>
+</body>
+</html>

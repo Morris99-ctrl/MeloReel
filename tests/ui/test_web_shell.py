@@ -1,0 +1,79 @@
+from __future__ import annotations
+
+import pytest
+
+from meloreel.ui.web_shell import HtmlNavigationBridge, HtmlNavigationPanel
+
+
+def test_html_navigation_bridge_only_emits_supported_pages() -> None:
+    bridge = HtmlNavigationBridge()
+    requested: list[str] = []
+    toggles: list[bool] = []
+    commands: list[bool] = []
+    bridge.navigation_requested.connect(requested.append)
+    bridge.toggle_requested.connect(lambda: toggles.append(True))
+    bridge.command_palette_requested.connect(lambda: commands.append(True))
+
+    bridge.navigate("Cinema")
+    bridge.navigate("https://example.com")
+    bridge.navigate("Unknown")
+    bridge.toggleSidebar()
+    bridge.openCommandPalette()
+
+    assert requested == ["Cinema"]
+    assert toggles == [True]
+    assert commands == [True]
+
+
+@pytest.mark.ui
+def test_html_navigation_panel_loads_bundled_local_assets(qtbot) -> None:
+    panel = HtmlNavigationPanel()
+    qtbot.addWidget(panel)
+
+    assert panel.html_path.is_file()
+    html_source = panel.html_path.read_text(encoding="utf-8")
+    assert "Content-Security-Policy" in html_source
+    assert "qrc:///qtwebchannel/qwebchannel.js" in html_source
+    assert "https://" not in html_source
+    assert (panel.html_path.parent / "tokens.css").is_file()
+    assert (panel.html_path.parent / "shell.css").is_file()
+    assert (panel.html_path.parent / "shell.js").is_file()
+    assert panel.url().isLocalFile()
+
+    qtbot.waitUntil(lambda: panel.is_loaded, timeout=15000)
+
+    assert panel.active_page == "Home"
+    assert panel.width() == 220
+
+    requested: list[str] = []
+    panel.navigation_requested.connect(requested.append)
+
+    bridge_state = {"ready": False}
+
+    def check_bridge() -> None:
+        panel.page().runJavaScript(
+            'document.documentElement.dataset.bridgeReady === "true"',
+            lambda ready: bridge_state.update(ready=bool(ready)),
+        )
+
+    qtbot.waitUntil(
+        lambda: (check_bridge(), bridge_state["ready"])[1],
+        timeout=10000,
+    )
+    panel.page().runJavaScript(
+        'document.querySelector(\'[data-page="Cinema"]\').click()'
+    )
+    qtbot.waitUntil(lambda: requested == ["Cinema"], timeout=5000)
+
+    panel.request_navigation("Not a page")
+    assert requested == ["Cinema"]
+
+    panel.set_active_page("Music")
+    panel.set_collapsed(True)
+
+    assert panel.active_page == "Music"
+    assert panel.collapsed is True
+    assert panel.width() == 68
+
+    panel.set_collapsed(False)
+    assert panel.width() == 220

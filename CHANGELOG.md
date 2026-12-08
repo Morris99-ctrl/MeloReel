@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Introduce a locally bundled HTML/CSS/JavaScript navigation shell hosted by Qt WebEngine.
+- Connect shell navigation, sidebar density and the existing Command Center through a restricted Qt WebChannel bridge with page-name validation.
+- Keep all web assets local and block web-shell access to remote resources; retain native workspace pages and existing Python services during incremental UI migration.
+- Extend Windows packaging to include and verify the Qt WebEngine helper process, browser resources and local shell assets.
 - Persist external SRT subtitle appearance preferences across player sessions and movies using the existing local SQLite settings table.
 - Automatically restore text size, placement, text and background colours, background opacity, outline and shadow; **Reset style** clears the saved choices.
 - Validate stored appearance values and safely fall back to defaults when settings are missing or malformed, without a schema migration.

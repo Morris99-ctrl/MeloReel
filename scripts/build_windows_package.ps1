@@ -74,6 +74,21 @@ try {
         throw "Qt's FFmpeg multimedia plugin was not bundled."
     }
 
+    $webShellAsset = Get-ChildItem -Path $applicationDirectory -Filter "shell.html" -File -Recurse | Select-Object -First 1
+    if ($null -eq $webShellAsset) {
+        throw "The bundled HTML navigation shell is missing."
+    }
+
+    $webEngineProcess = Get-ChildItem -Path $applicationDirectory -Filter "QtWebEngineProcess.exe" -File -Recurse | Select-Object -First 1
+    if ($null -eq $webEngineProcess) {
+        throw "Qt WebEngine's helper process was not bundled."
+    }
+
+    $webEngineResources = Get-ChildItem -Path $applicationDirectory -Filter "qtwebengine_resources.pak" -File -Recurse | Select-Object -First 1
+    if ($null -eq $webEngineResources) {
+        throw "Qt WebEngine's browser resources were not bundled."
+    }
+
     foreach ($library in @("avcodec", "avformat", "avutil", "swresample", "swscale")) {
         $found = Get-ChildItem -Path $applicationDirectory -Filter "$library*.dll" -File -Recurse |
             Select-Object -First 1

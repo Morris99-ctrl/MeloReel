@@ -35,8 +35,8 @@ def test_main_window_uses_live_home_dashboard(qtbot, tmp_path: Path) -> None:
             )
         )
 
-    qtbot.mouseClick(window.navigation_buttons["Music"], Qt.MouseButton.LeftButton)
-    qtbot.mouseClick(window.navigation_buttons["Home"], Qt.MouseButton.LeftButton)
+    window.navigation_panel.request_navigation("Music")
+    window.navigation_panel.request_navigation("Home")
 
     assert window.home_page.metric_values["movies"].text() == "1"
     assert window.home_page.recent_movies_table.rowCount() == 1
