@@ -17,6 +17,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from meloreel.ui.theme import apply_workspace_theme
 from meloreel.dashboard.service import HomeDashboardData, HomeDashboardService
 from meloreel.database.connection import Database
 
@@ -178,40 +179,7 @@ class HomeDashboardPage(QWidget):
         return panel
 
     def _apply_styles(self) -> None:
-        self.setStyleSheet(
-            """
-            QWidget { background: #101318; color: #F2F4F7; }
-            QLabel#homeEyebrow, QLabel#homeMetricCaption, QLabel#homeSectionHeading {
-                color: #8D98A8; font-size: 9px; font-weight: 700; letter-spacing: 1.0px;
-            }
-            QLabel#homeTitle { color: #FFFFFF; font-size: 28px; font-weight: 700; }
-            QLabel#homeSubtitle, QLabel#homeFolderSummary, QLabel#homeEmptyState {
-                color: #A5AFBC; font-size: 11px;
-            }
-            QFrame#homeMetricCard, QFrame#homePanel {
-                background: #191F28; border: 1px solid #2A3340; border-radius: 9px;
-            }
-            QLabel#homeMetricValue { color: #63D6B0; font-size: 21px; font-weight: 700; }
-            QTableWidget {
-                background: #141920; alternate-background-color: #191F28;
-                gridline-color: #2A3340; border: none; font-size: 10px;
-            }
-            QHeaderView::section {
-                background: #202833; color: #AEB7C4; padding: 6px;
-                border: none; font-size: 8px; font-weight: 700;
-            }
-            QTableWidget::item { padding: 5px; }
-            QPushButton {
-                background: #202833; color: #DCE3EB; border: 1px solid #34404F;
-                border-radius: 6px; padding: 7px 10px; font-size: 10px;
-            }
-            QPushButton:hover { background: #2A3745; color: #FFFFFF; }
-            QPushButton#refreshDashboardButton {
-                background: #63D6B0; color: #101318; border: none; font-weight: 700;
-            }
-            QLabel#homeEmptyState { color: #758193; }
-            """
-        )
+        apply_workspace_theme(self, "home")
 
     def refresh(self) -> HomeDashboardData:
         """Refresh collection counts and all recent activity lists."""
