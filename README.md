@@ -43,6 +43,7 @@ The library scanner registers folders, extracts embedded metadata, normalises ex
 - [x] Embedded subtitle-track selection and external SRT subtitle overlay
 - [x] Durable watch sessions, viewing progress and crash recovery
 - [x] Local Cinema recommendations based on ratings, genres and watch history
+- [x] Custom Cinema collections with editable descriptions, ordered membership and in-collection search
 
 ## Requirements
 

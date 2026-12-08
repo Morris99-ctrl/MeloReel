@@ -21,6 +21,9 @@ def test_cinema_page_exposes_library_and_watch_controls(qtbot, tmp_path: Path) -
         assert page.movies_table.columnCount() == 8
         assert page.history_button.isEnabled()
         assert page.recommendations_button.isEnabled()
+        assert page.collection_combo.currentData() is None
+        assert page.manage_collections_button.isEnabled()
+        assert page.add_to_collection_button.isEnabled() is False
         assert page.play_button.isEnabled() is False
     finally:
         page.shutdown()
@@ -215,6 +218,126 @@ def test_recommendations_dialog_opens_movie_and_resets_browse_filters(
         assert page.year_combo.currentData() is None
         assert page.search_input.text() == ""
         assert page.status_label.text() == "Recommendation selected: Drama Discovery"
+    finally:
+        page.shutdown()
+        database.close()
+
+
+
+@pytest.mark.ui
+def test_cinema_collection_search_reorder_and_remove_controls(
+    qtbot, tmp_path: Path, monkeypatch,
+) -> None:
+    from PySide6.QtCore import Qt
+    from PySide6.QtWidgets import QInputDialog
+
+    root = tmp_path / "Movies"
+    root.mkdir()
+    (root / "Alpha (2020).mp4").write_bytes(b"alpha")
+    (root / "Bravo (2021).mkv").write_bytes(b"bravo")
+    database = Database.from_path(tmp_path / "meloreel.db")
+    database.initialize()
+    library = MovieLibraryService(database, tmp_path / "artwork" / "movies")
+    location_id = library.add_location(root)
+    library.scan_location(location_id)
+    movies = {movie.title: movie.id for movie in library.list_movies(location_id=location_id)}
+
+    page = CinemaLibraryPage(database, tmp_path / "artwork")
+    qtbot.addWidget(page)
+    page.show()
+    try:
+        collection_id = page.collection_service.create_collection("Road Trip")
+        page.collection_service.add_movie(collection_id, movies["Alpha"])
+        page.collection_service.add_movie(collection_id, movies["Bravo"])
+        page._refresh_collections()
+        page.collection_combo.setCurrentIndex(page.collection_combo.findData(collection_id))
+
+        assert page.sort_combo.currentData() == "collection_order"
+        assert [
+            page.movies_table.item(row, 0).text()
+            for row in range(page.movies_table.rowCount())
+        ] == ["Alpha", "Bravo"]
+
+        page.search_input.setText("Bravo")
+        assert page.movies_table.rowCount() == 1
+        assert page.movies_table.item(0, 0).text() == "Bravo"
+        page.search_input.clear()
+
+        page.movies_table.selectRow(1)
+        assert page.move_collection_up_button.isEnabled()
+        qtbot.mouseClick(page.move_collection_up_button, Qt.MouseButton.LeftButton)
+        assert [
+            page.movies_table.item(row, 0).text()
+            for row in range(page.movies_table.rowCount())
+        ] == ["Bravo", "Alpha"]
+
+        page.movies_table.selectRow(0)
+        assert page.remove_from_collection_button.isEnabled()
+        qtbot.mouseClick(page.remove_from_collection_button, Qt.MouseButton.LeftButton)
+        assert [
+            page.movies_table.item(row, 0).text()
+            for row in range(page.movies_table.rowCount())
+        ] == ["Alpha"]
+        assert page.collection_service.contains_movie(collection_id, movies["Alpha"])
+        assert not page.collection_service.contains_movie(collection_id, movies["Bravo"])
+
+        page.collection_combo.setCurrentIndex(page.collection_combo.findData(None))
+        page.movies_table.selectRow(1)
+        monkeypatch.setattr(QInputDialog, "getItem", lambda *args, **kwargs: ("Road Trip", True))
+        qtbot.mouseClick(page.add_to_collection_button, Qt.MouseButton.LeftButton)
+        assert page.collection_service.contains_movie(collection_id, movies["Bravo"])
+
+        page.collection_combo.setCurrentIndex(page.collection_combo.findData(collection_id))
+        assert [
+            page.movies_table.item(row, 0).text()
+            for row in range(page.movies_table.rowCount())
+        ] == ["Alpha", "Bravo"]
+    finally:
+        page.shutdown()
+        database.close()
+
+
+@pytest.mark.ui
+def test_manage_collections_dialog_creates_collection_with_description(
+    qtbot, tmp_path: Path, monkeypatch,
+) -> None:
+    from PySide6.QtCore import Qt
+    from PySide6.QtWidgets import QDialog, QInputDialog, QPushButton
+
+    root = tmp_path / "Movies"
+    root.mkdir()
+    (root / "Arrival (2016).mkv").write_bytes(b"movie")
+    database = Database.from_path(tmp_path / "meloreel.db")
+    database.initialize()
+    library = MovieLibraryService(database, tmp_path / "artwork" / "movies")
+    library.scan_location(library.add_location(root))
+
+    page = CinemaLibraryPage(database, tmp_path / "artwork")
+    qtbot.addWidget(page)
+    page.show()
+    try:
+        monkeypatch.setattr(QInputDialog, "getText", lambda *args, **kwargs: ("Weekend Picks", True))
+        monkeypatch.setattr(
+            QInputDialog,
+            "getMultiLineText",
+            lambda *args, **kwargs: ("Films for Friday", True),
+        )
+
+        def run_manager(dialog):
+            new_button = dialog.findChild(QPushButton, "newMovieCollectionButton")
+            assert new_button is not None
+            new_button.click()
+            dialog.accept()
+            return QDialog.DialogCode.Accepted
+
+        monkeypatch.setattr(QDialog, "exec", run_manager)
+        qtbot.mouseClick(page.manage_collections_button, Qt.MouseButton.LeftButton)
+
+        collections = page.collection_service.list_collections()
+        assert len(collections) == 1
+        assert collections[0].name == "Weekend Picks"
+        assert collections[0].description == "Films for Friday"
+        assert page.collection_combo.findData(collections[0].id) >= 0
     finally:
         page.shutdown()
         database.close()

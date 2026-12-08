@@ -29,6 +29,7 @@ from PySide6.QtWidgets import (
 )
 
 from meloreel.cinema.library import MovieLibraryService, MovieListItem, MovieScanProgress, MovieScanResult
+from meloreel.cinema.collections import MovieCollectionService
 from meloreel.cinema.recommendations import MovieRecommendationService
 from meloreel.cinema.watch_history import MovieWatchService
 from meloreel.database.connection import Database
@@ -52,6 +53,7 @@ class CinemaLibraryPage(QWidget):
         super().__init__(parent)
         self.database = database
         self.service = MovieLibraryService(database, artwork_directory / "movies")
+        self.collection_service = MovieCollectionService(database)
         self.watch_service = MovieWatchService(database)
         self.recommendation_service = MovieRecommendationService(database)
         recovered = self.watch_service.recover_interrupted_sessions()
@@ -136,6 +138,7 @@ class CinemaLibraryPage(QWidget):
         self.sort_combo.addItem("Most watched", "most_watched")
         self.sort_combo.addItem("Highest rated", "highest_rated")
         self.sort_combo.addItem("Release year", "year")
+        self.sort_combo.addItem("Collection order", "collection_order")
         self.sort_combo.currentIndexChanged.connect(self._refresh_movies)
         filters.addWidget(self.search_input, 1)
         filters.addWidget(self.filter_combo)
@@ -143,6 +146,35 @@ class CinemaLibraryPage(QWidget):
         filters.addWidget(self.year_combo)
         filters.addWidget(self.sort_combo)
         root.addLayout(filters)
+
+        collection_bar = QHBoxLayout()
+        self.collection_combo = QComboBox(self)
+        self.collection_combo.setObjectName("movieCollectionCombo")
+        self.collection_combo.setMinimumWidth(190)
+        self.collection_combo.currentIndexChanged.connect(self._on_collection_changed)
+        self.manage_collections_button = QPushButton("Manage collections")
+        self.manage_collections_button.setObjectName("manageMovieCollectionsButton")
+        self.manage_collections_button.clicked.connect(self._manage_collections)
+        self.add_to_collection_button = QPushButton("Add selected")
+        self.add_to_collection_button.setObjectName("addMovieToCollectionButton")
+        self.add_to_collection_button.clicked.connect(self._add_selected_to_collection)
+        self.remove_from_collection_button = QPushButton("Remove selected")
+        self.remove_from_collection_button.setObjectName("removeMovieFromCollectionButton")
+        self.remove_from_collection_button.clicked.connect(self._remove_selected_from_collection)
+        self.move_collection_up_button = QPushButton("Move up")
+        self.move_collection_up_button.setObjectName("moveCollectionMovieUpButton")
+        self.move_collection_up_button.clicked.connect(lambda: self._move_selected_collection_movie(-1))
+        self.move_collection_down_button = QPushButton("Move down")
+        self.move_collection_down_button.setObjectName("moveCollectionMovieDownButton")
+        self.move_collection_down_button.clicked.connect(lambda: self._move_selected_collection_movie(1))
+        collection_bar.addWidget(QLabel("Collection"))
+        collection_bar.addWidget(self.collection_combo, 1)
+        collection_bar.addWidget(self.manage_collections_button)
+        collection_bar.addWidget(self.add_to_collection_button)
+        collection_bar.addWidget(self.remove_from_collection_button)
+        collection_bar.addWidget(self.move_collection_up_button)
+        collection_bar.addWidget(self.move_collection_down_button)
+        root.addLayout(collection_bar)
 
         self.stats_label = QLabel("")
         self.stats_label.setObjectName("movieStatsLabel")
@@ -284,6 +316,44 @@ class CinemaLibraryPage(QWidget):
             self.location_combo.currentData() is not None and self._active_worker is None
         )
         self._refresh_filter_options()
+        self._refresh_collections()
+
+    def _refresh_collections(self, preferred_id: int | None = None) -> None:
+        current_id = preferred_id if preferred_id is not None else self.collection_combo.currentData()
+        collections = self.collection_service.list_collections()
+        self.collection_combo.blockSignals(True)
+        self.collection_combo.clear()
+        self.collection_combo.addItem("All movies", None)
+        for collection in collections:
+            self.collection_combo.addItem(
+                f"{collection.name} ({collection.movie_count})", collection.id
+            )
+        if current_id is not None:
+            index = self.collection_combo.findData(current_id)
+            if index >= 0:
+                self.collection_combo.setCurrentIndex(index)
+        self.collection_combo.blockSignals(False)
+        if self.collection_combo.currentData() is None and self.sort_combo.currentData() == "collection_order":
+            self.sort_combo.blockSignals(True)
+            self.sort_combo.setCurrentIndex(self.sort_combo.findData("title"))
+            self.sort_combo.blockSignals(False)
+        self._update_collection_controls()
+
+    def _on_collection_changed(self, *_args) -> None:
+        selected_collection = self.collection_combo.currentData()
+        current_sort = self.sort_combo.currentData()
+        if selected_collection is not None and current_sort == "title":
+            target_sort = "collection_order"
+        elif selected_collection is None and current_sort == "collection_order":
+            target_sort = "title"
+        else:
+            target_sort = current_sort
+        self.sort_combo.blockSignals(True)
+        index = self.sort_combo.findData(target_sort)
+        if index >= 0:
+            self.sort_combo.setCurrentIndex(index)
+        self.sort_combo.blockSignals(False)
+        self._refresh_movies()
 
     def _refresh_filter_options(self) -> None:
         location_id = self.location_combo.currentData()
@@ -328,6 +398,10 @@ class CinemaLibraryPage(QWidget):
             genre=str(genre_value) if genre_value else None,
             year=int(year_value) if year_value is not None else None,
             sort_by=sort_by,
+            collection_id=(
+                int(self.collection_combo.currentData())
+                if self.collection_combo.currentData() is not None else None
+            ),
         )
         stats = self.service.get_statistics(location_id=selected_location)
         total_watched = (
@@ -396,6 +470,218 @@ class CinemaLibraryPage(QWidget):
     def _selection_changed(self) -> None:
         movie_id = self._selected_movie_id()
         self._show_movie_details(self._movies.get(movie_id) if movie_id is not None else None)
+        self._update_collection_controls()
+
+    def _update_collection_controls(self) -> None:
+        selected = self._selected_movie_id() is not None
+        collection_id = self.collection_combo.currentData()
+        row = self.movies_table.currentRow()
+        in_collection = collection_id is not None
+        unfiltered_view = (
+            not self.search_input.text().strip()
+            and self.filter_combo.currentData() == "all"
+            and self.genre_combo.currentData() is None
+            and self.year_combo.currentData() is None
+            and self.location_combo.currentData() is None
+        )
+        ordered_view = (
+            in_collection
+            and self.sort_combo.currentData() == "collection_order"
+            and unfiltered_view
+        )
+        self.add_to_collection_button.setEnabled(selected)
+        self.remove_from_collection_button.setEnabled(selected and in_collection)
+        self.move_collection_up_button.setToolTip(
+            "Clear search and other filters to reorder the complete collection."
+            if in_collection and not unfiltered_view else "Move the selected movie up."
+        )
+        self.move_collection_down_button.setToolTip(
+            "Clear search and other filters to reorder the complete collection."
+            if in_collection and not unfiltered_view else "Move the selected movie down."
+        )
+        self.move_collection_up_button.setEnabled(ordered_view and selected and row > 0)
+        self.move_collection_down_button.setEnabled(
+            ordered_view and selected and row >= 0 and row < self.movies_table.rowCount() - 1
+        )
+
+    def _add_selected_to_collection(self) -> None:
+        movie_id = self._selected_movie_id()
+        movie = self._movies.get(movie_id) if movie_id is not None else None
+        if movie is None:
+            return
+        collections = self.collection_service.list_collections()
+        available = [
+            collection for collection in collections
+            if not self.collection_service.contains_movie(collection.id, movie.id)
+        ]
+        if not available:
+            if not collections:
+                QMessageBox.information(
+                    self, "Create a collection",
+                    "Create a movie collection before adding titles to it.",
+                )
+                self._manage_collections()
+            else:
+                self.status_label.setText("This movie is already in every collection.")
+            return
+        names = [item.name for item in available]
+        name, accepted = QInputDialog.getItem(
+            self, "Add movie to collection", "Choose a collection:", names, 0, False
+        )
+        if not accepted:
+            return
+        target = next(item for item in available if item.name == name)
+        try:
+            self.collection_service.add_movie(target.id, movie.id)
+        except ValueError as exc:
+            QMessageBox.warning(self, "Could not add movie", str(exc))
+            return
+        self._refresh_collections()
+        self.status_label.setText(f'Added "{movie.title}" to {target.name}.')
+        if self.collection_combo.currentData() == target.id:
+            self._refresh_movies()
+
+    def _remove_selected_from_collection(self) -> None:
+        movie_id = self._selected_movie_id()
+        collection_id = self.collection_combo.currentData()
+        movie = self._movies.get(movie_id) if movie_id is not None else None
+        if movie is None or collection_id is None:
+            return
+        collection_name = self.collection_combo.currentText().rsplit(" (", 1)[0]
+        if self.collection_service.remove_movie(int(collection_id), movie.id):
+            self._refresh_collections(preferred_id=int(collection_id))
+            self._refresh_movies()
+            self.status_label.setText(f'Removed "{movie.title}" from {collection_name}.')
+
+    def _move_selected_collection_movie(self, direction: int) -> None:
+        movie_id = self._selected_movie_id()
+        collection_id = self.collection_combo.currentData()
+        if movie_id is None or collection_id is None:
+            return
+        if self.collection_service.move_movie(int(collection_id), movie_id, direction):
+            self._refresh_movies()
+
+    def _manage_collections(self) -> None:
+        dialog = QDialog(self)
+        dialog.setObjectName("manageMovieCollectionsDialog")
+        dialog.setWindowTitle("Manage movie collections")
+        dialog.resize(540, 390)
+        layout = QVBoxLayout(dialog)
+        collection_list = QListWidget(dialog)
+        collection_list.setObjectName("managedMovieCollectionsList")
+        layout.addWidget(collection_list, 1)
+
+        actions = QHBoxLayout()
+        new_button = QPushButton("New collection")
+        rename_button = QPushButton("Rename / edit")
+        delete_button = QPushButton("Delete")
+        close_button = QPushButton("Close")
+        new_button.setObjectName("newMovieCollectionButton")
+        rename_button.setObjectName("renameMovieCollectionButton")
+        delete_button.setObjectName("deleteMovieCollectionButton")
+        actions.addWidget(new_button)
+        actions.addWidget(rename_button)
+        actions.addWidget(delete_button)
+        actions.addStretch(1)
+        actions.addWidget(close_button)
+        layout.addLayout(actions)
+
+        def refill(preferred_id: int | None = None) -> None:
+            old_id = preferred_id
+            if old_id is None and collection_list.currentItem() is not None:
+                old_id = collection_list.currentItem().data(Qt.ItemDataRole.UserRole)
+            collection_list.clear()
+            for info in self.collection_service.list_collections():
+                item = QListWidgetItem(f"{info.name}  ·  {info.movie_count} movies")
+                item.setData(Qt.ItemDataRole.UserRole, info.id)
+                item.setToolTip(info.description or info.name)
+                collection_list.addItem(item)
+                if info.id == old_id:
+                    collection_list.setCurrentItem(item)
+            has_selection = collection_list.currentItem() is not None
+            rename_button.setEnabled(has_selection)
+            delete_button.setEnabled(has_selection)
+
+        def create_collection() -> None:
+            name, accepted = QInputDialog.getText(
+                dialog, "New collection", "Collection name:"
+            )
+            if not accepted:
+                return
+            description, desc_accepted = QInputDialog.getMultiLineText(
+                dialog, "Collection description", "Description (optional):"
+            )
+            if not desc_accepted:
+                return
+            try:
+                collection_id = self.collection_service.create_collection(name, description)
+            except ValueError as exc:
+                QMessageBox.warning(dialog, "Could not create collection", str(exc))
+                return
+            refill(collection_id)
+
+        def rename_collection() -> None:
+            current = collection_list.currentItem()
+            if current is None:
+                return
+            collection_id = int(current.data(Qt.ItemDataRole.UserRole))
+            info = next(
+                (item for item in self.collection_service.list_collections() if item.id == collection_id),
+                None,
+            )
+            if info is None:
+                refill()
+                return
+            name, accepted = QInputDialog.getText(
+                dialog, "Edit collection", "Collection name:", text=info.name
+            )
+            if not accepted:
+                return
+            description, desc_accepted = QInputDialog.getMultiLineText(
+                dialog, "Edit collection description", "Description (optional):",
+                info.description or "",
+            )
+            if not desc_accepted:
+                return
+            try:
+                self.collection_service.update_collection(collection_id, name, description)
+            except ValueError as exc:
+                QMessageBox.warning(dialog, "Could not update collection", str(exc))
+                return
+            refill(collection_id)
+
+        def delete_collection() -> None:
+            current = collection_list.currentItem()
+            if current is None:
+                return
+            collection_id = int(current.data(Qt.ItemDataRole.UserRole))
+            name = current.text().rsplit("  ·  ", 1)[0]
+            answer = QMessageBox.question(
+                dialog, "Delete collection",
+                f'Delete "{name}" and its movie memberships? Original movie files will not be affected.',
+                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                QMessageBox.StandardButton.No,
+            )
+            if answer != QMessageBox.StandardButton.Yes:
+                return
+            self.collection_service.delete_collection(collection_id)
+            refill()
+
+        new_button.clicked.connect(create_collection)
+        rename_button.clicked.connect(rename_collection)
+        delete_button.clicked.connect(delete_collection)
+        close_button.clicked.connect(dialog.accept)
+        def update_buttons() -> None:
+            has_selection = collection_list.currentItem() is not None
+            rename_button.setEnabled(has_selection)
+            delete_button.setEnabled(has_selection)
+
+        collection_list.currentRowChanged.connect(lambda _row: update_buttons())
+        refill()
+        dialog.exec()
+        selected_id = self.collection_combo.currentData()
+        self._refresh_collections(preferred_id=int(selected_id) if selected_id is not None else None)
+        self._refresh_movies()
 
     def _show_movie_details(self, movie: MovieListItem | None) -> None:
         enabled = movie is not None
@@ -683,6 +969,7 @@ class CinemaLibraryPage(QWidget):
             (self.genre_combo, None),
             (self.year_combo, None),
             (self.sort_combo, "title"),
+            (self.collection_combo, None),
         ):
             combo.blockSignals(True)
             index = combo.findData(value)

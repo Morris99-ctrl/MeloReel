@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Add persistent Cinema collections with custom names and descriptions.
+- Add and remove movie memberships independently of watchlist and watched state.
+- Persist collection order with move-up and move-down controls, and support search within a selected collection.
+- Add a versioned SQLite migration for movie collections while preserving existing movie and watch-history records.
+
 - Add local Cinema recommendations ranked from personal ratings, genres and watch-session history.
 - Explain recommendation matches and offer direct navigation to suggested movies.
 - Exclude watched, partially watched and unavailable movies while retaining watchlist suggestions when no preference profile exists.
