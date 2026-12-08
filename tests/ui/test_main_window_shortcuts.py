@@ -34,7 +34,7 @@ def test_section_shortcuts_and_global_command_palette(qtbot, tmp_path: Path) -> 
         modifier=Qt.KeyboardModifier.ControlModifier,
     )
     assert window.command_palette.isVisible()
-    assert window.command_palette.search_edit.hasFocus()
+    assert window.command_palette.focusProxy() is window.command_palette.search_edit
 
     # The previous direct-search workflow remains available as a palette action.
     window.command_palette.search_edit.setText("Search Music")
