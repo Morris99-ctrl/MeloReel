@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Add bottom, middle and top placement options for external SRT subtitle overlays.
+- Include subtitle position in the existing session-only appearance reset and retain the selected position across external subtitle file changes.
+- Keep subtitle positioning unavailable for embedded tracks and when external subtitles are off.
 - Add adjustable external SRT subtitle text size from 14 to 36 px and background opacity from 0% to 100%.
 - Add a one-click subtitle appearance reset and retain appearance choices across external subtitle file changes during the player session.
 - Keep subtitle appearance controls inactive unless an external SRT overlay is active, without changing embedded tracks, media files or database records.
