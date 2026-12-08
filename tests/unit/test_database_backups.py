@@ -1,5 +1,6 @@
-from datetime import UTC, timedelta
+from datetime import timedelta
 from pathlib import Path
+import sqlite3
 
 import pytest
 
@@ -215,6 +216,26 @@ def test_restore_failure_recovers_the_before_restore_database(
         ]
         assert len(safety) == 1
         assert service.verify_backup(safety[0].path).is_valid
+    finally:
+        database.close()
+
+def test_verification_checks_tables_required_by_the_declared_revision(
+    tmp_path: Path,
+) -> None:
+    database, service = make_service(tmp_path)
+    try:
+        backup = service.create_backup()
+        connection = sqlite3.connect(str(backup.path))
+        try:
+            connection.execute("DROP TABLE movie_collection_items")
+            connection.commit()
+        finally:
+            connection.close()
+
+        verification = service.verify_backup(backup.path)
+        assert not verification.is_valid
+        assert verification.schema_revision == "0003_movie_collections"
+        assert "movie_collection_items" in verification.message
     finally:
         database.close()
 
