@@ -376,6 +376,7 @@ class MainWindow(QMainWindow):
                 location_index = self.music_page.location_combo.findData(entry.location_id)
                 if location_index >= 0:
                     self.music_page.location_combo.setCurrentIndex(location_index)
+            self.music_page._reset_browse_filters()
             self.music_page.search_edit.setText(entry.title)
             target_tab = (
                 self.music_page._artists_tab_index
@@ -407,6 +408,12 @@ class MainWindow(QMainWindow):
 
         if entry.kind == "collection" and entry.entity_id is not None:
             self._show_page("Cinema")
+            self.cinema_page.search_input.clear()
+            all_filter_index = self.cinema_page.filter_combo.findData("all")
+            if all_filter_index >= 0:
+                self.cinema_page.filter_combo.setCurrentIndex(all_filter_index)
+            self.cinema_page.genre_combo.setCurrentIndex(0)
+            self.cinema_page.year_combo.setCurrentIndex(0)
             index = self.cinema_page.collection_combo.findData(entry.entity_id)
             if index >= 0:
                 self.cinema_page.collection_combo.setCurrentIndex(index)
