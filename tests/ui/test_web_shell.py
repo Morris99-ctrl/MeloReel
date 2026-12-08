@@ -85,10 +85,18 @@ def test_html_navigation_panel_loads_bundled_local_assets(qtbot) -> None:
     panel.request_navigation("Not a page")
     assert requested == ["Cinema", "Studio"]
 
-    panel.set_active_page("Music")
+    panel.page().runJavaScript(
+        'document.querySelector(\'[data-page="Studio"]\').click()'
+    )
+    qtbot.waitUntil(
+        lambda: requested == ["Cinema", "Studio", "Studio"],
+        timeout=5000,
+    )
+
+    panel.set_active_page("Studio")
     panel.set_collapsed(True)
 
-    assert panel.active_page == "Music"
+    assert panel.active_page == "Studio"
     assert panel.collapsed is True
     assert panel.width() == 68
 

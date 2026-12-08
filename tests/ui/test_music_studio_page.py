@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import pytest
+from PySide6.QtWebEngineCore import QWebEngineSettings
 
 from meloreel.ui.studio.page import MusicStudioBridge, MusicStudioPage
 
@@ -40,13 +41,26 @@ def test_music_studio_page_loads_bundled_local_assets_and_restricted_bridge(qtbo
     javascript = (page.html_path.parent / "studio.js").read_text(encoding="utf-8")
     stylesheet = (page.html_path.parent / "studio.css").read_text(encoding="utf-8")
     assert "Content-Security-Policy" in html
+    assert page.settings().testAttribute(
+        QWebEngineSettings.WebAttribute.LocalContentCanAccessRemoteUrls
+    ) is False
+    assert page.settings().testAttribute(
+        QWebEngineSettings.WebAttribute.JavascriptCanOpenWindows
+    ) is False
     assert "media-src 'self' blob:" in html
     assert "https://" not in html
+    assert "http://" not in html
+    assert "https://" not in javascript
+    assert "http://" not in javascript
     assert "URL.revokeObjectURL" in javascript
     assert "pointercancel" in javascript
     assert "setInterval(scheduleSynth, 25)" in javascript
+    assert "function scheduleRenderFrame()" in javascript
+    assert javascript.count("window.requestAnimationFrame(renderFrame)") == 1
     assert "DynamicsCompressor" in javascript
     assert "https://" not in stylesheet
+    assert "http://" not in stylesheet
+    assert "http://" not in stylesheet
 
     qtbot.waitUntil(lambda: page.is_loaded, timeout=15000)
 
@@ -72,4 +86,4 @@ def test_music_studio_page_loads_bundled_local_assets_and_restricted_bridge(qtbo
     page.bridge.navigate("Unknown")
     assert requested == ["Music"]
 
-    page.pause()
+    page.shutdown()

@@ -60,6 +60,7 @@
     stepIndex: 0,
     nextStepTime: 0,
     schedulerId: null,
+    renderFrameId: null,
     shutdown: false
   };
 
@@ -171,6 +172,15 @@
     playButton.textContent = state.isPlaying ? "PAUSE" : "PLAY";
     playButton.setAttribute("aria-pressed", String(state.isPlaying));
     updateDspStatus(state.isPlaying);
+    if (state.isPlaying) {
+      scheduleRenderFrame();
+    } else {
+      if (state.renderFrameId !== null) {
+        window.cancelAnimationFrame(state.renderFrameId);
+        state.renderFrameId = null;
+      }
+      renderMeters();
+    }
   }
 
   function stopScheduler() {
@@ -218,12 +228,12 @@
   }
 
   async function togglePlayback() {
-    if (!bridgeState.bridge) {
-      setStatus("The Studio connection is still starting. Try again shortly.", true);
-      return;
-    }
     if (state.isPlaying) {
       pausePlayback();
+      return;
+    }
+    if (!bridgeState.bridge) {
+      setStatus("The Studio connection is still starting. Try again shortly.", true);
       return;
     }
 
@@ -576,31 +586,53 @@
     label.textContent = db <= -47 ? "−∞ dB" : db.toFixed(0) + " dB";
   }
 
-  function renderFrame() {
-    if (state.isPlaying) {
-      if (state.mode === "synth" && state.audioContext) {
-        const patch = patches[state.activePatch];
-        state.elapsedSec = Math.max(0, state.audioContext.currentTime - state.synthStartTime);
-        if (state.elapsedSec >= patch.duration) {
-          selectSynthPatch(state.activePatch + 1);
-        } else {
-          updateProgressUI(state.elapsedSec, patch.duration);
-        }
-      } else if (state.mode === "file" && Number.isFinite(mediaElement.duration)) {
-        state.elapsedSec = mediaElement.currentTime;
-        updateProgressUI(state.elapsedSec, mediaElement.duration);
-      }
-    }
-
+  function renderMeters() {
     renderVuChannel(state.analyserLeft, leftBuffer, leftSegments, byId("dbLeft"));
     renderVuChannel(state.analyserRight, rightBuffer, rightSegments, byId("dbRight"));
-    if (!state.shutdown) window.requestAnimationFrame(renderFrame);
+  }
+
+  function scheduleRenderFrame() {
+    if (state.renderFrameId === null && !state.shutdown) {
+      state.renderFrameId = window.requestAnimationFrame(renderFrame);
+    }
+  }
+
+  function renderFrame() {
+    state.renderFrameId = null;
+    if (!state.isPlaying) {
+      renderMeters();
+      return;
+    }
+
+    if (state.mode === "synth" && state.audioContext) {
+      const patch = patches[state.activePatch];
+      state.elapsedSec = Math.max(0, state.audioContext.currentTime - state.synthStartTime);
+      if (state.elapsedSec >= patch.duration) {
+        selectSynthPatch(state.activePatch + 1);
+      } else {
+        updateProgressUI(state.elapsedSec, patch.duration);
+      }
+    } else if (state.mode === "file" && Number.isFinite(mediaElement.duration)) {
+      state.elapsedSec = mediaElement.currentTime;
+      updateProgressUI(state.elapsedSec, mediaElement.duration);
+    }
+
+    renderMeters();
+    scheduleRenderFrame();
   }
 
   function connectBridge() {
-    if (!window.qt || typeof QWebChannel === "undefined") return;
+    if (!window.qt || typeof QWebChannel === "undefined") {
+      setStatus("The local Studio bridge could not be loaded.", true);
+      return;
+    }
     new QWebChannel(qt.webChannelTransport, (channel) => {
-      bridgeState.bridge = channel.objects.meloreelStudioBridge;
+      const bridge = channel.objects.meloreelStudioBridge;
+      if (!bridge) {
+        setStatus("The local Studio bridge is unavailable.", true);
+        return;
+      }
+      bridgeState.bridge = bridge;
       playButton.disabled = false;
       document.documentElement.dataset.bridgeReady = "true";
       setStatus("Choose a synth patch or load a local audio file to begin.");
@@ -736,5 +768,4 @@
     })
   });
 
-  window.requestAnimationFrame(renderFrame);
 })();
