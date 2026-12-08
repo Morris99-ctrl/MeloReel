@@ -54,7 +54,7 @@ The PyInstaller spec keeps Alembic migration source files as external bundle dat
 
 ## Runtime boundaries
 
-The standard package contains the normal application dependencies. The optional local genre-AI Python dependencies and downloaded model are not bundled. The application remains offline-first after installation and does not fetch movie metadata or media information from a remote service.
+The standard package contains the normal application dependencies. The PyInstaller spec explicitly excludes the optional local genre-AI modules (PyTorch, Transformers, PyAV, Hugging Face Hub and NumPy), even when they happen to be installed in the build environment. The downloaded model is not bundled. The application remains offline-first after installation and does not fetch movie metadata or media information from a remote service.
 
 Qt Multimedia uses its bundled FFmpeg backend and libraries, but actual media playback and codec support can still vary with the media file and codec licensing. The package CI verifies the FFmpeg plugin and required runtime DLLs are present; it cannot prove that every file in every personal library will decode correctly.
 

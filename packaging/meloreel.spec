@@ -35,7 +35,10 @@ analysis = Analysis(
     hookspath=[],
     hooksconfig={},
     runtime_hooks=[],
-    excludes=[],
+    # The regular desktop distribution intentionally omits the optional genre-AI
+    # stack. Keep builds reproducible even when the developer venv has these
+    # packages installed for source development.
+    excludes=["torch", "transformers", "av", "huggingface_hub", "numpy"],
     noarchive=False,
     optimize=0,
 )
