@@ -40,7 +40,7 @@ The library scanner registers folders, extracts embedded metadata, normalises ex
 - [x] Filename and local Kodi-style NFO metadata extraction
 - [x] Local poster discovery and content-addressed artwork caching
 - [x] Movie search, Continue Watching, watchlist and personal ratings
-- [x] Local video playback with seek, volume, fullscreen and resume
+- [x] Local video playback with seek, volume, fullscreen, resume and 0.5× to 2× speed presets
 - [x] Embedded subtitle-track selection and external SRT subtitle overlay
 - [x] Durable watch sessions, viewing progress and crash recovery
 - [x] Local Cinema recommendations based on ratings, genres and watch history
@@ -124,7 +124,7 @@ Folder roots may not overlap. Register one parent folder or its subfolders, not 
 3. It reads title/year from filenames and optional local Kodi-style `.nfo` metadata (title, year, runtime, plot and genres).
 4. It looks for local poster sidecars such as `<movie filename>-poster.jpg`, `poster.jpg`, `folder.jpg` and `cover.jpg`, then caches valid artwork inside MeloReel.
 5. Select a movie and choose **Play movie**. Playback opens in a separate video window; the persistent music player remains available and pauses while movie audio is playing.
-6. Use the player controls to seek, change volume, enter fullscreen, switch between embedded audio tracks, select embedded subtitles or load an external `.srt` subtitle file.
+6. Use the player controls to seek, change volume and playback speed, enter fullscreen, switch between embedded audio tracks, select embedded subtitles or load an external `.srt` subtitle file.
 7. The movie's last position is saved automatically. Use **Continue Watching** to find unfinished movies, with elapsed time and percentage progress. The detail panel shows the saved resume point and remaining runtime when known. Manage your watchlist, watched state and personal 0–10 rating; **Watch history** shows prior sessions.
 8. Choose **Audit Library** to inspect indexed movie files, metadata and local poster references. Review findings in the dialog or export them as CSV. The audit is read-only, does not hash video content and never edits original files.
 

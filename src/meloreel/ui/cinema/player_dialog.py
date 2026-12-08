@@ -141,9 +141,23 @@ class MoviePlayerDialog(QDialog):
         self.volume_slider.setValue(80)
         self.volume_slider.setMaximumWidth(120)
         self.volume_slider.valueChanged.connect(self.controller.set_volume)
+        self.playback_rate_combo = QComboBox()
+        self.playback_rate_combo.setObjectName("cinemaPlaybackRateCombo")
+        self.playback_rate_combo.setMinimumWidth(100)
+        for rate in (0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0):
+            self.playback_rate_combo.addItem(_format_playback_rate(rate), rate)
+        self.playback_rate_combo.setCurrentIndex(
+            self.playback_rate_combo.findData(self.controller.playback_rate)
+        )
+        self.playback_rate_combo.currentIndexChanged.connect(
+            self._playback_rate_selection_changed
+        )
         action_row.addWidget(self.play_pause_button)
         action_row.addWidget(self.stop_button)
         action_row.addStretch(1)
+        action_row.addWidget(QLabel("Speed"))
+        action_row.addWidget(self.playback_rate_combo)
+        action_row.addSpacing(12)
         action_row.addWidget(QLabel("Volume"))
         action_row.addWidget(self.volume_slider)
         controls.addLayout(action_row)
@@ -171,6 +185,7 @@ class MoviePlayerDialog(QDialog):
         self.controller.position_changed.connect(self._on_position_changed)
         self.controller.duration_changed.connect(self._on_duration_changed)
         self.controller.playback_state_changed.connect(self._on_playback_state_changed)
+        self.controller.playback_rate_changed.connect(self._on_playback_rate_changed)
         self.controller.audio_tracks_changed.connect(self._populate_audio_tracks)
         self.controller.subtitle_tracks_changed.connect(self._populate_subtitle_tracks)
         self.controller.media_loaded.connect(self._on_media_loaded)
@@ -209,6 +224,29 @@ class MoviePlayerDialog(QDialog):
 
     def _seek_to_slider(self) -> None:
         self.controller.seek(self.seek_slider.value())
+
+    def _on_playback_rate_changed(self, rate: float) -> None:
+        index = self.playback_rate_combo.findData(float(rate))
+        self.playback_rate_combo.blockSignals(True)
+        if index < 0:
+            self.playback_rate_combo.addItem(_format_playback_rate(rate), float(rate))
+            index = self.playback_rate_combo.count() - 1
+        self.playback_rate_combo.setCurrentIndex(index)
+        self.playback_rate_combo.blockSignals(False)
+
+    def _playback_rate_selection_changed(self, _index: int) -> None:
+        selected_rate = self.playback_rate_combo.currentData()
+        if selected_rate is None:
+            return
+        try:
+            self.controller.set_playback_rate(float(selected_rate))
+        except ValueError as exc:
+            self.status_label.setText(str(exc))
+            self._on_playback_rate_changed(self.controller.playback_rate)
+            return
+        self.status_label.setText(
+            f"Playback speed selected: {_format_playback_rate(self.controller.playback_rate)}"
+        )
 
     def _populate_audio_tracks(self, tracks: object) -> None:
         available_tracks = list(tracks or [])
@@ -395,6 +433,11 @@ def _audio_track_label(index: int, track: object) -> str:
     if not details:
         return f"Audio track {index + 1}"
     return f"Audio {index + 1} · " + " · ".join(details)
+
+
+def _format_playback_rate(rate: float) -> str:
+    value = f"{float(rate):.2f}".rstrip("0").rstrip(".")
+    return f"{value}×"
 
 
 def _format_time(milliseconds: int) -> str:
