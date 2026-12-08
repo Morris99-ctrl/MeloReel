@@ -2,6 +2,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
+from sqlalchemy import select
 
 from meloreel.dashboard.service import HomeDashboardService
 from meloreel.database.connection import Database
@@ -228,6 +229,52 @@ def test_listening_history_survives_unavailable_source_media(tmp_path: Path) -> 
             "Older Track",
         ]
         assert all(item.listened_seconds > 0 for item in data.recent_listening)
+    finally:
+        database.close()
+
+
+def test_recent_listening_marks_only_available_source_tracks_as_playable(
+    tmp_path: Path,
+) -> None:
+    database = make_database(tmp_path / "meloreel.db")
+    try:
+        now = seed_dashboard_data(database)
+        with database.session() as session:
+            available_id = session.scalar(
+                select(Track.id).where(Track.path == "/media/music/newer.mp3")
+            )
+            unavailable_id = session.scalar(
+                select(Track.id).where(Track.path == "/media/music/missing.mp3")
+            )
+            session.add_all(
+                [
+                    ListeningSession(
+                        track_id=available_id,
+                        track_title="Playable Again",
+                        artist_name="Example Artist",
+                        path_snapshot="/media/music/newer.mp3",
+                        started_at=now + timedelta(minutes=2),
+                        listened_seconds=45,
+                        qualified_play=True,
+                    ),
+                    ListeningSession(
+                        track_id=unavailable_id,
+                        track_title="Archived Listening Snapshot",
+                        artist_name="Example Artist",
+                        path_snapshot="/media/music/missing.mp3",
+                        started_at=now + timedelta(minutes=1),
+                        listened_seconds=60,
+                        qualified_play=True,
+                    ),
+                ]
+            )
+
+        data = HomeDashboardService(database).load(limit=10)
+        by_title = {item.title: item for item in data.recent_listening}
+
+        assert by_title["Playable Again"].track_id == available_id
+        assert by_title["Archived Listening Snapshot"].track_id is None
+        assert by_title["Archived Listening Snapshot"].listened_seconds == 60
     finally:
         database.close()
 
