@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Add external SRT subtitle synchronization controls with 250 ms steps, a ±10 second range and one-click reset.
+- Apply delay and advance offsets to external subtitle cue timing only, without changing subtitle files, embedded tracks or playback state.
+- Keep subtitle synchronization session-only and reset its offset when a different external subtitle file is loaded.
 - Add a Cinema **Preserve pitch** control for playback-speed changes when supported by the active Qt Multimedia backend.
 - Reflect configurable, always-on and unavailable pitch-compensation backend states without pretending unsupported controls are active.
 - Explain CPU overhead and retain Qt's backend-dependent default pitch-compensation behavior.

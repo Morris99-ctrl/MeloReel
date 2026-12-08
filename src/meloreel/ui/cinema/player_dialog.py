@@ -11,6 +11,7 @@ from PySide6.QtWidgets import (
     QCheckBox,
     QComboBox,
     QDialog,
+    QDoubleSpinBox,
     QFileDialog,
     QFrame,
     QHBoxLayout,
@@ -54,6 +55,7 @@ class MoviePlayerDialog(QDialog):
         self.watch_tracker = MovieWatchTracker(database, self.controller, movie.id, self)
         self._subtitle_cues: tuple[SubtitleCue, ...] = ()
         self._subtitle_path: Path | None = None
+        self._subtitle_offset_ms = 0
         self._extra_subtitle_paths: list[Path] = []
 
         self.setWindowTitle(f"Playing · {movie.title}")
@@ -180,6 +182,32 @@ class MoviePlayerDialog(QDialog):
         track_row.addWidget(QLabel("Subtitles"))
         track_row.addWidget(self.subtitle_combo)
         track_row.addWidget(self.load_subtitle_button)
+        track_row.addSpacing(10)
+        sync_label = QLabel("Sync")
+        sync_label.setToolTip(
+            "Adjust external SRT timing. Positive values delay subtitles; negative values advance them."
+        )
+        track_row.addWidget(sync_label)
+        self.subtitle_offset_spin = QDoubleSpinBox()
+        self.subtitle_offset_spin.setObjectName("cinemaSubtitleOffsetSpin")
+        self.subtitle_offset_spin.setRange(-10.0, 10.0)
+        self.subtitle_offset_spin.setDecimals(2)
+        self.subtitle_offset_spin.setSingleStep(0.25)
+        self.subtitle_offset_spin.setSuffix(" s")
+        self.subtitle_offset_spin.setMaximumWidth(100)
+        self.subtitle_offset_spin.setKeyboardTracking(False)
+        self.subtitle_offset_spin.setToolTip(
+            "Positive values delay external subtitles; negative values show them earlier."
+        )
+        self.subtitle_offset_spin.setEnabled(False)
+        self.subtitle_offset_spin.valueChanged.connect(self._subtitle_offset_changed)
+        track_row.addWidget(self.subtitle_offset_spin)
+        self.subtitle_sync_reset_button = QPushButton("Reset")
+        self.subtitle_sync_reset_button.setObjectName("cinemaSubtitleSyncReset")
+        self.subtitle_sync_reset_button.setToolTip("Reset external subtitle timing to zero.")
+        self.subtitle_sync_reset_button.setEnabled(False)
+        self.subtitle_sync_reset_button.clicked.connect(self._reset_subtitle_sync)
+        track_row.addWidget(self.subtitle_sync_reset_button)
         controls.addLayout(track_row)
         root.addWidget(control_frame)
 
@@ -366,6 +394,7 @@ class MoviePlayerDialog(QDialog):
             self._subtitle_path = None
             self.subtitle_overlay.clear()
             self.subtitle_overlay.hide()
+            self._set_subtitle_sync_controls_enabled(False)
             try:
                 self.controller.set_embedded_subtitle(int(value))
                 self.status_label.setText("Using embedded subtitles")
@@ -380,6 +409,7 @@ class MoviePlayerDialog(QDialog):
             self._subtitle_path = None
             self.subtitle_overlay.clear()
             self.subtitle_overlay.hide()
+            self._set_subtitle_sync_controls_enabled(False)
 
     def _load_matching_sidecar_subtitles(self) -> None:
         paths = self._matching_subtitle_paths()
@@ -415,19 +445,62 @@ class MoviePlayerDialog(QDialog):
 
     def _load_external_subtitle(self, path: Path) -> None:
         try:
-            self._subtitle_cues = parse_srt(path)
-            self._subtitle_path = path.resolve()
+            resolved_path = path.resolve()
+            cues = parse_srt(resolved_path)
+            if resolved_path != self._subtitle_path:
+                self._subtitle_offset_ms = 0
+                self.subtitle_offset_spin.blockSignals(True)
+                self.subtitle_offset_spin.setValue(0.0)
+                self.subtitle_offset_spin.blockSignals(False)
+            self._subtitle_cues = cues
+            self._subtitle_path = resolved_path
             if self._subtitle_path not in self._extra_subtitle_paths:
                 self._extra_subtitle_paths.append(self._subtitle_path)
+            self._set_subtitle_sync_controls_enabled(bool(cues))
             self.status_label.setText(f"External subtitles · {path.name}")
             self._refresh_external_subtitle(self.controller.position_ms)
         except (OSError, ValueError) as exc:
             QMessageBox.warning(self, "Could not load subtitles", str(exc))
 
+    def _set_subtitle_sync_controls_enabled(self, enabled: bool) -> None:
+        self.subtitle_offset_spin.setEnabled(enabled)
+        self.subtitle_sync_reset_button.setEnabled(
+            enabled and self._subtitle_offset_ms != 0
+        )
+
+    def _subtitle_offset_changed(self, seconds: float) -> None:
+        self._subtitle_offset_ms = int(round(float(seconds) * 1000))
+        if self._subtitle_offset_ms > 0:
+            self.status_label.setText(
+                f"Subtitle delay: {self._subtitle_offset_ms / 1000:.2f} s"
+            )
+        elif self._subtitle_offset_ms < 0:
+            self.status_label.setText(
+                f"Subtitle advance: {abs(self._subtitle_offset_ms) / 1000:.2f} s"
+            )
+        else:
+            self.status_label.setText("Subtitle synchronization reset.")
+        self.subtitle_sync_reset_button.setEnabled(
+            bool(self._subtitle_cues) and self._subtitle_offset_ms != 0
+        )
+        self._refresh_external_subtitle(self.controller.position_ms)
+
+    def _reset_subtitle_sync(self) -> None:
+        if self.subtitle_offset_spin.value() == 0.0:
+            self._subtitle_offset_changed(0.0)
+        else:
+            self.subtitle_offset_spin.setValue(0.0)
+
     def _refresh_external_subtitle(self, position_ms: int) -> None:
         if not self._subtitle_cues:
+            self.subtitle_overlay.clear()
+            self.subtitle_overlay.hide()
             return
-        cue = active_subtitle_text(self._subtitle_cues, position_ms)
+        cue = active_subtitle_text(
+            self._subtitle_cues,
+            position_ms,
+            offset_ms=self._subtitle_offset_ms,
+        )
         if cue:
             self.subtitle_overlay.setText(
                 '<div align="center"><span style="background-color:rgba(0,0,0,190);'
