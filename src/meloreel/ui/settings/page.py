@@ -77,7 +77,7 @@ class SettingsPage(QWidget):
         eyebrow.setObjectName("settingsEyebrow")
         title = QLabel("Settings")
         title.setObjectName("settingsTitle")
-        subtitle = QLabel("Choose how MeloReel opens and set your preferred music volume.")
+        subtitle = QLabel("Choose how MeloReel opens, set playback defaults and protect your local library.")
         subtitle.setObjectName("settingsSubtitle")
         layout.addWidget(eyebrow)
         layout.addWidget(title)
