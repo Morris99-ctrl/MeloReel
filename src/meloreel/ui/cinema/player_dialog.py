@@ -906,6 +906,12 @@ class MoviePlayerDialog(QDialog):
                 f"font-size:{self._subtitle_font_size_px}px; "
                 'padding:7px 11px;">' + cue + "</span></div>"
             )
+            text_html = (
+                '<div align="center"><span style="'
+                f"color:{self._subtitle_text_color}; "
+                f"font-size:{self._subtitle_font_size_px}px; "
+                'padding:7px 11px;">' + cue + "</span></div>"
+            )
             shadow_html = (
                 '<div align="center"><span style="'
                 f"color:#000000; font-size:{self._subtitle_font_size_px}px; "
@@ -913,6 +919,7 @@ class MoviePlayerDialog(QDialog):
             )
             self.subtitle_overlay.set_subtitle_content(
                 main_html,
+                text_html,
                 shadow_html,
                 outline_width_px=self._subtitle_outline_width_px,
                 outline_color=self._subtitle_outline_color,

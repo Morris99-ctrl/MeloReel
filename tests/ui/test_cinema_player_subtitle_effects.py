@@ -41,7 +41,7 @@ def _write_subtitle(path: Path, text: str = "Hello there!") -> None:
 
 
 def _outline_format(dialog: MoviePlayerDialog):
-    cursor = QTextCursor(dialog.subtitle_overlay._main_document)
+    cursor = QTextCursor(dialog.subtitle_overlay._text_document)
     cursor.select(QTextCursor.SelectionType.Document)
     return cursor.charFormat().textOutline()
 
@@ -144,7 +144,11 @@ def test_subtitle_effect_controls_disable_when_external_subtitles_are_off(
     subtitle_path = tmp_path / "sample.en.srt"
     _write_subtitle(subtitle_path)
     try:
-        dialog._load_external_subtitle(subtitle_path)
+        dialog.subtitle_combo.addItem(
+            subtitle_path.name,
+            ("external", str(subtitle_path.resolve())),
+        )
+        dialog.subtitle_combo.setCurrentIndex(1)
         assert dialog.subtitle_outline_width_spin.isEnabled()
         assert dialog.subtitle_outline_color_button.isEnabled()
         assert dialog.subtitle_shadow_strength_slider.isEnabled()
