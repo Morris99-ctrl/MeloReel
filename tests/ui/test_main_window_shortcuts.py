@@ -17,7 +17,7 @@ def test_section_shortcuts_and_global_command_palette(qtbot, tmp_path: Path) -> 
     qtbot.waitUntil(window.isActiveWindow)
 
     # Deliver shortcuts through a visible child of the active top-level window.
-    shortcut_target = window.navigation_buttons["Home"]
+    shortcut_target = window.sidebar
     shortcut_target.setFocus()
     qtbot.keyClick(
         shortcut_target,
@@ -26,7 +26,7 @@ def test_section_shortcuts_and_global_command_palette(qtbot, tmp_path: Path) -> 
     )
     assert window.page_stack.currentWidget() is window.analytics_page
 
-    shortcut_target = window.navigation_buttons["Analytics"]
+    shortcut_target = window.page_stack
     shortcut_target.setFocus()
     qtbot.keyClick(
         shortcut_target,
@@ -84,7 +84,7 @@ def test_playback_shortcuts_toggle_and_change_tracks(qtbot, tmp_path: Path) -> N
     play_calls: list[str] = []
     window.playback_controller.play = lambda: play_calls.append("play")
 
-    shortcut_target = window.navigation_buttons["Home"]
+    shortcut_target = window.sidebar
     shortcut_target.setFocus()
     modifiers = Qt.KeyboardModifier.ControlModifier | Qt.KeyboardModifier.AltModifier
     qtbot.keyClick(shortcut_target, Qt.Key.Key_Right, modifier=modifiers)

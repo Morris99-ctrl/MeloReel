@@ -25,7 +25,7 @@ def test_main_window_restores_startup_page_and_default_volume(
     window.show()
 
     assert window.page_stack.currentWidget() is window.analytics_page
-    assert window.navigation_buttons["Analytics"].isChecked()
+    assert window.navigation_panel.active_page == "Analytics"
     assert window.playback_controller.volume_percent == 28
 
 
@@ -37,7 +37,7 @@ def test_saving_settings_updates_current_playback_volume(
     window = MainWindow(database_path)
     qtbot.addWidget(window)
     window.show()
-    qtbot.mouseClick(window.navigation_buttons["Settings"], Qt.MouseButton.LeftButton)
+    window.navigation_panel.request_navigation("Settings")
 
     assert window.settings_page is not None
     window.settings_page.volume_slider.setValue(46)

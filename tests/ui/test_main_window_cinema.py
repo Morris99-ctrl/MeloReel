@@ -1,9 +1,6 @@
 from pathlib import Path
 
 import pytest
-from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QPushButton
-
 from meloreel.ui.main_window import MainWindow
 
 
@@ -13,8 +10,7 @@ def test_cinema_navigation_opens_real_movie_library(qtbot, tmp_path: Path) -> No
     qtbot.addWidget(window)
     window.show()
 
-    button: QPushButton = window.navigation_buttons["Cinema"]
-    qtbot.mouseClick(button, Qt.MouseButton.LeftButton)
+    window.navigation_panel.request_navigation("Cinema")
 
     assert window.cinema_page is not None
     assert window.page_stack.currentWidget() is window.cinema_page

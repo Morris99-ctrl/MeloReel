@@ -1,6 +1,6 @@
 # Windows distribution
 
-MeloReel's Windows distribution is built on Windows with Python 3.14 and PyInstaller. The build is an onedir application: the executable and its private runtime files are kept together. Do not move only `MeloReel.exe` out of its folder.
+MeloReel's Windows distribution is built on Windows with Python 3.14 and PyInstaller. The build is an onedir application: the executable and its private runtime files are kept together. Do not move only `MeloReel.exe` out of its folder. The bundle includes the Qt WebEngine helper process and browser resources alongside MeloReel's local HTML, CSS and JavaScript shell assets.
 
 ## Build outputs
 

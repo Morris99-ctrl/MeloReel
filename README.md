@@ -9,7 +9,7 @@ The library scanner registers folders, extracts embedded metadata, normalises ex
 ## Current status
 
 - [x] Reproducible Windows installer and portable ZIP packaging
-- [x] PySide6 desktop application shell
+- [x] PySide6 desktop application shell with a locally bundled HTML/CSS navigation interface
 - [x] Persisted startup-section and default music-volume preferences
 - [x] Home dashboard with collection totals, recent additions, listening activity and movie resume actions
 - [x] Local SQLite database and application logging
@@ -95,6 +95,10 @@ python -m meloreel
 ```powershell
 python -m pytest -q
 ```
+
+## Interface architecture
+
+MeloReel uses locally bundled HTML, CSS and JavaScript for its desktop navigation shell, embedded through Qt WebEngine and connected to the existing Python application through a restricted Qt WebChannel bridge. The main workspaces remain native PySide6 widgets while they are migrated incrementally. No web server, CDN or remote web asset is required. See [docs/UI_ARCHITECTURE.md](docs/UI_ARCHITECTURE.md) for the bridge, content-security and packaging boundaries.
 
 ## Home dashboard
 

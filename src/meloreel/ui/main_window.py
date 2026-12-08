@@ -5,24 +5,20 @@ from __future__ import annotations
 import logging
 from pathlib import Path
 
-from PySide6.QtCore import QSize, Qt, QTimer
+from PySide6.QtCore import Qt, QTimer
 from PySide6.QtGui import QKeySequence, QShortcut
 from PySide6.QtWidgets import (
-    QFrame,
     QHBoxLayout,
-    QLabel,
     QMainWindow,
     QMessageBox,
-    QPushButton,
-    QSizePolicy,
     QStackedWidget,
     QVBoxLayout,
     QWidget,
 )
 
-from meloreel.ui.theme import apply_workspace_theme, palette_for_workspace
+from meloreel.ui.theme import apply_workspace_theme
 from meloreel.ui.command_palette import CommandPalette, PaletteEntry
-from meloreel.ui.icons import svg_icon
+from meloreel.ui.web_shell import HtmlNavigationPanel
 from meloreel.ui.toast import ToastNotification
 from meloreel.database.models import Movie
 from meloreel.analytics.tracker import PlaybackAnalyticsTracker
@@ -83,7 +79,7 @@ class MainWindow(QMainWindow):
         self.analytics_page: AnalyticsPage | None = None
         self.cinema_page: CinemaLibraryPage | None = None
         self.settings_page: SettingsPage | None = None
-        self.navigation_buttons: dict[str, QPushButton] = {}
+        self.navigation_panel: HtmlNavigationPanel | None = None
         self.sidebar_collapsed = False
         self._navigation_shortcuts: list[QShortcut] = []
         self._last_persisted_track_id: int | None = None
@@ -158,131 +154,31 @@ class MainWindow(QMainWindow):
         self.setCentralWidget(central_widget)
         self.toast_notification = ToastNotification(central_widget)
 
-    def _build_sidebar(self) -> QFrame:
-        self.sidebar = QFrame()
-        self.sidebar.setObjectName("sidebar")
-        self.sidebar_layout = QVBoxLayout(self.sidebar)
-        self.sidebar_layout.setContentsMargins(20, 28, 20, 20)
-        self.sidebar_layout.setSpacing(10)
+    def _build_sidebar(self) -> HtmlNavigationPanel:
+        """Create the locally hosted HTML navigation shell."""
 
-        brand_row = QHBoxLayout()
-        brand_row.setSpacing(6)
-        self.brand_label = QLabel("MeloReel")
-        self.brand_label.setObjectName("brand")
-        self.sidebar_toggle_button = QPushButton()
-        self.sidebar_toggle_button.setObjectName("sidebarToggleButton")
-        self.sidebar_toggle_button.setFixedSize(30, 30)
-        self.sidebar_toggle_button.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.sidebar_toggle_button.clicked.connect(self.toggle_sidebar)
-        brand_row.addWidget(self.brand_label, 1)
-        brand_row.addWidget(self.sidebar_toggle_button)
-        self.sidebar_layout.addLayout(brand_row)
-
-        self.sidebar_tagline = QLabel("YOUR ENTERTAINMENT UNIVERSE")
-        self.sidebar_tagline.setObjectName("tagline")
-        self.sidebar_layout.addWidget(self.sidebar_tagline)
-        self.sidebar_layout.addSpacing(24)
-
-        self.section_label = QLabel("LIBRARY")
-        self.section_label.setObjectName("sectionLabel")
-        self.sidebar_layout.addWidget(self.section_label)
-
-        self.navigation_icons = {
-            "Home": "home",
-            "Music": "music",
-            "Cinema": "cinema",
-            "Analytics": "analytics",
-            "Settings": "settings",
-        }
-        self.navigation_descriptions = {
-            name: description for name, description in self.NAVIGATION_ITEMS
-        }
-        for shortcut_number, (name, _description) in enumerate(self.NAVIGATION_ITEMS, start=1):
-            button = QPushButton(name)
-            button.setObjectName("navigationButton")
-            button.setCheckable(True)
-            button.setCursor(Qt.CursorShape.PointingHandCursor)
-            button.setAccessibleName(name)
-            button.setToolTip(f"Open {name} (Ctrl+{shortcut_number})")
-            button.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
-            button.setMinimumHeight(42)
-            button.clicked.connect(lambda checked=False, page=name: self._show_page(page))
-            self.navigation_buttons[name] = button
-            self.sidebar_layout.addWidget(button)
-
-        self.sidebar_layout.addStretch(1)
-        self.sidebar_footer = QLabel("OFFLINE-FIRST MEDIA LIBRARY")
-        self.sidebar_footer.setObjectName("sidebarFooter")
-        self.sidebar_footer.setWordWrap(True)
-        self.sidebar_layout.addWidget(self.sidebar_footer)
-        self._apply_sidebar_state()
-        return self.sidebar
+        self.navigation_panel = HtmlNavigationPanel(self)
+        self.sidebar = self.navigation_panel
+        self.navigation_panel.navigation_requested.connect(self._show_page)
+        self.navigation_panel.toggle_requested.connect(self.toggle_sidebar)
+        self.navigation_panel.command_palette_requested.connect(
+            self._open_command_palette
+        )
+        self.navigation_panel.set_active_page("Home")
+        self.navigation_panel.set_collapsed(self.sidebar_collapsed)
+        return self.navigation_panel
 
     def toggle_sidebar(self) -> None:
         """Switch between the expanded navigation panel and compact icon rail."""
+
         self.set_sidebar_collapsed(not self.sidebar_collapsed)
 
     def set_sidebar_collapsed(self, collapsed: bool) -> None:
-        """Set navigation density while preserving the same navigation controls."""
+        """Set the HTML navigation density without changing page navigation."""
+
         self.sidebar_collapsed = bool(collapsed)
-        self._apply_sidebar_state()
-
-    def _apply_sidebar_state(self) -> None:
-        if not hasattr(self, "sidebar"):
-            return
-        collapsed = self.sidebar_collapsed
-        self.sidebar.setFixedWidth(68 if collapsed else 220)
-        self.sidebar.setProperty("collapsed", collapsed)
-        self.sidebar.style().unpolish(self.sidebar)
-        self.sidebar.style().polish(self.sidebar)
-        self.sidebar_layout.setContentsMargins(
-            8 if collapsed else 20,
-            18 if collapsed else 28,
-            8 if collapsed else 20,
-            16 if collapsed else 20,
-        )
-        self.sidebar_layout.setSpacing(8 if collapsed else 10)
-        self.brand_label.setText("M" if collapsed else "MeloReel")
-        self.brand_label.setAlignment(
-            Qt.AlignmentFlag.AlignCenter if collapsed else Qt.AlignmentFlag.AlignLeft
-        )
-        self.sidebar_tagline.setVisible(not collapsed)
-        self.section_label.setVisible(not collapsed)
-        self.sidebar_footer.setVisible(not collapsed)
-        self.sidebar_toggle_button.setIcon(
-            svg_icon("chevron-right" if collapsed else "chevron-left", "#AEB7C4", 18)
-        )
-        self.sidebar_toggle_button.setIconSize(QSize(18, 18))
-        self.sidebar_toggle_button.setToolTip(
-            "Expand navigation" if collapsed else "Collapse navigation"
-        )
-        for shortcut_number, (name, description) in enumerate(self.NAVIGATION_ITEMS, start=1):
-            button = self.navigation_buttons[name]
-            button.setText("" if collapsed else name)
-            button.setIcon(svg_icon(self.navigation_icons[name], "#AEB7C4", 22))
-            button.setIconSize(QSize(22, 22))
-            button.setToolTip(
-                f"{name} · {description}\nCtrl+{shortcut_number}"
-            )
-            button.setMinimumHeight(44 if collapsed else 42)
-        active_name = next(
-            (name for name, button in self.navigation_buttons.items() if button.isChecked()),
-            "Home",
-        )
-        self._update_navigation_icons(active_name)
-
-    def _update_navigation_icons(self, active_page: str) -> None:
-        active_workspace = {
-            "Home": "home",
-            "Music": "music",
-            "Cinema": "cinema",
-            "Analytics": "analytics",
-            "Settings": "settings",
-        }.get(active_page, "home")
-        accent = palette_for_workspace(active_workspace).accent
-        for name, button in self.navigation_buttons.items():
-            color = accent if name == active_page else "#AEB7C4"
-            button.setIcon(svg_icon(self.navigation_icons[name], color, 22))
+        if self.navigation_panel is not None:
+            self.navigation_panel.set_collapsed(self.sidebar_collapsed)
 
     def _install_navigation_shortcuts(self) -> None:
         """Install section, command palette and playback shortcuts."""
@@ -792,9 +688,8 @@ class MainWindow(QMainWindow):
             self.home_page.refresh()
         if page_name == "Analytics" and self.analytics_page is not None:
             self.analytics_page.refresh()
-        for name, button in self.navigation_buttons.items():
-            button.setChecked(name == page_name)
-        self._update_navigation_icons(page_name)
+        if self.navigation_panel is not None:
+            self.navigation_panel.set_active_page(page_name)
 
     def _on_preferences_saved(self, preferences: AppPreferences) -> None:
         self.preferences = preferences

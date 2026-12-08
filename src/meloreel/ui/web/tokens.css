@@ -1,0 +1,24 @@
+:root {
+  color-scheme: dark;
+  --shell-canvas: #0C0F14;
+  --shell-surface: #141922;
+  --shell-raised: #1A2230;
+  --shell-border: rgba(255, 255, 255, 0.075);
+  --shell-text: #F2F4F7;
+  --shell-muted: #94A0B0;
+  --shell-subtle: #687587;
+  --shell-accent: #63D6B0;
+  --shell-accent-hover: #83E6C4;
+  --shell-accent-soft: rgba(99, 214, 176, 0.12);
+  --shell-accent-line: rgba(99, 214, 176, 0.8);
+  --shell-glow: rgba(99, 214, 176, 0.16);
+  --shell-font: "Segoe UI", "Arial", sans-serif;
+}
+
+:root[data-workspace="cinema"] {
+  --shell-accent: #E8A849;
+  --shell-accent-hover: #F2C071;
+  --shell-accent-soft: rgba(232, 168, 73, 0.13);
+  --shell-accent-line: rgba(232, 168, 73, 0.82);
+  --shell-glow: rgba(232, 168, 73, 0.16);
+}
