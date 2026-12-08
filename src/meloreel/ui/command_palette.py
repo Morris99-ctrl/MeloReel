@@ -6,7 +6,6 @@ import logging
 from dataclasses import dataclass
 
 from PySide6.QtCore import QEvent, QSize, Qt, QTimer, Signal
-from PySide6.QtGui import QKeyEvent
 from PySide6.QtWidgets import (
     QDialog,
     QLabel,
@@ -80,6 +79,8 @@ class CommandPalette(QDialog):
         )
         self.search_edit.setClearButtonEnabled(True)
         self.search_edit.setMaxLength(160)
+        self.search_edit.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+        self.setFocusProxy(self.search_edit)
         self.search_edit.installEventFilter(self)
         self.search_edit.textChanged.connect(self._schedule_refresh)
         layout.addWidget(self.search_edit)
@@ -111,7 +112,12 @@ class CommandPalette(QDialog):
         self.show()
         self.raise_()
         self.activateWindow()
-        self.search_edit.setFocus(Qt.FocusReason.ShortcutFocusReason)
+        self._focus_search_edit()
+        QTimer.singleShot(0, self._focus_search_edit)
+
+    def _focus_search_edit(self) -> None:
+        if self.isVisible():
+            self.search_edit.setFocus(Qt.FocusReason.ShortcutFocusReason)
 
     def _schedule_refresh(self, _value: str = "") -> None:
         self._refresh_timer.start()
