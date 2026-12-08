@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Add adjustable external SRT subtitle text size from 14 to 36 px and background opacity from 0% to 100%.
+- Add a one-click subtitle appearance reset and retain appearance choices across external subtitle file changes during the player session.
+- Keep subtitle appearance controls inactive unless an external SRT overlay is active, without changing embedded tracks, media files or database records.
 - Add external SRT subtitle synchronization controls with 250 ms steps, a ±10 second range and one-click reset.
 - Apply delay and advance offsets to external subtitle cue timing only, without changing subtitle files, embedded tracks or playback state.
 - Keep subtitle synchronization session-only and reset its offset when a different external subtitle file is loaded.
