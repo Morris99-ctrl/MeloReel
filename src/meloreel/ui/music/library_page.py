@@ -26,6 +26,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from meloreel.ui.theme import apply_workspace_theme
 from meloreel.core.config import get_data_directory
 from meloreel.core.browse_state import MusicBrowseState, MusicBrowseStateService
 from meloreel.database.connection import Database
@@ -56,6 +57,7 @@ class MusicLibraryPage(QWidget):
         playback_controller: PlaybackController | None = None,
     ) -> None:
         super().__init__(parent)
+        self.setObjectName("musicLibraryPage")
         self.service = MusicLibraryService(database, artwork_directory)
         self.playlist_service = PlaylistService(database)
         self.smart_playlist_service = SmartPlaylistService(database)
@@ -585,39 +587,7 @@ class MusicLibraryPage(QWidget):
         layout.addWidget(self.browse_tabs, 1)
 
     def _apply_styles(self) -> None:
-        self.setStyleSheet(
-            """
-            QWidget { background: #101318; color: #F2F4F7; }
-            QLabel#eyebrow { color: #8D98A8; font-size: 9px; font-weight: 700; letter-spacing: 1.2px; }
-            QLabel#pageTitle { color: #FFFFFF; font-size: 30px; font-weight: 700; }
-            QLabel#pageSubtitle, QLabel#musicStatusLabel, QLabel#genreAiNote, QLabel#musicTrackCountLabel { color: #A5AFBC; font-size: 12px; }
-            QComboBox, QLineEdit, QPushButton {
-                background: #202833; border: 1px solid #34404F; border-radius: 7px;
-                color: #F2F4F7; padding: 9px 12px; min-height: 20px;
-            }
-            QPushButton:hover { background: #293746; border-color: #63D6B0; }
-            QLineEdit:focus, QComboBox:focus { border-color: #63D6B0; }
-            QPushButton:disabled { color: #687383; background: #191F28; }
-            QFrame#musicCollectionSummaryFrame { background: #19232B; border: 1px solid #2D403F; border-radius: 8px; }
-            QLabel#musicCollectionSummaryLabel { color: #7EDDBB; font-size: 12px; font-weight: 600; }
-            QLabel#musicBrowseHintLabel { color: #8491A1; font-size: 11px; padding: 2px 4px 7px 4px; }
-            QLabel#playlistDescriptionLabel { color: #C2CBD5; font-size: 12px; padding: 0 4px 8px 4px; }
-            QLabel#musicEmptyStateLabel { color: #9AA6B5; font-size: 13px; padding: 24px 12px; }
-            QFrame#musicTableFrame { background: #191F28; border: 1px solid #2A3340; border-radius: 10px; }
-            QTabWidget#musicBrowseTabs::pane { border: 1px solid #2A3340; border-radius: 8px; top: -1px; }
-            QTabBar::tab { background: #191F28; color: #A5AFBC; padding: 9px 18px; margin-right: 4px; border-top-left-radius: 6px; border-top-right-radius: 6px; }
-            QTabBar::tab:selected { background: #26323F; color: #63D6B0; }
-            QPushButton#playSelectedButton { background: #63D6B0; color: #101318; font-weight: 700; border-color: #63D6B0; }
-            QPushButton#playSelectedButton:hover { background: #83E6C4; }
-            QTableWidget { background: #141920; alternate-background-color: #191F28; gridline-color: #2A3340; border: none; }
-            QHeaderView::section { background: #202833; color: #AEB7C4; padding: 9px; border: none; }
-            QTableWidget::item { padding: 7px; }
-            QTableWidget::item:hover { background: #26323F; }
-            QTableWidget::item:selected { background: #245344; color: #FFFFFF; }
-            QProgressBar { background: #202833; border: 1px solid #34404F; border-radius: 5px; text-align: center; color: #FFFFFF; }
-            QProgressBar::chunk { background: #48B995; border-radius: 4px; }
-            """
-        )
+        apply_workspace_theme(self, "music")
 
     def _refresh_genre_ai_controls(self) -> None:
         dependencies_ready = self.genre_model_manager.dependencies_available()
