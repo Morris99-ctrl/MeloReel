@@ -31,6 +31,8 @@ The video player uses Qt Multimedia `QMediaPlayer` with `QVideoWidget` for video
 
 Use the **Speed** selector to choose a slower or faster playback rate. Qt Multimedia exposes playback rate as a multiplier of normal speed, but whether a non-normal rate is honored, and the resulting audio/video quality, depends on the active media backend and file format.
 
+When the active backend supports it, enable **Preserve pitch** to keep voices closer to their original pitch while playback speed changes. The control is disabled when compensation is unavailable and shown as locked when the backend always enables it. Pitch compensation can increase CPU usage; MeloReel does not force it on when the backend reports it unavailable.
+
 Use the **Audio** selector to switch between embedded audio tracks, such as alternate languages or commentary. Track labels include language, codec and bitrate when the media backend exposes those values; otherwise MeloReel uses a simple track number. The selector is disabled when no audio tracks are reported. Audio track selection is session-only and does not modify the movie or its metadata.
 
 Embedded subtitle tracks can be selected through Qt Multimedia's subtitle-track API. External `.srt` files can be selected with **Load SRT…**; matching same-name `.srt` and language-suffixed sidecars are also listed automatically. External SRT cues are rendered as a timed overlay. Subtitle files are limited to 10 MB and unsupported markup is escaped.

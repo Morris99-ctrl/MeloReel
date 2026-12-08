@@ -21,6 +21,7 @@ class MoviePlaybackController(QObject):
     position_changed = Signal("qlonglong")
     duration_changed = Signal("qlonglong")
     playback_rate_changed = Signal(float)
+    pitch_compensation_changed = Signal(bool)
     audio_tracks_changed = Signal(object)
     subtitle_tracks_changed = Signal(object)
     media_loaded = Signal()
@@ -44,6 +45,7 @@ class MoviePlaybackController(QObject):
         self.player.durationChanged.connect(self._on_duration_changed)
         self.player.playbackStateChanged.connect(self._on_playback_state_changed)
         self.player.playbackRateChanged.connect(self.playback_rate_changed)
+        self.player.pitchCompensationChanged.connect(self.pitch_compensation_changed)
         self.player.mediaStatusChanged.connect(self._on_media_status_changed)
         self.player.errorOccurred.connect(self._on_error_occurred)
         self.player.tracksChanged.connect(self._emit_tracks)
@@ -123,6 +125,31 @@ class MoviePlaybackController(QObject):
 
     def set_volume(self, percent: int) -> None:
         self.audio_output.setVolume(max(0, min(100, int(percent))) / 100.0)
+
+    def pitch_compensation_availability(
+        self,
+    ) -> QMediaPlayer.PitchCompensationAvailability:
+        return self.player.pitchCompensationAvailability()
+
+    def pitch_compensation_enabled(self) -> bool:
+        return bool(self.player.pitchCompensation())
+
+    def set_pitch_compensation(self, enabled: bool) -> None:
+        if not isinstance(enabled, bool):
+            raise ValueError("Pitch compensation setting must be a boolean.")
+
+        availability = self.pitch_compensation_availability()
+        availability_type = QMediaPlayer.PitchCompensationAvailability
+        if availability == availability_type.Unavailable and enabled:
+            raise ValueError(
+                "Pitch compensation is not supported by the active media backend."
+            )
+        if availability == availability_type.AlwaysOn and not enabled:
+            raise ValueError(
+                "Pitch compensation is always enabled by the active media backend."
+            )
+        if availability == availability_type.Available:
+            self.player.setPitchCompensation(enabled)
 
     def set_playback_rate(self, rate: float) -> None:
         try:
