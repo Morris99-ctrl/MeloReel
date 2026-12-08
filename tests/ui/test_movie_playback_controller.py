@@ -58,3 +58,61 @@ def test_movie_playback_controller_rejects_invalid_playback_rates(qtbot, rate) -
     with pytest.raises(ValueError, match="Playback rate"):
         controller.set_playback_rate(rate)
     controller.shutdown()
+
+
+
+@pytest.mark.ui
+def test_movie_playback_controller_exposes_pitch_compensation_capability(qtbot) -> None:
+    controller = MoviePlaybackController()
+    availability = controller.pitch_compensation_availability()
+    supported_values = QMediaPlayer.PitchCompensationAvailability
+    assert availability in (
+        supported_values.AlwaysOn,
+        supported_values.Available,
+        supported_values.Unavailable,
+    )
+    assert isinstance(controller.pitch_compensation_enabled(), bool)
+    controller.shutdown()
+
+
+@pytest.mark.parametrize(
+    ("availability", "enabled", "raises"),
+    [
+        (QMediaPlayer.PitchCompensationAvailability.Available, True, False),
+        (QMediaPlayer.PitchCompensationAvailability.Available, False, False),
+        (QMediaPlayer.PitchCompensationAvailability.AlwaysOn, True, False),
+        (QMediaPlayer.PitchCompensationAvailability.AlwaysOn, False, True),
+        (QMediaPlayer.PitchCompensationAvailability.Unavailable, True, True),
+        (QMediaPlayer.PitchCompensationAvailability.Unavailable, False, False),
+    ],
+)
+def test_movie_playback_controller_respects_backend_pitch_support(
+    qtbot,
+    monkeypatch,
+    availability,
+    enabled: bool,
+    raises: bool,
+) -> None:
+    controller = MoviePlaybackController()
+    monkeypatch.setattr(
+        controller,
+        "pitch_compensation_availability",
+        lambda: availability,
+    )
+    if raises:
+        with pytest.raises(ValueError, match="Pitch compensation"):
+            controller.set_pitch_compensation(enabled)
+    else:
+        controller.set_pitch_compensation(enabled)
+    controller.shutdown()
+
+
+@pytest.mark.parametrize("value", [1, 0, None, "enabled"])
+def test_movie_playback_controller_rejects_non_boolean_pitch_settings(
+    qtbot,
+    value,
+) -> None:
+    controller = MoviePlaybackController()
+    with pytest.raises(ValueError, match="must be a boolean"):
+        controller.set_pitch_compensation(value)
+    controller.shutdown()

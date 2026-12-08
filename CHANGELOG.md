@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Add a Cinema **Preserve pitch** control for playback-speed changes when supported by the active Qt Multimedia backend.
+- Reflect configurable, always-on and unavailable pitch-compensation backend states without pretending unsupported controls are active.
+- Explain CPU overhead and retain Qt's backend-dependent default pitch-compensation behavior.
 - Add Cinema playback speed presets from 0.5× to 2×, with normal speed restored for each newly loaded movie.
 - Validate playback rates and expose Qt Multimedia rate changes through the Cinema playback controller.
 - Document that actual non-normal playback support and quality depend on the active media backend and file format.

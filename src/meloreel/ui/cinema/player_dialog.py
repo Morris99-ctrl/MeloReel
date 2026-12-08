@@ -6,8 +6,9 @@ import logging
 from pathlib import Path
 
 from PySide6.QtCore import Qt, QTimer, Signal
-from PySide6.QtMultimedia import QMediaMetaData
+from PySide6.QtMultimedia import QMediaMetaData, QMediaPlayer
 from PySide6.QtWidgets import (
+    QCheckBox,
     QComboBox,
     QDialog,
     QFileDialog,
@@ -63,6 +64,7 @@ class MoviePlayerDialog(QDialog):
         self._connect_signals()
         self.controller.set_video_output(self.video_widget)
         self.controller.load(movie, resume_position_seconds=movie.last_position_seconds)
+        self._refresh_pitch_compensation_control()
         self._load_matching_sidecar_subtitles()
 
     def _build_interface(self) -> None:
@@ -152,6 +154,13 @@ class MoviePlayerDialog(QDialog):
         self.playback_rate_combo.currentIndexChanged.connect(
             self._playback_rate_selection_changed
         )
+        self.pitch_compensation_checkbox = QCheckBox("Preserve pitch")
+        self.pitch_compensation_checkbox.setObjectName(
+            "cinemaPitchCompensationCheck"
+        )
+        self.pitch_compensation_checkbox.toggled.connect(
+            self._pitch_compensation_selection_changed
+        )
         action_row.addWidget(self.play_pause_button)
         action_row.addWidget(self.stop_button)
         action_row.addStretch(1)
@@ -160,6 +169,8 @@ class MoviePlayerDialog(QDialog):
         action_row.addSpacing(12)
         action_row.addWidget(QLabel("Volume"))
         action_row.addWidget(self.volume_slider)
+        action_row.addSpacing(10)
+        action_row.addWidget(self.pitch_compensation_checkbox)
         controls.addLayout(action_row)
 
         track_row = QHBoxLayout()
@@ -186,6 +197,9 @@ class MoviePlayerDialog(QDialog):
         self.controller.duration_changed.connect(self._on_duration_changed)
         self.controller.playback_state_changed.connect(self._on_playback_state_changed)
         self.controller.playback_rate_changed.connect(self._on_playback_rate_changed)
+        self.controller.pitch_compensation_changed.connect(
+            self._on_pitch_compensation_changed
+        )
         self.controller.audio_tracks_changed.connect(self._populate_audio_tracks)
         self.controller.subtitle_tracks_changed.connect(self._populate_subtitle_tracks)
         self.controller.media_loaded.connect(self._on_media_loaded)
@@ -199,6 +213,7 @@ class MoviePlayerDialog(QDialog):
             self.status_label.setText("Playing locally · progress is saved automatically")
         self._populate_audio_tracks(self.controller.audio_tracks)
         self._populate_subtitle_tracks(self.controller.subtitle_tracks)
+        self._refresh_pitch_compensation_control()
 
     def _on_playback_state_changed(self, state: str) -> None:
         self.play_pause_button.setText("Pause" if state == "playing" else "Play")
@@ -247,6 +262,48 @@ class MoviePlayerDialog(QDialog):
         self.status_label.setText(
             f"Playback speed selected: {_format_playback_rate(self.controller.playback_rate)}"
         )
+
+    def _on_pitch_compensation_changed(self, _enabled: bool) -> None:
+        self._refresh_pitch_compensation_control()
+
+    def _refresh_pitch_compensation_control(self) -> None:
+        availability = self.controller.pitch_compensation_availability()
+        availability_type = QMediaPlayer.PitchCompensationAvailability
+        always_on = availability == availability_type.AlwaysOn
+        configurable = availability == availability_type.Available
+        supported = always_on or configurable
+        enabled = True if always_on else self.controller.pitch_compensation_enabled()
+
+        self.pitch_compensation_checkbox.blockSignals(True)
+        self.pitch_compensation_checkbox.setChecked(enabled)
+        self.pitch_compensation_checkbox.setEnabled(configurable)
+        if always_on:
+            tooltip = "Pitch compensation is always enabled by this multimedia backend."
+        elif configurable:
+            tooltip = (
+                "Keep voices closer to their original pitch when playback speed changes. "
+                "This may increase CPU usage."
+            )
+        else:
+            tooltip = (
+                "Pitch compensation is not supported by the active multimedia backend."
+            )
+        self.pitch_compensation_checkbox.setToolTip(tooltip)
+        if not supported:
+            self.pitch_compensation_checkbox.setChecked(False)
+        self.pitch_compensation_checkbox.blockSignals(False)
+
+    def _pitch_compensation_selection_changed(self, enabled: bool) -> None:
+        if not self.pitch_compensation_checkbox.isEnabled():
+            return
+        try:
+            self.controller.set_pitch_compensation(bool(enabled))
+        except ValueError as exc:
+            self.status_label.setText(str(exc))
+            self._refresh_pitch_compensation_control()
+            return
+        state = "enabled" if enabled else "disabled"
+        self.status_label.setText(f"Pitch compensation {state}.")
 
     def _populate_audio_tracks(self, tracks: object) -> None:
         available_tracks = list(tracks or [])
