@@ -23,6 +23,10 @@ The Velvet Vault interface uses a deep obsidian canvas, restrained elevated surf
 - `apply_workspace_theme(widget, "music")` or `apply_workspace_theme(widget, "cinema")` tags a root widget. The stylesheet uses that property to apply the correct accent to focus rings, progress indicators and primary actions.
 - The persistent music player keeps the Music accent even while Cinema is active.
 - `meloreel.ui.icons.svg_icon()` renders bundled monochrome SVG artwork into tintable Qt icons. Icon markup is shipped with the application and does not require network access.
+- The shell navigation rail expands to 220px or collapses to a 68px icon rail. Navigation destinations and Ctrl+1 through Ctrl+5 shortcuts remain available in both modes.
+- Ctrl+K opens the global Command Center. Its search uses the local SQLite catalogue for tracks, artists, albums, movies, manual and smart playlists, and Cinema collections. No remote lookup or duplicate search index is created.
+- Command Center actions navigate between workspaces, start scans through the existing page workers, and resume an existing local playback session. The previous direct Music search remains available as the Search Music command.
+- `ToastNotification` provides short-lived shell feedback for queue restoration and media scans while detailed progress remains on the relevant workspace page.
 
 ## Rules for subsequent UI work
 
