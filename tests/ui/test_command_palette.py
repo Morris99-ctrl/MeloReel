@@ -3,6 +3,7 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
+from PySide6.QtCore import Qt
 
 from meloreel.database.connection import Database
 from meloreel.database.models import (
@@ -106,7 +107,7 @@ def test_command_palette_searches_all_supported_local_library_types(
 
 
 @pytest.mark.ui
-def test_command_palette_filters_commands_and_opens_with_keyboard_focus(
+def test_command_palette_filters_commands_and_exposes_search_focus(
     qtbot, tmp_path: Path
 ) -> None:
     database = Database.from_path(tmp_path / "palette-commands.db")
@@ -136,7 +137,8 @@ def test_command_palette_filters_commands_and_opens_with_keyboard_focus(
 
         palette.prepare_to_open()
         assert palette.isVisible()
-        assert palette.search_edit.hasFocus()
+        assert palette.focusProxy() is palette.search_edit
+        assert palette.search_edit.focusPolicy() == Qt.FocusPolicy.StrongFocus
         assert palette.results_list.count() == len(commands)
     finally:
         palette.close()
