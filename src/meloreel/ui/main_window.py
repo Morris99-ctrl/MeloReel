@@ -19,6 +19,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from meloreel.ui.theme import apply_workspace_theme
 from meloreel.analytics.tracker import PlaybackAnalyticsTracker
 from meloreel.core.preferences import AppPreferences, AppPreferencesService
 from meloreel.database.connection import Database
@@ -377,6 +378,8 @@ class MainWindow(QMainWindow):
             if name == page_name
         )
         self.page_stack.setCurrentIndex(page_index)
+        workspace = {"Music": "music", "Cinema": "cinema", "Analytics": "analytics", "Settings": "settings"}.get(page_name, "home")
+        apply_workspace_theme(self, workspace)
         if page_name == "Home" and self.home_page is not None:
             self.home_page.refresh()
         if page_name == "Analytics" and self.analytics_page is not None:
@@ -407,32 +410,4 @@ class MainWindow(QMainWindow):
         super().closeEvent(event)
 
     def _apply_styles(self) -> None:
-        self.setStyleSheet(
-            """
-            QMainWindow, QWidget#contentPage { background: #101318; color: #F2F4F7; }
-            QFrame#sidebar { background: #171B22; border-right: 1px solid #282E38; }
-            QLabel#brand { color: #FFFFFF; font-size: 25px; font-weight: 700; }
-            QLabel#tagline, QLabel#sectionLabel, QLabel#eyebrow, QLabel#cardEyebrow {
-                color: #8D98A8; font-size: 9px; font-weight: 700; letter-spacing: 1.2px;
-            }
-            QPushButton#navigationButton {
-                background: transparent; color: #AEB7C4; border: none;
-                border-radius: 8px; padding: 11px 12px; text-align: left; font-size: 13px;
-            }
-            QPushButton#navigationButton:hover { background: #242B35; color: #FFFFFF; }
-            QPushButton#navigationButton:checked {
-                background: #293746; color: #FFFFFF; font-weight: 600;
-                border-left: 3px solid #63D6B0; padding-left: 9px;
-            }
-            QLabel#sidebarFooter { color: #6E7887; font-size: 9px; letter-spacing: 0.8px; }
-            QLabel#pageTitle { color: #FFFFFF; font-size: 32px; font-weight: 700; }
-            QLabel#pageSubtitle { color: #A5AFBC; font-size: 14px; }
-            QFrame#featureCard, QFrame#statusCard, QFrame#placeholderCard {
-                background: #191F28; border: 1px solid #2A3340; border-radius: 12px;
-            }
-            QLabel#cardHeading { color: #F4F6F8; font-size: 17px; font-weight: 600; }
-            QLabel#cardDescription, QLabel#placeholderText { color: #9AA5B3; font-size: 12px; }
-            QLabel#statusValue { color: #63D6B0; font-size: 18px; font-weight: 600; }
-            QStatusBar { background: #171B22; color: #8893A1; border-top: 1px solid #282E38; }
-            """
-        )
+        apply_workspace_theme(self, "shell")
