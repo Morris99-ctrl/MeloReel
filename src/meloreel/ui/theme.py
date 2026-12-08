@@ -411,41 +411,45 @@ def build_application_stylesheet() -> str:
             height: 0;
         }}
 
-        QWidget[workspace="music"] QPushButton:hover,
-        QWidget[workspace="music"] QLineEdit:focus,
-        QWidget[workspace="music"] QComboBox:focus {{
+        QWidget#musicLibraryPage[workspace="music"] QPushButton:hover,
+        QWidget#musicLibraryPage[workspace="music"] QLineEdit:focus,
+        QWidget#musicLibraryPage[workspace="music"] QComboBox:focus,
+        QDialog#playbackQueueDialog[workspace="music"] QPushButton:hover {{
             border-color: {MUSIC_PALETTE.accent};
         }}
-        QWidget[workspace="music"] QProgressBar::chunk,
-        QWidget[workspace="music"] QSlider::sub-page:horizontal {{
+        QWidget#musicLibraryPage[workspace="music"] QProgressBar::chunk {{
             background: {MUSIC_PALETTE.accent};
         }}
-        QWidget[workspace="cinema"] QPushButton:hover,
-        QWidget[workspace="cinema"] QLineEdit:focus,
-        QWidget[workspace="cinema"] QComboBox:focus {{
+        QFrame#playbackBar QSlider::sub-page:horizontal {{
+            background: {MUSIC_PALETTE.accent};
+        }}
+        QWidget#cinemaPage[workspace="cinema"] QPushButton:hover,
+        QWidget#cinemaPage[workspace="cinema"] QLineEdit:focus,
+        QWidget#cinemaPage[workspace="cinema"] QComboBox:focus,
+        QDialog#cinemaPlayerDialog[workspace="cinema"] QPushButton:hover {{
             border-color: {CINEMA_PALETTE.accent};
         }}
-        QWidget[workspace="cinema"] QProgressBar::chunk,
-        QWidget[workspace="cinema"] QSlider::sub-page:horizontal {{
+        QWidget#cinemaPage[workspace="cinema"] QProgressBar::chunk,
+        QDialog#cinemaPlayerDialog[workspace="cinema"] QSlider::sub-page:horizontal {{
             background: {CINEMA_PALETTE.accent};
         }}
-        QWidget[workspace="cinema"] QPushButton#playMovieButton {{
+        QWidget#cinemaPage[workspace="cinema"] QPushButton#playMovieButton {{
             background: {CINEMA_PALETTE.accent};
             color: {CINEMA_PALETTE.accent_text};
             border-color: {CINEMA_PALETTE.accent};
             font-weight: 700;
         }}
-        QWidget[workspace="cinema"] QPushButton#playMovieButton:hover {{
+        QWidget#cinemaPage[workspace="cinema"] QPushButton#playMovieButton:hover {{
             background: {CINEMA_PALETTE.accent_hover};
         }}
-        QMainWindow[workspace="cinema"] QPushButton#navigationButton:checked {{
+        QMainWindow[activeWorkspace="cinema"] QPushButton#navigationButton:checked {{
             background: {CINEMA_PALETTE.accent_soft};
             border-left-color: {CINEMA_PALETTE.accent};
         }}
-        QMainWindow[workspace="music"] QPushButton#navigationButton:checked,
-        QMainWindow[workspace="home"] QPushButton#navigationButton:checked,
-        QMainWindow[workspace="analytics"] QPushButton#navigationButton:checked,
-        QMainWindow[workspace="settings"] QPushButton#navigationButton:checked {{
+        QMainWindow[activeWorkspace="music"] QPushButton#navigationButton:checked,
+        QMainWindow[activeWorkspace="home"] QPushButton#navigationButton:checked,
+        QMainWindow[activeWorkspace="analytics"] QPushButton#navigationButton:checked,
+        QMainWindow[activeWorkspace="settings"] QPushButton#navigationButton:checked {{
             background: {MUSIC_PALETTE.accent_soft};
             border-left-color: {MUSIC_PALETTE.accent};
         }}
