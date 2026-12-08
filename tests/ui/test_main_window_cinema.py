@@ -27,3 +27,6 @@ def test_cinema_navigation_opens_real_movie_library(qtbot, tmp_path: Path) -> No
         "Sessions", "Time watched",
     ]
     assert window.cinema_page.objectName() == "cinemaPage"
+    assert window.property("workspace") == "cinema"
+    assert window.cinema_page.property("workspace") == "cinema"
+    assert window.player_bar.property("workspace") == "music"
