@@ -18,7 +18,7 @@ from meloreel.cinema.metadata import (
     MovieMetadataExtractor,
 )
 from meloreel.database.connection import Database
-from meloreel.database.models import LibraryLocation, Movie, MovieWatchSession
+from meloreel.database.models import LibraryLocation, Movie, MovieCollectionItem, MovieWatchSession
 
 logger = logging.getLogger("meloreel.cinema.library")
 
@@ -122,6 +122,7 @@ class MovieLibraryService:
         genre: str | None = None,
         year: int | None = None,
         sort_by: str = "title",
+        collection_id: int | None = None,
     ) -> list[MovieListItem]:
         with self.database.session() as session:
             watch_totals = _watch_totals_subquery()
@@ -134,6 +135,11 @@ class MovieLibraryService:
             )
             if location_id is not None:
                 statement = statement.where(Movie.library_location_id == location_id)
+            if collection_id is not None:
+                statement = statement.join(
+                    MovieCollectionItem,
+                    MovieCollectionItem.movie_id == Movie.id,
+                ).where(MovieCollectionItem.collection_id == collection_id)
             if filter_mode == "watchlist":
                 statement = statement.where(Movie.is_watchlisted.is_(True))
             elif filter_mode == "watched":
@@ -167,6 +173,8 @@ class MovieLibraryService:
                 ordering = (Movie.user_rating.desc(), title_order)
             elif sort_by == "year":
                 ordering = (Movie.year.desc().nullslast(), title_order)
+            elif sort_by == "collection_order" and collection_id is not None:
+                ordering = (MovieCollectionItem.position, title_order)
             else:
                 ordering = (title_order,)
 

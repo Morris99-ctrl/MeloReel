@@ -9,11 +9,12 @@ from meloreel.database.models.library_location import LibraryLocation
 from meloreel.database.models.listening_session import ListeningSession
 from meloreel.database.models.movie import Movie
 from meloreel.database.models.movie_watch_session import MovieWatchSession
+from meloreel.database.models.movie_collection import MovieCollection, MovieCollectionItem
 from meloreel.database.models.playlist import Playlist, PlaylistTrack
 from meloreel.database.models.smart_playlist import SmartPlaylist
 from meloreel.database.models.track import Track
 
 __all__ = [
     "Album", "AppSetting", "Artist", "Base", "Genre", "LibraryLocation",
-    "ListeningSession", "Movie", "MovieWatchSession", "Playlist", "PlaylistTrack", "SmartPlaylist", "Track", "TrackGenre"
+    "ListeningSession", "Movie", "MovieWatchSession", "MovieCollection", "MovieCollectionItem", "Playlist", "PlaylistTrack", "SmartPlaylist", "Track", "TrackGenre"
 ]

@@ -61,3 +61,12 @@ Choose **For you** in the Cinema detail panel to open locally generated movie su
 Movies already marked watched, with recorded viewing sessions, with a saved resume position, or currently unavailable are excluded from the suggestion list. If no preference profile exists, MeloReel suggests only unstarted watchlist entries rather than pretending to know what the user likes. Selecting a suggestion clears the current browse filters and focuses that movie in the library.
 
 All scoring is performed against the selected local library using existing movie and movie-watch-session records. Recommendations are deterministic and require no schema migration, external API, account or network connection.
+
+
+## Curated movie collections
+
+Use the **Collection** selector to browse all movies or a named collection. **Manage collections** creates, renames, edits descriptions and deletes collections. Select a movie and choose **Add selected** to place it in another collection. In a collection view, **Remove selected** changes only membership; the movie file, watchlist state, watched state and viewing history are not affected.
+
+Collection order is persistent. Select **Collection order**, then use **Move up** and **Move down** to arrange titles. Search and the existing metadata filters work within the selected collection. A collection keeps its membership when a source file temporarily disappears; unavailable titles are hidden from playback browsing and reappear in their saved position after the file is indexed again.
+
+Collections are stored in the local `movie_collections` and `movie_collection_items` tables. Migration `0003_movie_collections` creates these tables without changing existing movie or watch-session records. Original media files are never moved, renamed, rewritten or deleted when collections are edited.
