@@ -29,6 +29,7 @@ class HomeDashboardPage(QWidget):
     navigate_requested = Signal(str)
     resume_movie_requested = Signal(int)
     play_recent_track_requested = Signal(int)
+    open_recent_movie_requested = Signal(int)
 
     def __init__(self, database: Database, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -154,15 +155,59 @@ class HomeDashboardPage(QWidget):
         self.recent_tracks_table, self.recent_tracks_empty = self._create_table(
             "homeRecentTracksTable", ["TRACK", "ARTIST", "ADDED"]
         )
+        self.recent_tracks_table.setSelectionMode(
+            QAbstractItemView.SelectionMode.SingleSelection
+        )
+        self.recent_tracks_table.setSelectionBehavior(
+            QAbstractItemView.SelectionBehavior.SelectRows
+        )
+        self.recent_tracks_table.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+        self.recent_tracks_table.itemSelectionChanged.connect(
+            self._update_play_added_track_button
+        )
+        self.play_added_track_button = QPushButton("Play selected")
+        self.play_added_track_button.setObjectName("homePlayAddedTrackButton")
+        self.play_added_track_button.setEnabled(False)
+        self.play_added_track_button.clicked.connect(
+            lambda checked=False: self._play_selected_added_track()
+        )
+
         self.recent_movies_table, self.recent_movies_empty = self._create_table(
             "homeRecentMoviesTable", ["MOVIE", "YEAR", "ADDED"]
         )
+        self.recent_movies_table.setSelectionMode(
+            QAbstractItemView.SelectionMode.SingleSelection
+        )
+        self.recent_movies_table.setSelectionBehavior(
+            QAbstractItemView.SelectionBehavior.SelectRows
+        )
+        self.recent_movies_table.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+        self.recent_movies_table.itemSelectionChanged.connect(
+            self._update_open_recent_movie_button
+        )
+        self.open_recent_movie_button = QPushButton("Open in Cinema")
+        self.open_recent_movie_button.setObjectName("homeOpenRecentMovieButton")
+        self.open_recent_movie_button.setEnabled(False)
+        self.open_recent_movie_button.clicked.connect(
+            lambda checked=False: self._open_selected_recent_movie()
+        )
+
         media_row.addWidget(
-            self._section_panel("RECENTLY ADDED MUSIC", self.recent_tracks_table, self.recent_tracks_empty),
+            self._section_panel(
+                "RECENTLY ADDED MUSIC",
+                self.recent_tracks_table,
+                self.recent_tracks_empty,
+                action_button=self.play_added_track_button,
+            ),
             1,
         )
         media_row.addWidget(
-            self._section_panel("RECENTLY ADDED MOVIES", self.recent_movies_table, self.recent_movies_empty),
+            self._section_panel(
+                "RECENTLY ADDED MOVIES",
+                self.recent_movies_table,
+                self.recent_movies_empty,
+                action_button=self.open_recent_movie_button,
+            ),
             1,
         )
         layout.addLayout(media_row)
@@ -265,26 +310,91 @@ class HomeDashboardPage(QWidget):
         )
 
         self._populate_continue_watching(data.continue_watching)
-        self._populate_table(
-            self.recent_tracks_table,
-            self.recent_tracks_empty,
-            [
-                [item.title, item.artist, _format_datetime(item.added_at)]
-                for item in data.recently_added_tracks
-            ],
-            "No music has been added yet. Open Music to register a folder.",
-        )
-        self._populate_table(
-            self.recent_movies_table,
-            self.recent_movies_empty,
-            [
-                [item.title, str(item.year) if item.year is not None else "—", _format_datetime(item.added_at)]
-                for item in data.recently_added_movies
-            ],
-            "No movies have been indexed yet. Open Cinema to add a folder.",
-        )
+        self._populate_recent_tracks(data.recently_added_tracks)
+        self._populate_recent_movies(data.recently_added_movies)
         self._populate_recent_listening(data.recent_listening)
         return data
+
+    def _populate_recent_tracks(self, items) -> None:
+        """Show recent tracks and retain their safe catalogue IDs for playback."""
+
+        table = self.recent_tracks_table
+        table.setRowCount(len(items))
+        for row_index, track in enumerate(items):
+            title_item = QTableWidgetItem(track.title)
+            title_item.setData(Qt.ItemDataRole.UserRole, track.track_id)
+            if track.track_id is None:
+                title_item.setToolTip("This track is no longer available.")
+            values = (
+                title_item,
+                QTableWidgetItem(track.artist),
+                QTableWidgetItem(_format_datetime(track.added_at)),
+            )
+            for column, cell in enumerate(values):
+                table.setItem(row_index, column, cell)
+
+        table.setVisible(bool(items))
+        self.recent_tracks_empty.setText(
+            "No music has been added yet. Open Music to register a folder."
+        )
+        self.recent_tracks_empty.setVisible(not items)
+        table.clearSelection()
+        table.resizeColumnsToContents()
+        self._update_play_added_track_button()
+
+    def _populate_recent_movies(self, items) -> None:
+        """Show recent movies and retain their safe catalogue IDs for Cinema."""
+
+        table = self.recent_movies_table
+        table.setRowCount(len(items))
+        for row_index, movie in enumerate(items):
+            title_item = QTableWidgetItem(movie.title)
+            title_item.setData(Qt.ItemDataRole.UserRole, movie.movie_id)
+            if movie.movie_id is None:
+                title_item.setToolTip("This movie is no longer available.")
+            values = (
+                title_item,
+                QTableWidgetItem(str(movie.year) if movie.year is not None else "—"),
+                QTableWidgetItem(_format_datetime(movie.added_at)),
+            )
+            for column, cell in enumerate(values):
+                table.setItem(row_index, column, cell)
+
+        table.setVisible(bool(items))
+        self.recent_movies_empty.setText(
+            "No movies have been indexed yet. Open Cinema to add a folder."
+        )
+        self.recent_movies_empty.setVisible(not items)
+        table.clearSelection()
+        table.resizeColumnsToContents()
+        self._update_open_recent_movie_button()
+
+    @staticmethod
+    def _selected_catalogue_id(table: QTableWidget) -> int | None:
+        row = table.currentRow()
+        item = table.item(row, 0) if row >= 0 else None
+        value = item.data(Qt.ItemDataRole.UserRole) if item is not None else None
+        return int(value) if value is not None else None
+
+    def _update_play_added_track_button(self) -> None:
+        self.play_added_track_button.setEnabled(
+            self._selected_catalogue_id(self.recent_tracks_table) is not None
+        )
+
+    def _play_selected_added_track(self) -> None:
+        track_id = self._selected_catalogue_id(self.recent_tracks_table)
+        if track_id is not None:
+            self.play_recent_track_requested.emit(track_id)
+
+    def _update_open_recent_movie_button(self) -> None:
+        self.open_recent_movie_button.setEnabled(
+            self._selected_catalogue_id(self.recent_movies_table) is not None
+        )
+
+    def _open_selected_recent_movie(self) -> None:
+        movie_id = self._selected_catalogue_id(self.recent_movies_table)
+        if movie_id is not None:
+            self.open_recent_movie_requested.emit(movie_id)
 
     def _populate_recent_listening(self, items) -> None:
         """Show listening snapshots and preserve a safe track ID for replay."""
