@@ -35,6 +35,7 @@ from meloreel.database.connection import Database
 
 _DEFAULT_SUBTITLE_FONT_SIZE_PX = 22
 _DEFAULT_SUBTITLE_BACKGROUND_OPACITY_PERCENT = 75
+_DEFAULT_SUBTITLE_POSITION = "bottom"
 
 logger = logging.getLogger("meloreel.ui.cinema.player")
 
@@ -64,6 +65,7 @@ class MoviePlayerDialog(QDialog):
         self._subtitle_background_opacity_percent = (
             _DEFAULT_SUBTITLE_BACKGROUND_OPACITY_PERCENT
         )
+        self._subtitle_overlay_position = _DEFAULT_SUBTITLE_POSITION
         self._extra_subtitle_paths: list[Path] = []
 
         self.setWindowTitle(f"Playing · {movie.title}")
@@ -221,6 +223,25 @@ class MoviePlayerDialog(QDialog):
         appearance_row = QHBoxLayout()
         appearance_row.addWidget(QLabel("Appearance"))
         appearance_row.addSpacing(8)
+        appearance_row.addWidget(QLabel("Position"))
+        self.subtitle_position_combo = QComboBox()
+        self.subtitle_position_combo.setObjectName("cinemaSubtitlePositionCombo")
+        self.subtitle_position_combo.addItem("Bottom", "bottom")
+        self.subtitle_position_combo.addItem("Middle", "middle")
+        self.subtitle_position_combo.addItem("Top", "top")
+        self.subtitle_position_combo.setCurrentIndex(
+            self.subtitle_position_combo.findData(_DEFAULT_SUBTITLE_POSITION)
+        )
+        self.subtitle_position_combo.setMaximumWidth(105)
+        self.subtitle_position_combo.setToolTip(
+            "Choose where external SRT subtitles appear in the video."
+        )
+        self.subtitle_position_combo.setEnabled(False)
+        self.subtitle_position_combo.currentIndexChanged.connect(
+            self._subtitle_position_changed
+        )
+        appearance_row.addWidget(self.subtitle_position_combo)
+        appearance_row.addSpacing(12)
         appearance_row.addWidget(QLabel("Text size"))
         self.subtitle_font_size_spin = QSpinBox()
         self.subtitle_font_size_spin.setObjectName("cinemaSubtitleFontSizeSpin")
@@ -540,6 +561,7 @@ class MoviePlayerDialog(QDialog):
         )
         self.subtitle_font_size_spin.setEnabled(enabled)
         self.subtitle_background_opacity_slider.setEnabled(enabled)
+        self.subtitle_position_combo.setEnabled(enabled)
         self.subtitle_appearance_reset_button.setEnabled(
             enabled and self._subtitle_appearance_is_custom()
         )
@@ -549,6 +571,25 @@ class MoviePlayerDialog(QDialog):
             self._subtitle_font_size_px != _DEFAULT_SUBTITLE_FONT_SIZE_PX
             or self._subtitle_background_opacity_percent
             != _DEFAULT_SUBTITLE_BACKGROUND_OPACITY_PERCENT
+            or self._subtitle_overlay_position != _DEFAULT_SUBTITLE_POSITION
+        )
+
+    def _subtitle_position_changed(self, _index: int) -> None:
+        position = self.subtitle_position_combo.currentData()
+        if position not in {"bottom", "middle", "top"}:
+            return
+        self._subtitle_overlay_position = str(position)
+        self._apply_subtitle_overlay_position()
+        self._subtitle_appearance_changed()
+
+    def _apply_subtitle_overlay_position(self) -> None:
+        vertical_alignment = {
+            "bottom": Qt.AlignmentFlag.AlignBottom,
+            "middle": Qt.AlignmentFlag.AlignVCenter,
+            "top": Qt.AlignmentFlag.AlignTop,
+        }.get(self._subtitle_overlay_position, Qt.AlignmentFlag.AlignBottom)
+        self.subtitle_overlay.setAlignment(
+            Qt.AlignmentFlag.AlignHCenter | vertical_alignment
         )
 
     def _subtitle_appearance_changed(self, _value: int = 0) -> None:
@@ -565,14 +606,21 @@ class MoviePlayerDialog(QDialog):
         self._refresh_external_subtitle(self.controller.position_ms)
 
     def _reset_subtitle_appearance(self) -> None:
+        self.subtitle_position_combo.blockSignals(True)
         self.subtitle_font_size_spin.blockSignals(True)
         self.subtitle_background_opacity_slider.blockSignals(True)
+        self.subtitle_position_combo.setCurrentIndex(
+            self.subtitle_position_combo.findData(_DEFAULT_SUBTITLE_POSITION)
+        )
         self.subtitle_font_size_spin.setValue(_DEFAULT_SUBTITLE_FONT_SIZE_PX)
         self.subtitle_background_opacity_slider.setValue(
             _DEFAULT_SUBTITLE_BACKGROUND_OPACITY_PERCENT
         )
+        self.subtitle_position_combo.blockSignals(False)
         self.subtitle_font_size_spin.blockSignals(False)
         self.subtitle_background_opacity_slider.blockSignals(False)
+        self._subtitle_overlay_position = _DEFAULT_SUBTITLE_POSITION
+        self._apply_subtitle_overlay_position()
         self._subtitle_appearance_changed()
 
     def _subtitle_offset_changed(self, seconds: float) -> None:
