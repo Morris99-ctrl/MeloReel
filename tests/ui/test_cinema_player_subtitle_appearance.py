@@ -34,7 +34,7 @@ def _create_dialog(qtbot, tmp_path: Path) -> tuple[Database, MoviePlayerDialog]:
 
 def _write_subtitle(path: Path, text: str = "Hello there!") -> None:
     path.write_text(
-        f"1\\n00:00:01,000 --> 00:00:02,000\\n{text}\\n",
+        f"1\n00:00:01,000 --> 00:00:02,000\n{text}\n",
         encoding="utf-8",
     )
 
