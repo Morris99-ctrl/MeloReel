@@ -284,11 +284,16 @@ class MainWindow(QMainWindow):
             self._navigation_shortcuts.append(shortcut)
 
     def _focus_music_search(self) -> None:
-        """Open Music and move keyboard focus directly to its search field."""
+        """Open Music and focus its search field after any modal dialog closes."""
         self._show_page("Music")
-        if self.music_page is not None:
-            self.music_page.search_edit.setFocus(Qt.FocusReason.ShortcutFocusReason)
-            self.music_page.search_edit.selectAll()
+        QTimer.singleShot(0, self._set_music_search_focus)
+
+    def _set_music_search_focus(self) -> None:
+        if self.music_page is None:
+            return
+        self.activateWindow()
+        self.music_page.search_edit.setFocus(Qt.FocusReason.ShortcutFocusReason)
+        self.music_page.search_edit.selectAll()
 
     def _palette_commands(self) -> tuple[PaletteEntry, ...]:
         """Return the built-in offline commands displayed in the command center."""
