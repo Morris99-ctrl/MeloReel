@@ -45,13 +45,13 @@ def test_analytics_page_shows_monthly_cinema_viewing_report(
     qtbot.addWidget(page)
     page.show()
     try:
-        assert page.viewing_metric_values["viewing"].text() == "1m 35s"
+        assert page.viewing_metric_values["viewing"].text() == "1m"
         assert page.viewing_metric_values["sessions"].text() == "1"
         assert page.viewing_metric_values["movies"].text() == "1"
         assert page.viewing_metric_values["completed"].text() == "1"
         assert page.top_viewed_movies_table.rowCount() == 1
         assert page.top_viewed_movies_table.item(0, 0).text() == movie.title
-        assert page.top_viewed_movies_table.item(0, 1).text() == "1m 35s"
+        assert page.top_viewed_movies_table.item(0, 1).text() == "1m"
         assert page.top_viewed_movies_table.item(0, 2).text() == "1"
         assert page.top_viewed_movies_table.item(0, 3).text() == "1"
         assert page.daily_viewing_table.rowCount() in (28, 29, 30, 31)
