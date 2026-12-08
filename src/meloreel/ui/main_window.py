@@ -488,6 +488,20 @@ class MainWindow(QMainWindow):
 
         self._open_movie_by_id(movie_id, play=True)
 
+    def _play_recent_track_from_home(self, track_id: int) -> None:
+        """Play an available recent track through the shared Music queue."""
+
+        tracks = self.music_page.service.list_tracks_by_ids([int(track_id)])
+        if not tracks:
+            self.show_toast("That track is no longer available.")
+            self.home_page.refresh()
+            return
+
+        track = tracks[0]
+        self._show_page("Music")
+        self.playback_controller.play_queue(tracks)
+        self.show_toast(f"Playing {track.title}")
+
     def _open_movie_by_id(self, movie_id: int, *, play: bool) -> None:
         """Select or resume a movie, switching to its registered local folder."""
         with self.database.session() as session:
@@ -712,6 +726,9 @@ class MainWindow(QMainWindow):
                 self.home_page.navigate_requested.connect(self._show_page)
                 self.home_page.resume_movie_requested.connect(
                     self._resume_movie_from_home
+                )
+                self.home_page.play_recent_track_requested.connect(
+                    self._play_recent_track_from_home
                 )
                 self.page_stack.addWidget(self.home_page)
                 continue

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Add a **Play again** action to Home recent listening activity, including double-click playback for an available selected track.
+- Keep unavailable or deleted source tracks visible in historical listening snapshots while disabling replay for those entries.
+- Route replay through the existing Music library service and shared playback queue without adding a migration or changing prior listening sessions.
+
 - Add a Home **Continue Watching** panel for available unfinished movies with saved progress.
 - Show resume position, watched percentage and remaining runtime when the movie duration is known.
 - Resume the selected movie through the existing Cinema player and watch tracker without adding a migration or duplicate playback state.

@@ -28,6 +28,7 @@ class HomeDashboardPage(QWidget):
 
     navigate_requested = Signal(str)
     resume_movie_requested = Signal(int)
+    play_recent_track_requested = Signal(int)
 
     def __init__(self, database: Database, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -169,11 +170,31 @@ class HomeDashboardPage(QWidget):
         self.recent_listening_table, self.recent_listening_empty = self._create_table(
             "homeRecentListeningTable", ["TRACK", "ARTIST", "LISTENED", "PLAYED"]
         )
+        self.recent_listening_table.setSelectionMode(
+            QAbstractItemView.SelectionMode.SingleSelection
+        )
+        self.recent_listening_table.setSelectionBehavior(
+            QAbstractItemView.SelectionBehavior.SelectRows
+        )
+        self.recent_listening_table.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+        self.recent_listening_table.itemDoubleClicked.connect(
+            lambda _item: self._play_selected_recent_track()
+        )
+        self.recent_listening_table.itemSelectionChanged.connect(
+            self._update_play_recent_track_button
+        )
+        self.play_recent_track_button = QPushButton("Play again")
+        self.play_recent_track_button.setObjectName("homePlayRecentTrackButton")
+        self.play_recent_track_button.setEnabled(False)
+        self.play_recent_track_button.clicked.connect(
+            lambda checked=False: self._play_selected_recent_track()
+        )
         layout.addWidget(
             self._section_panel(
                 "RECENT LISTENING ACTIVITY",
                 self.recent_listening_table,
                 self.recent_listening_empty,
+                action_button=self.play_recent_track_button,
             )
         )
         layout.addStretch(1)
@@ -262,21 +283,51 @@ class HomeDashboardPage(QWidget):
             ],
             "No movies have been indexed yet. Open Cinema to add a folder.",
         )
-        self._populate_table(
-            self.recent_listening_table,
-            self.recent_listening_empty,
-            [
-                [
-                    item.title,
-                    item.artist,
-                    _format_duration(item.listened_seconds),
-                    _format_datetime(item.started_at),
-                ]
-                for item in data.recent_listening
-            ],
-            "Your recent listening activity will appear here.",
-        )
+        self._populate_recent_listening(data.recent_listening)
         return data
+
+    def _populate_recent_listening(self, items) -> None:
+        """Show listening snapshots and preserve a safe track ID for replay."""
+
+        table = self.recent_listening_table
+        table.setRowCount(len(items))
+        for row_index, item in enumerate(items):
+            title_item = QTableWidgetItem(item.title)
+            title_item.setData(Qt.ItemDataRole.UserRole, item.track_id)
+            if item.track_id is None:
+                title_item.setToolTip("The original library track is no longer available.")
+            values = (
+                title_item,
+                QTableWidgetItem(item.artist),
+                QTableWidgetItem(_format_duration(item.listened_seconds)),
+                QTableWidgetItem(_format_datetime(item.started_at)),
+            )
+            for column, cell in enumerate(values):
+                table.setItem(row_index, column, cell)
+
+        table.setVisible(bool(items))
+        self.recent_listening_empty.setText(
+            "Your recent listening activity will appear here."
+        )
+        self.recent_listening_empty.setVisible(not items)
+        table.clearSelection()
+        table.resizeColumnsToContents()
+        self._update_play_recent_track_button()
+
+    def _update_play_recent_track_button(self) -> None:
+        row = self.recent_listening_table.currentRow()
+        item = self.recent_listening_table.item(row, 0) if row >= 0 else None
+        track_id = item.data(Qt.ItemDataRole.UserRole) if item is not None else None
+        self.play_recent_track_button.setEnabled(track_id is not None)
+
+    def _play_selected_recent_track(self) -> None:
+        row = self.recent_listening_table.currentRow()
+        if row < 0:
+            return
+        item = self.recent_listening_table.item(row, 0)
+        track_id = item.data(Qt.ItemDataRole.UserRole) if item is not None else None
+        if track_id is not None:
+            self.play_recent_track_requested.emit(int(track_id))
 
     def _populate_continue_watching(self, movies) -> None:
         table = self.continue_watching_table
