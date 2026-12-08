@@ -53,6 +53,8 @@ def test_external_subtitle_appearance_can_be_adjusted_and_reset(
         assert not dialog.subtitle_background_opacity_slider.isEnabled()
         assert not dialog.subtitle_text_color_button.isEnabled()
         assert dialog.subtitle_text_color_button.text() == "Text: #FFFFFF"
+        assert not dialog.subtitle_background_color_button.isEnabled()
+        assert dialog.subtitle_background_color_button.text() == "Colour: #000000"
         assert dialog.subtitle_font_size_spin.value() == 22
         assert dialog.subtitle_background_opacity_slider.value() == 75
 
@@ -61,6 +63,7 @@ def test_external_subtitle_appearance_can_be_adjusted_and_reset(
         assert dialog.subtitle_font_size_spin.isEnabled()
         assert dialog.subtitle_background_opacity_slider.isEnabled()
         assert dialog.subtitle_text_color_button.isEnabled()
+        assert dialog.subtitle_background_color_button.isEnabled()
         assert not dialog.subtitle_appearance_reset_button.isEnabled()
 
         dialog.subtitle_font_size_spin.setValue(30)
@@ -138,6 +141,7 @@ def test_subtitle_appearance_controls_disable_when_external_subtitles_are_off(
         assert not dialog.subtitle_font_size_spin.isEnabled()
         assert not dialog.subtitle_background_opacity_slider.isEnabled()
         assert not dialog.subtitle_text_color_button.isEnabled()
+        assert not dialog.subtitle_background_color_button.isEnabled()
         assert not dialog.subtitle_appearance_reset_button.isEnabled()
         assert dialog._subtitle_cues == ()
         assert dialog.subtitle_overlay.isHidden()
@@ -235,6 +239,105 @@ def test_cancelling_subtitle_text_colour_picker_keeps_current_colour(
 
         assert dialog._subtitle_text_color == "#FFFFFF"
         assert dialog.subtitle_text_color_button.text() == "Text: #FFFFFF"
+        assert not dialog.subtitle_appearance_reset_button.isEnabled()
+    finally:
+        dialog.close()
+        database.close()
+
+
+@pytest.mark.ui
+def test_external_subtitle_background_colour_can_be_changed_and_reset(
+    qtbot,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    database, dialog = _create_dialog(qtbot, tmp_path)
+    subtitle_path = tmp_path / "sample.en.srt"
+    _write_subtitle(subtitle_path)
+    monkeypatch.setattr(
+        "meloreel.ui.cinema.player_dialog.QColorDialog.getColor",
+        lambda *_args: QColor("#336699"),
+    )
+    try:
+        dialog._load_external_subtitle(subtitle_path)
+        assert dialog._subtitle_background_color == "#000000"
+        assert not dialog.subtitle_appearance_reset_button.isEnabled()
+
+        dialog.subtitle_background_color_button.click()
+
+        assert dialog._subtitle_background_color == "#336699"
+        assert dialog.subtitle_background_color_button.text() == "Colour: #336699"
+        assert dialog.subtitle_appearance_reset_button.isEnabled()
+
+        dialog._refresh_external_subtitle(1000)
+        assert "background-color:rgba(51,102,153,191)" in dialog.subtitle_overlay.text()
+
+        dialog.subtitle_background_opacity_slider.setValue(40)
+        dialog._refresh_external_subtitle(1000)
+        assert "background-color:rgba(51,102,153,102)" in dialog.subtitle_overlay.text()
+
+        dialog.subtitle_appearance_reset_button.click()
+
+        assert dialog._subtitle_background_color == "#000000"
+        assert dialog.subtitle_background_color_button.text() == "Colour: #000000"
+        assert not dialog.subtitle_appearance_reset_button.isEnabled()
+
+        dialog._refresh_external_subtitle(1000)
+        assert "background-color:rgba(0,0,0,191)" in dialog.subtitle_overlay.text()
+    finally:
+        dialog.close()
+        database.close()
+
+
+@pytest.mark.ui
+def test_external_subtitle_background_colour_is_retained_when_file_changes(
+    qtbot,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    database, dialog = _create_dialog(qtbot, tmp_path)
+    first_path = tmp_path / "first.en.srt"
+    second_path = tmp_path / "second.fr.srt"
+    _write_subtitle(first_path, "First subtitle")
+    _write_subtitle(second_path, "Deuxième sous-titre")
+    monkeypatch.setattr(
+        "meloreel.ui.cinema.player_dialog.QColorDialog.getColor",
+        lambda *_args: QColor("#884422"),
+    )
+    try:
+        dialog._load_external_subtitle(first_path)
+        dialog.subtitle_background_color_button.click()
+
+        dialog._load_external_subtitle(second_path)
+
+        assert dialog._subtitle_background_color == "#884422"
+        assert dialog.subtitle_background_color_button.text() == "Colour: #884422"
+        dialog._refresh_external_subtitle(1000)
+        assert "background-color:rgba(136,68,34,191)" in dialog.subtitle_overlay.text()
+    finally:
+        dialog.close()
+        database.close()
+
+
+@pytest.mark.ui
+def test_cancelling_subtitle_background_colour_picker_keeps_current_colour(
+    qtbot,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    database, dialog = _create_dialog(qtbot, tmp_path)
+    subtitle_path = tmp_path / "sample.en.srt"
+    _write_subtitle(subtitle_path)
+    monkeypatch.setattr(
+        "meloreel.ui.cinema.player_dialog.QColorDialog.getColor",
+        lambda *_args: QColor(),
+    )
+    try:
+        dialog._load_external_subtitle(subtitle_path)
+        dialog.subtitle_background_color_button.click()
+
+        assert dialog._subtitle_background_color == "#000000"
+        assert dialog.subtitle_background_color_button.text() == "Colour: #000000"
         assert not dialog.subtitle_appearance_reset_button.isEnabled()
     finally:
         dialog.close()
