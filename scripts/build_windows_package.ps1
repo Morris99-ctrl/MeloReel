@@ -74,9 +74,12 @@ try {
         throw "Qt's FFmpeg multimedia plugin was not bundled."
     }
 
-    $webShellAsset = Get-ChildItem -Path $applicationDirectory -Filter "shell.html" -File -Recurse | Select-Object -First 1
-    if ($null -eq $webShellAsset) {
-        throw "The bundled HTML navigation shell is missing."
+    foreach ($assetName in @("shell.html", "home.html", "shell.css", "home.css", "tokens.css", "shell.js", "home.js")) {
+        $asset = Get-ChildItem -Path $applicationDirectory -Filter $assetName -File -Recurse |
+            Select-Object -First 1
+        if ($null -eq $asset) {
+            throw "The bundled HTML interface asset '$assetName' is missing."
+        }
     }
 
     $webEngineProcess = Get-ChildItem -Path $applicationDirectory -Filter "QtWebEngineProcess.exe" -File -Recurse | Select-Object -First 1

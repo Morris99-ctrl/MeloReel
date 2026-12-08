@@ -1,6 +1,6 @@
 # Home dashboard
 
-The Home section provides a local overview of the MeloReel database and quick actions for recently added media, recent listening and unfinished Cinema viewing.
+The Home section is rendered with the local HTML/CSS interface and provides a visual overview of the MeloReel database plus quick actions for recently added media, recent listening and unfinished Cinema viewing. The decorative artwork is drawn locally with CSS; no movie posters, remote images or media files are fabricated or downloaded for the dashboard.
 
 ## Continue Watching
 
@@ -28,7 +28,7 @@ Select a recently added track and choose **Play selected** to start it through t
 
 Select a recent listening row and choose **Play again**, or double-click the row, to start that available library track through the existing Music playback queue. Historical sessions whose source track is missing or unavailable remain visible but cannot be replayed. Playback uses the current indexed track and starts from the beginning; it does not rewrite or resume an old listening session.
 
-Timestamps are stored in UTC and displayed in the computer's local timezone. The dashboard refreshes when Home is opened and also has a manual Refresh button.
+Timestamps are stored in UTC and displayed in the computer's local timezone. The dashboard refreshes when Home is opened and also has a manual Refresh button. The five collection totals are shown as metric cards, unfinished movies use progress cards, and recent additions and listening activity use compact media rows. Presentation values are sent from Python to the local Home page through Qt WebChannel. Database titles and descriptive fields are inserted as text, not interpreted as HTML.
 
 ## Data and playback boundary
 
