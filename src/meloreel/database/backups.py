@@ -14,7 +14,7 @@ from meloreel.database.connection import Database
 from meloreel.database.models import Base
 
 _BACKUP_NAME = re.compile(
-    r"^meloreel-(manual|automatic|before-restore)-(\\d{8}T\\d{12}Z)-([0-9a-f]{6})\\.sqlite3$"
+    r"^meloreel-(manual|automatic|before-restore)-(\d{8}T\d{12}Z)-([0-9a-f]{6})\.sqlite3$"
 )
 _BACKUP_KINDS = frozenset({"manual", "automatic", "before-restore"})
 _MIN_RETENTION = 1
