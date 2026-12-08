@@ -168,6 +168,8 @@ def test_dashboard_recent_lists_are_newest_first_and_limited(tmp_path: Path) -> 
         assert [item.title for item in data.recently_added_movies] == ["Newer Movie"]
         assert [item.title for item in data.recent_listening] == ["Newer Track"]
         assert data.recently_added_tracks[0].artist == "Example Artist"
+        assert data.recently_added_tracks[0].track_id is not None
+        assert data.recently_added_movies[0].movie_id is not None
         assert data.recent_listening[0].listened_seconds == 18
         assert [item.title for item in data.continue_watching] == ["Newer Movie"]
     finally:
