@@ -12,6 +12,7 @@ from PySide6.QtWidgets import (
     QHBoxLayout,
     QLabel,
     QMainWindow,
+    QMessageBox,
     QPushButton,
     QSizePolicy,
     QStackedWidget,
@@ -27,6 +28,7 @@ from meloreel.database.models import Movie
 from meloreel.analytics.tracker import PlaybackAnalyticsTracker
 from meloreel.core.preferences import AppPreferences, AppPreferencesService
 from meloreel.database.connection import Database
+from meloreel.database.backups import DatabaseBackupService
 from meloreel.ui.home.page import HomeDashboardPage
 from meloreel.music.playback import PlaybackController
 from meloreel.music.queue_state import PlaybackQueueState, PlaybackQueueStateService
@@ -47,7 +49,7 @@ class MainWindow(QMainWindow):
         ("Music", "Browse, play and organise your music."),
         ("Cinema", "Browse, play and manage your movie collection."),
         ("Analytics", "Explore your listening history and personal favourites."),
-        ("Settings", "Configure startup and playback preferences."),
+        ("Settings", "Configure preferences and database backups."),
     )
 
     def __init__(
@@ -63,6 +65,11 @@ class MainWindow(QMainWindow):
         self.database.initialize()
         self.preferences_service = AppPreferencesService(self.database)
         self.preferences = self.preferences_service.load()
+        self.backup_service = (
+            DatabaseBackupService(self.database)
+            if self.database.sqlite_path is not None
+            else None
+        )
         self.playback_queue_state_service = PlaybackQueueStateService(self.database)
         self.artwork_directory = artwork_directory or database_path.parent / "artwork"
         self.playback_controller = PlaybackController(self)
@@ -82,9 +89,14 @@ class MainWindow(QMainWindow):
         self._last_persisted_track_id: int | None = None
         self._closing = False
         self._restoring_playback_queue = False
+        self._database_restore_attempted = False
         self._playback_checkpoint_timer = QTimer(self)
         self._playback_checkpoint_timer.setInterval(5_000)
         self._playback_checkpoint_timer.timeout.connect(self._checkpoint_playback_position)
+        self._automatic_backup_timer = QTimer(self)
+        self._automatic_backup_timer.setInterval(6 * 60 * 60 * 1000)
+        self._automatic_backup_timer.timeout.connect(self._run_scheduled_backup)
+        self._automatic_backup_timer.start()
 
         self.setWindowTitle("MeloReel")
         self.setMinimumSize(900, 600)
@@ -103,6 +115,26 @@ class MainWindow(QMainWindow):
             self.show_toast(
                 f"Restored {restored_tracks:,} queued track(s). Press Play to resume."
             )
+        if self.backup_service is not None:
+            QTimer.singleShot(1_500, self._run_scheduled_backup)
+
+    def _run_scheduled_backup(self) -> None:
+        """Create a daily automatic backup when enabled and due."""
+
+        if self._closing or self.backup_service is None:
+            return
+        try:
+            backup = self.backup_service.create_automatic_backup_if_due(
+                enabled=self.preferences.automatic_backups_enabled,
+                retention_count=self.preferences.backup_retention_count,
+            )
+        except Exception:
+            logger.exception("Scheduled MeloReel database backup failed")
+            return
+        if backup is not None:
+            logger.info("Created automatic MeloReel database backup: %s", backup.path)
+            if self.settings_page is not None:
+                self.settings_page.refresh_backups()
 
     def _build_interface(self) -> None:
         central_widget = QWidget(self)
@@ -721,8 +753,12 @@ class MainWindow(QMainWindow):
                 self.settings_page = SettingsPage(
                     self.preferences_service,
                     self.database_path,
+                    backup_service=self.backup_service,
                 )
                 self.settings_page.preferences_saved.connect(self._on_preferences_saved)
+                self.settings_page.restore_backup_requested.connect(
+                    self._restore_database_backup
+                )
                 self.page_stack.addWidget(self.settings_page)
                 continue
 
@@ -764,6 +800,75 @@ class MainWindow(QMainWindow):
         self.preferences = preferences
         self.playback_controller.set_volume(preferences.default_volume_percent)
 
+    def _restore_database_backup(self, backup_path: str) -> None:
+        """Restore a selected snapshot only when database workers are idle."""
+
+        if self.backup_service is None:
+            return
+        active_workers = []
+        if self.music_page is not None and (
+            self.music_page._active_worker is not None
+            or self.music_page.thread_pool.activeThreadCount() > 0
+        ):
+            active_workers.append("Music")
+        if self.cinema_page is not None and (
+            self.cinema_page._active_worker is not None
+            or self.cinema_page.thread_pool.activeThreadCount() > 0
+        ):
+            active_workers.append("Cinema")
+        if self.cinema_page is not None and self.cinema_page._player_dialog is not None:
+            active_workers.append("movie playback")
+        if active_workers:
+            QMessageBox.warning(
+                self,
+                "Cannot restore while work is active",
+                "Stop the active " + ", ".join(active_workers)
+                + " operation(s), then retry the restore.",
+            )
+            return
+
+        answer = QMessageBox.question(
+            self,
+            "Restore database backup",
+            "Restoring this backup replaces the current MeloReel database. "
+            "A verified safety backup of the current database will be created first. "
+            "MeloReel will close after the restore and must be reopened. "
+            "Original media files are not affected. Continue?",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+            QMessageBox.StandardButton.No,
+        )
+        if answer != QMessageBox.StandardButton.Yes:
+            return
+
+        self._automatic_backup_timer.stop()
+        try:
+            self._persist_playback_queue_state()
+        except Exception:
+            logger.exception("Could not persist playback queue before database restore")
+        self.playback_controller.pause()
+        self.listening_tracker.shutdown()
+        self.playback_controller.shutdown()
+        self._database_restore_attempted = True
+        try:
+            result = self.backup_service.restore_backup(Path(backup_path))
+        except Exception as exc:
+            logger.exception("MeloReel database restore failed")
+            QMessageBox.critical(
+                self,
+                "Database restore failed",
+                f"{exc}\n\nMeloReel will close. Keep the entire backups folder intact. "
+                "It contains the safety snapshot needed to recover the previous database.",
+            )
+        else:
+            QMessageBox.information(
+                self,
+                "Database restored",
+                "The selected backup has been restored and verified. "
+                f"Safety backup: {result.safety_backup.path}\n\n"
+                "MeloReel will close now. Reopen the application to load the restored library.",
+            )
+        self.close()
+
     def _on_music_playback_state_changed(self, state: str) -> None:
         if state == "playing" and self.cinema_page is not None:
             self.cinema_page.pause_active_movie()
@@ -777,13 +882,23 @@ class MainWindow(QMainWindow):
         if hasattr(self, "command_palette"):
             self.command_palette.close()
         self._playback_checkpoint_timer.stop()
-        self._persist_playback_queue_state()
+        self._automatic_backup_timer.stop()
+        if not self._database_restore_attempted:
+            self._persist_playback_queue_state()
         if self.cinema_page is not None:
-            self.cinema_page.shutdown()
+            if self._database_restore_attempted:
+                self.cinema_page.thread_pool.waitForDone()
+            else:
+                self.cinema_page.shutdown()
         if self.music_page is not None:
-            self.music_page.shutdown()
-        self.listening_tracker.shutdown()
-        self.playback_controller.shutdown()
+            if self._database_restore_attempted:
+                self.music_page._browse_state_save_timer.stop()
+                self.music_page.thread_pool.waitForDone()
+            else:
+                self.music_page.shutdown()
+        if not self._database_restore_attempted:
+            self.listening_tracker.shutdown()
+            self.playback_controller.shutdown()
         if self._owns_database:
             self.database.close()
         super().closeEvent(event)

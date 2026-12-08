@@ -89,3 +89,37 @@ def test_reset_to_defaults_removes_only_supported_preference_keys(tmp_path: Path
             assert custom.value == "keep me"
     finally:
         database.close()
+
+def test_backup_preferences_round_trip_and_invalid_values_use_defaults(
+    tmp_path: Path,
+) -> None:
+    database, service = make_service(tmp_path / "meloreel.db")
+    try:
+        expected = AppPreferences(
+            automatic_backups_enabled=False,
+            backup_retention_count=6,
+        )
+        assert service.save(expected) == expected
+        assert service.load() == expected
+
+        with database.session() as session:
+            session.get(AppSetting, "backup.automatic_enabled").value = "sometimes"
+            session.get(AppSetting, "backup.automatic_retention_count").value = "0"
+
+        restored = service.load()
+        assert restored.automatic_backups_enabled is True
+        assert restored.backup_retention_count == 10
+    finally:
+        database.close()
+
+
+@pytest.mark.parametrize("retention", [0, 101, True, 5.5, "5"])
+def test_save_rejects_invalid_backup_retention(
+    tmp_path: Path, retention: object
+) -> None:
+    database, service = make_service(tmp_path / "meloreel.db")
+    try:
+        with pytest.raises(ValueError, match="backup_retention_count"):
+            service.save(AppPreferences(backup_retention_count=retention))
+    finally:
+        database.close()

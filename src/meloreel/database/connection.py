@@ -54,6 +54,12 @@ class Database:
         database_path.parent.mkdir(parents=True, exist_ok=True)
         return cls(f"sqlite:///{database_path.as_posix()}", echo=echo)
 
+    @property
+    def sqlite_path(self) -> Path | None:
+        """Return the resolved SQLite file path, or None for in-memory databases."""
+
+        return self._sqlite_path
+
     @staticmethod
     def _configure_sqlite(engine: Engine) -> None:
         """Enable SQLite foreign-key enforcement and WAL journaling."""

@@ -45,3 +45,25 @@ def test_saving_settings_updates_current_playback_volume(
 
     assert window.playback_controller.volume_percent == 46
     assert window.preferences.default_volume_percent == 46
+
+@pytest.mark.ui
+def test_main_window_creates_automatic_backup_when_due(
+    qtbot, tmp_path: Path
+) -> None:
+    database_path = tmp_path / "meloreel.db"
+    window = MainWindow(database_path)
+    qtbot.addWidget(window)
+
+    window._run_scheduled_backup()
+    automatic = [
+        item for item in window.backup_service.list_backups()
+        if item.kind == "automatic"
+    ]
+    assert len(automatic) == 1
+    assert window.backup_service.verify_backup(automatic[0].path).is_valid
+
+    window._run_scheduled_backup()
+    assert len([
+        item for item in window.backup_service.list_backups()
+        if item.kind == "automatic"
+    ]) == 1

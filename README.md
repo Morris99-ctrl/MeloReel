@@ -13,6 +13,7 @@ The library scanner registers folders, extracts embedded metadata, normalises ex
 - [x] Persisted startup-section and default music-volume preferences
 - [x] Home dashboard with collection totals, recent additions, listening activity and movie resume actions
 - [x] Local SQLite database and application logging
+- [x] Verified manual and automatic database backups with restore safeguards
 - [x] Automated unit and UI tests
 - [x] Music folder registration and background scanning
 - [x] Incremental scanning using file size and modification time
@@ -170,7 +171,7 @@ For development and tests, override the data directory with `MELOREEL_DATA_DIR` 
 
 ## Application settings
 
-Open **Settings** to choose the section MeloReel opens on launch and set the default music playback volume. Volume changes apply immediately after saving; the startup section is used the next time the application starts. The page also shows the active database path and file size. Preferences are stored in the existing local SQLite settings table. See [docs/SETTINGS.md](docs/SETTINGS.md) for details.
+Open **Settings** to choose the section MeloReel opens on launch, set the default music playback volume and manage database backups. Automatic backups are enabled by default and run no more than once every 24 hours while MeloReel is running. The page also supports manual backup, integrity verification, restore with a before-restore safety snapshot and configurable retention for automatic backups. Preferences use the existing local SQLite settings table. See [docs/SETTINGS.md](docs/SETTINGS.md) for details.
 
 ## Keyboard navigation
 
