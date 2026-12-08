@@ -4,6 +4,7 @@ import pytest
 from PySide6.QtWidgets import QApplication, QWidget
 
 from meloreel.ui.icons import available_icon_names, svg_icon
+from meloreel.ui.main_window import MainWindow
 from meloreel.ui.theme import (
     CINEMA_PALETTE,
     MUSIC_PALETTE,
@@ -80,3 +81,23 @@ def test_stylesheet_builder_is_stable_and_workspace_aware() -> None:
     assert 'QWidget[workspace="music"]' in stylesheet
     assert 'QWidget[workspace="cinema"]' in stylesheet
     assert 'QMainWindow[workspace="cinema"]' in stylesheet
+
+
+@pytest.mark.ui
+def test_main_window_switches_workspace_accent_without_retheming_player(qtbot, tmp_path) -> None:
+    window = MainWindow(tmp_path / "velvet-vault.db")
+    qtbot.addWidget(window)
+
+    assert window.property("workspace") == "home"
+    assert window.player_bar.property("workspace") == "music"
+
+    window._show_page("Music")
+    assert window.property("workspace") == "music"
+    assert window.music_page is not None
+    assert window.music_page.property("workspace") == "music"
+
+    window._show_page("Cinema")
+    assert window.property("workspace") == "cinema"
+    assert window.cinema_page is not None
+    assert window.cinema_page.property("workspace") == "cinema"
+    assert window.player_bar.property("workspace") == "music"
