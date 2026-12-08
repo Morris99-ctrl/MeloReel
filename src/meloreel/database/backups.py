@@ -11,7 +11,23 @@ from pathlib import Path
 from uuid import uuid4
 
 from meloreel.database.connection import Database
-from meloreel.database.models import Base
+_REQUIRED_TABLES = frozenset(
+    {
+        "app_settings",
+        "library_locations",
+        "artists",
+        "genres",
+        "albums",
+        "tracks",
+        "track_genres",
+        "listening_sessions",
+        "playlists",
+        "playlist_tracks",
+        "movies",
+        "movie_watch_sessions",
+        "alembic_version",
+    }
+)
 
 _BACKUP_NAME = re.compile(
     r"^meloreel-(manual|automatic|before-restore)-(\d{8}T\d{12}Z)-([0-9a-f]{6})\.sqlite3$"
@@ -106,11 +122,12 @@ class DatabaseBackupService:
         return tuple(sorted(records, key=lambda item: item.created_at, reverse=True))
 
     def verify_backup(self, backup_path: Path) -> BackupVerification:
-        """Check SQLite integrity, foreign keys and the expected MeloReel schema."""
+        """Check SQLite integrity, foreign keys and the minimum migratable schema."""
 
         try:
             path = self._managed_backup_path(backup_path)
-            with sqlite3.connect(str(path)) as connection:
+            connection = sqlite3.connect(str(path))
+            try:
                 integrity_rows = connection.execute("PRAGMA quick_check").fetchall()
                 if not integrity_rows or any(row[0] != "ok" for row in integrity_rows):
                     detail = "; ".join(str(row[0]) for row in integrity_rows[:5])
@@ -127,8 +144,7 @@ class DatabaseBackupService:
                         "SELECT name FROM sqlite_master WHERE type = 'table'"
                     ).fetchall()
                 }
-                required_tables = set(Base.metadata.tables) | {"alembic_version"}
-                missing_tables = sorted(required_tables - tables)
+                missing_tables = sorted(_REQUIRED_TABLES - tables)
                 if missing_tables:
                     return BackupVerification(
                         path,
@@ -160,10 +176,14 @@ class DatabaseBackupService:
                 return BackupVerification(
                     path=path,
                     is_valid=True,
-                    message="SQLite integrity, foreign keys and MeloReel schema are valid.",
+                    message=(
+                        "SQLite integrity, foreign keys and minimum MeloReel schema are valid."
+                    ),
                     schema_revision=str(revision_rows[0][0]),
                     table_count=len(tables),
                 )
+            finally:
+                connection.close()
         except (OSError, sqlite3.Error, ValueError) as exc:
             return BackupVerification(
                 path=Path(backup_path).expanduser(),
