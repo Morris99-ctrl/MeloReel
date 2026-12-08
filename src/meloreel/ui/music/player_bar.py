@@ -20,6 +20,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from meloreel.ui.theme import apply_workspace_theme
 from meloreel.music.playback import PlaybackController
 
 
@@ -34,11 +35,12 @@ class PlaybackQueueDialog(QDialog):
         super().__init__(parent)
         self.controller = controller
         self.setObjectName("playbackQueueDialog")
+        apply_workspace_theme(self, "music")
         self.setWindowTitle("Playback queue")
         self.setMinimumSize(520, 470)
         layout = QVBoxLayout(self)
         heading = QLabel("UP NEXT")
-        heading.setStyleSheet("color: #8D98A8; font-size: 10px; font-weight: 700;")
+        heading.setObjectName("queueDialogHeading")
         self.queue_list = QListWidget()
         self.queue_list.setObjectName("playbackQueueList")
         self.queue_list.currentRowChanged.connect(self._update_action_state)
@@ -312,24 +314,7 @@ class PlaybackBar(QFrame):
         self.controller.error_occurred.connect(self._on_playback_error)
 
     def _apply_styles(self) -> None:
-        self.setStyleSheet(
-            """
-            QFrame#playbackBar { background: #171C24; border-top: 1px solid #303947; }
-            QLabel#playerArtwork { background: #242D38; color: #63D6B0; border-radius: 7px; font-size: 23px; }
-            QLabel#playerTrackTitle { color: #F4F6F8; font-size: 12px; font-weight: 600; }
-            QLabel#playerTrackArtist, QLabel#playerTimeLabel, QLabel#playerVolumeLabel {
-                color: #95A0AF; font-size: 10px;
-            }
-            QPushButton { color: #B9C2CE; background: transparent; border: none; padding: 5px 7px; }
-            QPushButton:hover { color: #FFFFFF; background: #28323E; border-radius: 6px; }
-            QPushButton:checked { color: #63D6B0; }
-            QPushButton#playPauseButton { background: #63D6B0; color: #101318; border-radius: 17px; font-weight: 700; }
-            QPushButton#playPauseButton:hover { background: #83E6C4; }
-            QSlider::groove:horizontal { height: 4px; background: #3A4553; border-radius: 2px; }
-            QSlider::sub-page:horizontal { background: #63D6B0; border-radius: 2px; }
-            QSlider::handle:horizontal { background: #E8F3EF; width: 10px; margin: -4px 0; border-radius: 5px; }
-            """
-        )
+        apply_workspace_theme(self, "music")
 
     def _on_track_changed(self, track: object) -> None:
         if track is None:
@@ -380,7 +365,9 @@ class PlaybackBar(QFrame):
         labels = {"off": "Repeat off", "all": "Repeat all", "one": "Repeat one"}
         self.repeat_button.setText(labels.get(mode, "Repeat off"))
         self.repeat_button.setToolTip(f"Repeat mode: {mode}")
-        self.repeat_button.setStyleSheet("color: #63D6B0;" if mode != "off" else "")
+        self.repeat_button.setProperty("active", mode != "off")
+        self.repeat_button.style().unpolish(self.repeat_button)
+        self.repeat_button.style().polish(self.repeat_button)
 
     def _show_queue(self) -> None:
         if not self.controller.queue.ordered_tracks:
