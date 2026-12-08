@@ -49,7 +49,7 @@ class MainWindow(QMainWindow):
         ("Music", "Browse, play and organise your music."),
         ("Cinema", "Browse, play and manage your movie collection."),
         ("Analytics", "Explore your listening history and personal favourites."),
-        ("Settings", "Configure startup and playback preferences."),
+        ("Settings", "Configure preferences and database backups."),
     )
 
     def __init__(
@@ -856,8 +856,8 @@ class MainWindow(QMainWindow):
             QMessageBox.critical(
                 self,
                 "Database restore failed",
-                f"{exc}\n\nMeloReel will close. Reopen it to continue with the "
-                "preserved database. Keep all files in the backups folder.",
+                f"{exc}\n\nMeloReel will close. Keep the entire backups folder intact. "
+                "It contains the safety snapshot needed to recover the previous database.",
             )
         else:
             QMessageBox.information(
