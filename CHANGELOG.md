@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Add a reproducible Windows 64-bit PyInstaller build with Qt Multimedia FFmpeg runtime checks and Windows executable version metadata.
+- Produce a portable ZIP with a launcher that stores its database, artwork, logs and backups beside the extracted application.
+- Produce a per-user NSIS installer with same-path upgrades and an uninstall routine that preserves `%LOCALAPPDATA%\\MeloReel` user data.
+- Add a packaged-app self-check and CI coverage for fresh SQLite migration loading, installer upgrade, uninstall and user-data preservation.
+- Document Windows installation, portable operation, data locations, backup precautions, unsigned-build warnings and optional genre-AI packaging boundaries.
 - Add verified manual and automatic SQLite backups with a daily schedule and configurable automatic-backup retention.
 - Add backup verification for SQLite integrity, foreign keys and required MeloReel schema tables.
 - Add staged database restore with a verified before-restore safety snapshot, migration handling and rollback recovery.

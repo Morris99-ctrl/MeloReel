@@ -1,0 +1,126 @@
+name: Windows Packages
+
+on:
+  pull_request:
+    branches: ["main"]
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    name: Build and verify Windows packages
+    runs-on: windows-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+          cache: pip
+
+      - name: Install package build dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e ".[package]"
+
+      - name: Install NSIS
+        shell: pwsh
+        run: |
+          winget install --exact --id NSIS.NSIS --silent --accept-source-agreements --accept-package-agreements
+
+      - name: Read and validate application version
+        id: version
+        shell: pwsh
+        run: |
+          $version = (python -c "import tomllib; from pathlib import Path; print(tomllib.loads(Path('pyproject.toml').read_text(encoding='utf-8'))['project']['version'])").Trim()
+          if ($LASTEXITCODE -ne 0) { throw "Could not read project version." }
+          if ("$env:GITHUB_REF".StartsWith("refs/tags/")) {
+            $tagVersion = $env:GITHUB_REF_NAME.TrimStart("v")
+            if ($tagVersion -ne $version) {
+              throw "Tag version '$tagVersion' does not match project version '$version'."
+            }
+          }
+          "version=$version" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
+
+      - name: Build executable, portable ZIP and installer
+        shell: pwsh
+        run: .\scripts\build_windows_package.ps1
+
+      - name: Verify installer install, upgrade and data preservation
+        shell: pwsh
+        run: |
+          $version = "${{ steps.version.outputs.version }}"
+          $installer = Join-Path $PWD "dist/release/MeloReel-Setup-$version-x64.exe"
+          $installDirectory = Join-Path $env:RUNNER_TEMP "MeloReel-Installer-Smoke"
+          $userDataDirectory = Join-Path $env:LOCALAPPDATA "MeloReel"
+          $sentinel = Join-Path $userDataDirectory "phase24-preservation-check.txt"
+
+          if (Test-Path $installDirectory) { Remove-Item $installDirectory -Recurse -Force }
+          New-Item -ItemType Directory -Path $userDataDirectory -Force | Out-Null
+          Set-Content -Path $sentinel -Value "Keep user data during upgrade and uninstall."
+
+          try {
+            $install = Start-Process -FilePath $installer -ArgumentList @("/S", "/D=$installDirectory") -Wait -PassThru
+            if ($install.ExitCode -ne 0) { throw "Silent install failed: $($install.ExitCode)" }
+
+            $app = Join-Path $installDirectory "MeloReel.exe"
+            if (!(Test-Path $app)) { throw "Installed executable is missing." }
+            $smoke = Start-Process -FilePath $app -ArgumentList "--self-check" -Wait -PassThru
+            if ($smoke.ExitCode -ne 0) { throw "Installed app self-check failed: $($smoke.ExitCode)" }
+
+            $upgrade = Start-Process -FilePath $installer -ArgumentList @("/S", "/D=$installDirectory") -Wait -PassThru
+            if ($upgrade.ExitCode -ne 0) { throw "In-place upgrade failed: $($upgrade.ExitCode)" }
+            if (!(Test-Path $sentinel)) { throw "Upgrade unexpectedly changed user data." }
+
+            $uninstaller = Join-Path $installDirectory "Uninstall.exe"
+            $remove = Start-Process -FilePath $uninstaller -ArgumentList "/S" -Wait -PassThru
+            if ($remove.ExitCode -ne 0) { throw "Silent uninstall failed: $($remove.ExitCode)" }
+            if (Test-Path $installDirectory) { throw "Uninstaller left the application install directory behind." }
+            if (!(Test-Path $sentinel)) { throw "Uninstaller deleted user data outside the install directory." }
+          }
+          finally {
+            Remove-Item -Path $sentinel -Force -ErrorAction SilentlyContinue
+            if ((Test-Path $userDataDirectory) -and !(Get-ChildItem -Path $userDataDirectory -Force | Select-Object -First 1)) {
+              Remove-Item -Path $userDataDirectory -Force
+            }
+            Remove-Item -Path $installDirectory -Recurse -Force -ErrorAction SilentlyContinue
+          }
+
+      - name: Upload Windows packages
+        uses: actions/upload-artifact@v4
+        with:
+          name: meloreel-windows-packages-${{ steps.version.outputs.version }}
+          path: dist/release/*
+          if-no-files-found: error
+          retention-days: 14
+
+  publish:
+    name: Publish tagged Windows release
+    needs: package
+    if: startsWith(github.ref, 'refs/tags/')
+    runs-on: windows-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download verified packages
+        uses: actions/download-artifact@v4
+        with:
+          name: meloreel-windows-packages-${{ needs.package.outputs.version }}
+          path: dist/release
+
+      - name: Publish GitHub release assets
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $files = Get-ChildItem -Path "dist/release" -File | ForEach-Object { $_.FullName }
+          if ($files.Count -lt 3) { throw "Expected installer, portable ZIP and checksums." }
+          gh release create "$env:GITHUB_REF_NAME" $files --verify-tag --title "MeloReel $env:GITHUB_REF_NAME" --generate-notes
