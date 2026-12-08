@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Add a Home **Continue Watching** panel for available unfinished movies with saved progress.
+- Show resume position, watched percentage and remaining runtime when the movie duration is known.
+- Resume the selected movie through the existing Cinema player and watch tracker without adding a migration or duplicate playback state.
+
 - Add monthly Cinema viewing analytics alongside the existing listening dashboard.
 - Report checkpointed viewing time, watch sessions, unique movies, completed sessions, most-watched movies, genre attribution and daily viewing.
 - Calculate local-calendar month boundaries and divide a movie's viewing time evenly across its known genres.
