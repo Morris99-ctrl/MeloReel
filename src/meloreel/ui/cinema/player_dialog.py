@@ -6,6 +6,7 @@ import logging
 from pathlib import Path
 
 from PySide6.QtCore import Qt, QTimer, Signal
+from PySide6.QtMultimedia import QMediaMetaData
 from PySide6.QtWidgets import (
     QComboBox,
     QDialog,
@@ -123,6 +124,12 @@ class MoviePlayerDialog(QDialog):
         self.play_pause_button.clicked.connect(self.controller.toggle_play_pause)
         self.stop_button = QPushButton("Stop")
         self.stop_button.clicked.connect(self.controller.stop)
+        self.audio_combo = QComboBox()
+        self.audio_combo.setObjectName("cinemaAudioTrackCombo")
+        self.audio_combo.setMinimumWidth(190)
+        self.audio_combo.addItem("No audio tracks available", None)
+        self.audio_combo.setEnabled(False)
+        self.audio_combo.currentIndexChanged.connect(self._audio_selection_changed)
         self.subtitle_combo = QComboBox()
         self.subtitle_combo.setMinimumWidth(210)
         self.subtitle_combo.addItem("Subtitles off", ("off", -1))
@@ -136,14 +143,19 @@ class MoviePlayerDialog(QDialog):
         self.volume_slider.valueChanged.connect(self.controller.set_volume)
         action_row.addWidget(self.play_pause_button)
         action_row.addWidget(self.stop_button)
-        action_row.addSpacing(12)
-        action_row.addWidget(QLabel("Subtitles"))
-        action_row.addWidget(self.subtitle_combo)
-        action_row.addWidget(self.load_subtitle_button)
         action_row.addStretch(1)
         action_row.addWidget(QLabel("Volume"))
         action_row.addWidget(self.volume_slider)
         controls.addLayout(action_row)
+
+        track_row = QHBoxLayout()
+        track_row.addWidget(QLabel("Audio"))
+        track_row.addWidget(self.audio_combo)
+        track_row.addSpacing(10)
+        track_row.addWidget(QLabel("Subtitles"))
+        track_row.addWidget(self.subtitle_combo)
+        track_row.addWidget(self.load_subtitle_button)
+        controls.addLayout(track_row)
         root.addWidget(control_frame)
 
         self.status_label = QLabel("Loading movie…")
@@ -159,6 +171,7 @@ class MoviePlayerDialog(QDialog):
         self.controller.position_changed.connect(self._on_position_changed)
         self.controller.duration_changed.connect(self._on_duration_changed)
         self.controller.playback_state_changed.connect(self._on_playback_state_changed)
+        self.controller.audio_tracks_changed.connect(self._populate_audio_tracks)
         self.controller.subtitle_tracks_changed.connect(self._populate_subtitle_tracks)
         self.controller.media_loaded.connect(self._on_media_loaded)
         self.controller.error_occurred.connect(self._on_playback_error)
@@ -169,6 +182,7 @@ class MoviePlayerDialog(QDialog):
             self.status_label.setText("This file loaded, but no video stream was detected.")
         else:
             self.status_label.setText("Playing locally · progress is saved automatically")
+        self._populate_audio_tracks(self.controller.audio_tracks)
         self._populate_subtitle_tracks(self.controller.subtitle_tracks)
 
     def _on_playback_state_changed(self, state: str) -> None:
@@ -195,6 +209,39 @@ class MoviePlayerDialog(QDialog):
 
     def _seek_to_slider(self) -> None:
         self.controller.seek(self.seek_slider.value())
+
+    def _populate_audio_tracks(self, tracks: object) -> None:
+        available_tracks = list(tracks or [])
+        current = self.audio_combo.currentData()
+        active = self.controller.active_audio_track
+        self.audio_combo.blockSignals(True)
+        self.audio_combo.clear()
+        self.audio_combo.setEnabled(bool(available_tracks))
+        if not available_tracks:
+            self.audio_combo.addItem("No audio tracks available", None)
+        else:
+            for index, track in enumerate(available_tracks):
+                self.audio_combo.addItem(_audio_track_label(index, track), index)
+            if isinstance(current, int) and 0 <= current < len(available_tracks):
+                selected = current
+            elif 0 <= active < len(available_tracks):
+                selected = active
+            else:
+                selected = 0
+            self.audio_combo.setCurrentIndex(selected)
+        self.audio_combo.blockSignals(False)
+
+    def _audio_selection_changed(self, _index: int) -> None:
+        track_index = self.audio_combo.currentData()
+        if track_index is None:
+            return
+        try:
+            self.controller.set_embedded_audio_track(int(track_index))
+            self.status_label.setText(
+                f"Using audio track: {self.audio_combo.currentText()}"
+            )
+        except ValueError as exc:
+            self.status_label.setText(str(exc))
 
     def _populate_subtitle_tracks(self, tracks: object) -> None:
         current = self.subtitle_combo.currentData()
@@ -314,6 +361,40 @@ class MoviePlayerDialog(QDialog):
         self.watch_tracker.shutdown()
         self.controller.shutdown()
         super().closeEvent(event)
+
+
+def _audio_track_label(index: int, track: object) -> str:
+    """Build a readable label from optional Qt audio-track metadata."""
+
+    details: list[str] = []
+    try:
+        language = str(track.stringValue(QMediaMetaData.Key.Language)).strip()
+    except (AttributeError, RuntimeError, TypeError):
+        language = ""
+    if language and language.casefold() not in {"unknown", "und", "none"}:
+        details.append(language)
+
+    try:
+        codec_value = track.value(QMediaMetaData.Key.AudioCodec)
+    except (AttributeError, RuntimeError, TypeError):
+        codec_value = None
+    if codec_value is not None:
+        codec_name = getattr(codec_value, "name", None) or str(codec_value).rsplit(".", 1)[-1]
+        codec_name = str(codec_name).replace("_", " ").strip()
+        if codec_name and codec_name.casefold() not in {"unknown", "none", "0"}:
+            details.append(codec_name.upper())
+
+    try:
+        bitrate_value = track.value(QMediaMetaData.Key.AudioBitRate)
+        bitrate = int(bitrate_value) if bitrate_value is not None else 0
+    except (AttributeError, RuntimeError, TypeError, ValueError, OverflowError):
+        bitrate = 0
+    if bitrate > 0:
+        details.append(f"{bitrate // 1000} kbps")
+
+    if not details:
+        return f"Audio track {index + 1}"
+    return f"Audio {index + 1} · " + " · ".join(details)
 
 
 def _format_time(milliseconds: int) -> str:

@@ -16,6 +16,15 @@ def test_movie_playback_controller_registers_64_bit_time_signals(qtbot) -> None:
 
 
 @pytest.mark.ui
+def test_movie_playback_controller_validates_embedded_audio_track_selection(qtbot) -> None:
+    controller = MoviePlaybackController()
+    controller.set_embedded_audio_track(-1)
+    assert controller.active_audio_track == -1
+    with pytest.raises(ValueError, match="Audio track index is out of range"):
+        controller.set_embedded_audio_track(0)
+    controller.shutdown()
+
+
 def test_movie_playback_controller_accepts_video_output_and_subtitle_off(qtbot) -> None:
     controller = MoviePlaybackController()
     video_widget = QVideoWidget()

@@ -19,6 +19,7 @@ class MoviePlaybackController(QObject):
     playback_state_changed = Signal(str)
     position_changed = Signal("qlonglong")
     duration_changed = Signal("qlonglong")
+    audio_tracks_changed = Signal(object)
     subtitle_tracks_changed = Signal(object)
     media_loaded = Signal()
     finished = Signal()
@@ -42,7 +43,7 @@ class MoviePlaybackController(QObject):
         self.player.playbackStateChanged.connect(self._on_playback_state_changed)
         self.player.mediaStatusChanged.connect(self._on_media_status_changed)
         self.player.errorOccurred.connect(self._on_error_occurred)
-        self.player.tracksChanged.connect(self._emit_subtitle_tracks)
+        self.player.tracksChanged.connect(self._emit_tracks)
 
     def set_video_output(self, widget: QWidget) -> None:
         self.player.setVideoOutput(widget)
@@ -54,6 +55,14 @@ class MoviePlaybackController(QObject):
     @property
     def position_ms(self) -> int:
         return int(self.player.position())
+
+    @property
+    def audio_tracks(self) -> list:
+        return list(self.player.audioTracks())
+
+    @property
+    def active_audio_track(self) -> int:
+        return int(self.player.activeAudioTrack())
 
     @property
     def subtitle_tracks(self) -> list:
@@ -107,13 +116,20 @@ class MoviePlaybackController(QObject):
     def set_volume(self, percent: int) -> None:
         self.audio_output.setVolume(max(0, min(100, int(percent))) / 100.0)
 
+    def set_embedded_audio_track(self, index: int) -> None:
+        tracks = self.audio_tracks
+        if index < -1 or index >= len(tracks):
+            raise ValueError("Audio track index is out of range.")
+        self.player.setActiveAudioTrack(int(index))
+
     def set_embedded_subtitle(self, index: int) -> None:
         tracks = self.subtitle_tracks
         if index < -1 or index >= len(tracks):
             raise ValueError("Subtitle track index is out of range.")
         self.player.setActiveSubtitleTrack(int(index))
 
-    def _emit_subtitle_tracks(self) -> None:
+    def _emit_tracks(self) -> None:
+        self.audio_tracks_changed.emit(self.audio_tracks)
         self.subtitle_tracks_changed.emit(self.subtitle_tracks)
 
     def _on_duration_changed(self, duration_ms: int) -> None:
@@ -137,7 +153,7 @@ class MoviePlaybackController(QObject):
             self._media_loaded_once = True
             self.duration_changed.emit(int(self.player.duration()))
             self._apply_resume_position_if_ready()
-            self._emit_subtitle_tracks()
+            self._emit_tracks()
             self.media_loaded.emit()
             if self._autoplay_after_load:
                 self.player.play()
