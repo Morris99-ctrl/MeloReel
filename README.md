@@ -11,7 +11,7 @@ The library scanner registers folders, extracts embedded metadata, normalises ex
 - [x] Reproducible Windows installer and portable ZIP packaging
 - [x] PySide6 desktop application shell with a locally bundled HTML/CSS navigation interface
 - [x] Persisted startup-section and default music-volume preferences
-- [x] Home dashboard with collection totals, recent additions, listening activity and movie resume actions
+- [x] HTML Home dashboard with collection totals, recent additions, listening activity and movie resume actions
 - [x] Local SQLite database and application logging
 - [x] Verified manual and automatic database backups with restore safeguards
 - [x] Automated unit and UI tests
@@ -101,6 +101,8 @@ python -m pytest -q
 MeloReel uses locally bundled HTML, CSS and JavaScript for its desktop navigation shell, embedded through Qt WebEngine and connected to the existing Python application through a restricted Qt WebChannel bridge. The main workspaces remain native PySide6 widgets while they are migrated incrementally. No web server, CDN or remote web asset is required. See [docs/UI_ARCHITECTURE.md](docs/UI_ARCHITECTURE.md) for the bridge, content-security and packaging boundaries.
 
 ## Home dashboard
+
+The Home workspace uses the local HTML interface, with collection metric cards, a Continue Watching area, recently added music and movies, and recent listening activity. Action buttons route back through the existing Python Music and Cinema playback flows.
 
 Open **Home** for available track, artist, album, movie and playlist counts, registered library-folder totals, recently added music and movies, and recent listening sessions. Select a recently added track and choose **Play selected** to start it through the shared Music queue, or select a recently added movie and choose **Open in Cinema** to view its details. Select an available row in recent listening activity and choose **Play again** (or double-click it) to replay the track through the shared Music queue. Unavailable source tracks remain visible in history but cannot be replayed. **Continue Watching** lists available unfinished movies with saved progress, remaining runtime when known, and a direct Resume action. The dashboard refreshes when you return to Home or use its **Refresh** button. Its data comes from the local catalogue; it does not trigger scans or modify media files. Resuming a movie uses Cinema's existing player and watch tracker. See [docs/HOME_DASHBOARD.md](docs/HOME_DASHBOARD.md) for count, resume and history rules.
 

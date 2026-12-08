@@ -1,516 +1,251 @@
-"""Home dashboard with collection totals and recent media activity."""
+"""HTML Home dashboard backed by the existing read-only dashboard service."""
 
 from __future__ import annotations
 
+import json
+import logging
 from datetime import UTC, datetime
+from pathlib import Path
+from typing import Any
 
-from PySide6.QtCore import Qt, Signal
-from PySide6.QtWidgets import (
-    QAbstractItemView,
-    QFrame,
-    QHBoxLayout,
-    QLabel,
-    QPushButton,
-    QScrollArea,
-    QTableWidget,
-    QTableWidgetItem,
-    QVBoxLayout,
-    QWidget,
-)
+from PySide6.QtCore import QObject, QUrl, Signal, Slot, Qt
+from PySide6.QtGui import QColor
+from PySide6.QtWebChannel import QWebChannel
+from PySide6.QtWebEngineCore import QWebEngineSettings
+from PySide6.QtWebEngineWidgets import QWebEngineView
+from PySide6.QtWidgets import QWidget
 
-from meloreel.ui.theme import apply_workspace_theme
 from meloreel.dashboard.service import HomeDashboardData, HomeDashboardService
 from meloreel.database.connection import Database
 
 
-class HomeDashboardPage(QWidget):
-    """Home dashboard for the user's local media collection."""
+logger = logging.getLogger("meloreel.ui.home.page")
+
+_HOME_NAVIGATION_PAGES = frozenset({"Music", "Cinema", "Analytics", "Settings"})
+
+
+class HomeDashboardBridge(QObject):
+    """Expose only Home dashboard navigation and catalogue actions to JavaScript."""
+
+    navigate_requested = Signal(str)
+    refresh_requested = Signal()
+    resume_movie_requested = Signal(int)
+    play_recent_track_requested = Signal(int)
+    open_recent_movie_requested = Signal(int)
+
+    @Slot(str)
+    def navigate(self, page_name: str) -> None:
+        """Navigate to an existing workspace, never to an arbitrary URL."""
+
+        if page_name not in _HOME_NAVIGATION_PAGES:
+            logger.warning("Ignored unsupported Home navigation request: %r", page_name)
+            return
+        self.navigate_requested.emit(page_name)
+
+    @Slot()
+    def refresh(self) -> None:
+        self.refresh_requested.emit()
+
+    @Slot(int)
+    def resumeMovie(self, movie_id: int) -> None:  # noqa: N802 - Qt WebChannel API
+        self._emit_catalogue_action(self.resume_movie_requested, movie_id)
+
+    @Slot(int)
+    def playRecentTrack(self, track_id: int) -> None:  # noqa: N802 - Qt WebChannel API
+        self._emit_catalogue_action(self.play_recent_track_requested, track_id)
+
+    @Slot(int)
+    def openRecentMovie(self, movie_id: int) -> None:  # noqa: N802 - Qt WebChannel API
+        self._emit_catalogue_action(self.open_recent_movie_requested, movie_id)
+
+    @staticmethod
+    def _emit_catalogue_action(signal: Any, item_id: int) -> None:
+        if isinstance(item_id, bool) or int(item_id) <= 0:
+            logger.warning("Ignored invalid Home catalogue action ID: %r", item_id)
+            return
+        signal.emit(int(item_id))
+
+
+class HomeDashboardPage(QWebEngineView):
+    """Home dashboard rendered locally with HTML, CSS and JavaScript."""
 
     navigate_requested = Signal(str)
     resume_movie_requested = Signal(int)
     play_recent_track_requested = Signal(int)
     open_recent_movie_requested = Signal(int)
+    load_completed = Signal(bool)
+    dashboard_updated = Signal(object)
 
     def __init__(self, database: Database, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self.setObjectName("homeDashboardPage")
         self.service = HomeDashboardService(database)
-        self.metric_values: dict[str, QLabel] = {}
-        self._build_interface()
-        self._apply_styles()
+        self.dashboard_data: HomeDashboardData | None = None
+        self._dashboard_payload: dict[str, Any] | None = None
+        self.is_loaded = False
+        self.html_path = Path(__file__).resolve().parent.parent / "web" / "home.html"
+
+        self.bridge = HomeDashboardBridge(self)
+        self.bridge.navigate_requested.connect(self.navigate_requested)
+        self.bridge.refresh_requested.connect(self.refresh)
+        self.bridge.resume_movie_requested.connect(self.resume_movie_requested)
+        self.bridge.play_recent_track_requested.connect(
+            self.play_recent_track_requested
+        )
+        self.bridge.open_recent_movie_requested.connect(
+            self.open_recent_movie_requested
+        )
+
+        self.web_channel = QWebChannel(self.page())
+        self.web_channel.registerObject("meloreelHomeBridge", self.bridge)
+        self.page().setWebChannel(self.web_channel)
+        self.page().setBackgroundColor(QColor("#0C0F14"))
+        self.setContextMenuPolicy(Qt.ContextMenuPolicy.NoContextMenu)
+        self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+        self.setStyleSheet("background: #0C0F14; border: none;")
+
+        settings = self.settings()
+        settings.setAttribute(
+            QWebEngineSettings.WebAttribute.LocalContentCanAccessRemoteUrls,
+            False,
+        )
+        settings.setAttribute(
+            QWebEngineSettings.WebAttribute.JavascriptCanOpenWindows,
+            False,
+        )
+
+        self.loadFinished.connect(self._on_load_finished)
+        if not self.html_path.is_file():
+            raise FileNotFoundError(
+                f"The bundled MeloReel Home dashboard is missing: {self.html_path}"
+            )
+        self.setUrl(QUrl.fromLocalFile(str(self.html_path)))
         self.refresh()
 
-    def _build_interface(self) -> None:
-        outer = QVBoxLayout(self)
-        outer.setContentsMargins(0, 0, 0, 0)
-        scroll = QScrollArea(self)
-        scroll.setObjectName("homeDashboardScroll")
-        scroll.setWidgetResizable(True)
-        scroll.setFrameShape(QFrame.Shape.NoFrame)
-
-        content = QWidget()
-        layout = QVBoxLayout(content)
-        layout.setContentsMargins(38, 30, 38, 28)
-        layout.setSpacing(15)
-
-        header = QHBoxLayout()
-        heading = QVBoxLayout()
-        eyebrow = QLabel("MELOREEL  /  YOUR SPACE")
-        eyebrow.setObjectName("homeEyebrow")
-        title = QLabel("Welcome home")
-        title.setObjectName("homeTitle")
-        subtitle = QLabel("Your collection at a glance, with the latest additions and listening activity.")
-        subtitle.setObjectName("homeSubtitle")
-        subtitle.setWordWrap(True)
-        heading.addWidget(eyebrow)
-        heading.addWidget(title)
-        heading.addWidget(subtitle)
-        header.addLayout(heading, 1)
-        self.refresh_button = QPushButton("Refresh")
-        self.refresh_button.setObjectName("refreshDashboardButton")
-        self.refresh_button.clicked.connect(lambda checked=False: self.refresh())
-        header.addWidget(self.refresh_button, alignment=Qt.AlignmentFlag.AlignTop)
-        layout.addLayout(header)
-
-        quick_actions = QHBoxLayout()
-        quick_actions.setSpacing(8)
-        self.open_music_button = QPushButton("Open Music")
-        self.open_music_button.setObjectName("homeOpenMusicButton")
-        self.open_music_button.clicked.connect(lambda checked=False: self.navigate_requested.emit("Music"))
-        self.open_cinema_button = QPushButton("Open Cinema")
-        self.open_cinema_button.setObjectName("homeOpenCinemaButton")
-        self.open_cinema_button.clicked.connect(lambda checked=False: self.navigate_requested.emit("Cinema"))
-        self.open_analytics_button = QPushButton("Listening Analytics")
-        self.open_analytics_button.setObjectName("homeOpenAnalyticsButton")
-        self.open_analytics_button.clicked.connect(lambda checked=False: self.navigate_requested.emit("Analytics"))
-        quick_actions.addWidget(self.open_music_button)
-        quick_actions.addWidget(self.open_cinema_button)
-        quick_actions.addWidget(self.open_analytics_button)
-        quick_actions.addStretch(1)
-        layout.addLayout(quick_actions)
-
-        self.continue_watching_table, self.continue_watching_empty = self._create_table(
-            "homeContinueWatchingTable",
-            ["MOVIE", "PROGRESS", "REMAINING", "LAST PLAYED"],
-        )
-        self.continue_watching_table.setSelectionMode(
-            QAbstractItemView.SelectionMode.SingleSelection
-        )
-        self.continue_watching_table.setSelectionBehavior(
-            QAbstractItemView.SelectionBehavior.SelectRows
-        )
-        self.continue_watching_table.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
-        self.continue_watching_table.itemDoubleClicked.connect(
-            lambda _item: self._resume_selected_movie()
-        )
-        self.continue_watching_table.itemSelectionChanged.connect(
-            self._update_resume_button
-        )
-        self.resume_movie_button = QPushButton("Resume selected")
-        self.resume_movie_button.setObjectName("homeResumeMovieButton")
-        self.resume_movie_button.setEnabled(False)
-        self.resume_movie_button.clicked.connect(
-            lambda checked=False: self._resume_selected_movie()
-        )
-        layout.addWidget(
-            self._section_panel(
-                "CONTINUE WATCHING",
-                self.continue_watching_table,
-                self.continue_watching_empty,
-                action_button=self.resume_movie_button,
-            )
-        )
-
-        metrics = QHBoxLayout()
-        metrics.setSpacing(9)
-        for key, label in (
-            ("tracks", "AVAILABLE TRACKS"),
-            ("artists", "ARTISTS"),
-            ("albums", "ALBUMS"),
-            ("movies", "AVAILABLE MOVIES"),
-            ("playlists", "PLAYLISTS"),
-        ):
-            card = QFrame()
-            card.setObjectName("homeMetricCard")
-            card_layout = QVBoxLayout(card)
-            card_layout.setContentsMargins(13, 13, 13, 13)
-            card_layout.setSpacing(6)
-            caption = QLabel(label)
-            caption.setObjectName("homeMetricCaption")
-            value = QLabel("0")
-            value.setObjectName("homeMetricValue")
-            value.setMinimumHeight(30)
-            self.metric_values[key] = value
-            card_layout.addWidget(caption)
-            card_layout.addWidget(value)
-            metrics.addWidget(card, 1)
-        layout.addLayout(metrics)
-
-        self.folder_summary_label = QLabel()
-        self.folder_summary_label.setObjectName("homeFolderSummary")
-        layout.addWidget(self.folder_summary_label)
-
-        media_row = QHBoxLayout()
-        media_row.setSpacing(12)
-        self.recent_tracks_table, self.recent_tracks_empty = self._create_table(
-            "homeRecentTracksTable", ["TRACK", "ARTIST", "ADDED"]
-        )
-        self.recent_tracks_table.setSelectionMode(
-            QAbstractItemView.SelectionMode.SingleSelection
-        )
-        self.recent_tracks_table.setSelectionBehavior(
-            QAbstractItemView.SelectionBehavior.SelectRows
-        )
-        self.recent_tracks_table.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
-        self.recent_tracks_table.itemSelectionChanged.connect(
-            self._update_play_added_track_button
-        )
-        self.play_added_track_button = QPushButton("Play selected")
-        self.play_added_track_button.setObjectName("homePlayAddedTrackButton")
-        self.play_added_track_button.setEnabled(False)
-        self.play_added_track_button.clicked.connect(
-            lambda checked=False: self._play_selected_added_track()
-        )
-
-        self.recent_movies_table, self.recent_movies_empty = self._create_table(
-            "homeRecentMoviesTable", ["MOVIE", "YEAR", "ADDED"]
-        )
-        self.recent_movies_table.setSelectionMode(
-            QAbstractItemView.SelectionMode.SingleSelection
-        )
-        self.recent_movies_table.setSelectionBehavior(
-            QAbstractItemView.SelectionBehavior.SelectRows
-        )
-        self.recent_movies_table.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
-        self.recent_movies_table.itemSelectionChanged.connect(
-            self._update_open_recent_movie_button
-        )
-        self.open_recent_movie_button = QPushButton("Open in Cinema")
-        self.open_recent_movie_button.setObjectName("homeOpenRecentMovieButton")
-        self.open_recent_movie_button.setEnabled(False)
-        self.open_recent_movie_button.clicked.connect(
-            lambda checked=False: self._open_selected_recent_movie()
-        )
-
-        media_row.addWidget(
-            self._section_panel(
-                "RECENTLY ADDED MUSIC",
-                self.recent_tracks_table,
-                self.recent_tracks_empty,
-                action_button=self.play_added_track_button,
-            ),
-            1,
-        )
-        media_row.addWidget(
-            self._section_panel(
-                "RECENTLY ADDED MOVIES",
-                self.recent_movies_table,
-                self.recent_movies_empty,
-                action_button=self.open_recent_movie_button,
-            ),
-            1,
-        )
-        layout.addLayout(media_row)
-
-        self.recent_listening_table, self.recent_listening_empty = self._create_table(
-            "homeRecentListeningTable", ["TRACK", "ARTIST", "LISTENED", "PLAYED"]
-        )
-        self.recent_listening_table.setSelectionMode(
-            QAbstractItemView.SelectionMode.SingleSelection
-        )
-        self.recent_listening_table.setSelectionBehavior(
-            QAbstractItemView.SelectionBehavior.SelectRows
-        )
-        self.recent_listening_table.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
-        self.recent_listening_table.itemDoubleClicked.connect(
-            lambda _item: self._play_selected_recent_track()
-        )
-        self.recent_listening_table.itemSelectionChanged.connect(
-            self._update_play_recent_track_button
-        )
-        self.play_recent_track_button = QPushButton("Play again")
-        self.play_recent_track_button.setObjectName("homePlayRecentTrackButton")
-        self.play_recent_track_button.setEnabled(False)
-        self.play_recent_track_button.clicked.connect(
-            lambda checked=False: self._play_selected_recent_track()
-        )
-        layout.addWidget(
-            self._section_panel(
-                "RECENT LISTENING ACTIVITY",
-                self.recent_listening_table,
-                self.recent_listening_empty,
-                action_button=self.play_recent_track_button,
-            )
-        )
-        layout.addStretch(1)
-        scroll.setWidget(content)
-        outer.addWidget(scroll)
-
-    @staticmethod
-    def _create_table(object_name: str, headers: list[str]) -> tuple[QTableWidget, QLabel]:
-        table = QTableWidget(0, len(headers))
-        table.setObjectName(object_name)
-        table.setHorizontalHeaderLabels(headers)
-        table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
-        table.setSelectionMode(QTableWidget.SelectionMode.NoSelection)
-        table.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-        table.verticalHeader().setVisible(False)
-        table.horizontalHeader().setStretchLastSection(True)
-        table.setAlternatingRowColors(True)
-        table.setMinimumHeight(142)
-        empty = QLabel("Nothing here yet.")
-        empty.setObjectName("homeEmptyState")
-        empty.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        empty.setMinimumHeight(36)
-        return table, empty
-
-    @staticmethod
-    def _section_panel(
-        title: str,
-        table: QTableWidget,
-        empty: QLabel,
-        *,
-        action_button: QPushButton | None = None,
-    ) -> QFrame:
-        panel = QFrame()
-        panel.setObjectName("homePanel")
-        layout = QVBoxLayout(panel)
-        layout.setContentsMargins(13, 12, 13, 13)
-        layout.setSpacing(8)
-        heading_row = QHBoxLayout()
-        heading = QLabel(title)
-        heading.setObjectName("homeSectionHeading")
-        heading_row.addWidget(heading)
-        heading_row.addStretch(1)
-        if action_button is not None:
-            heading_row.addWidget(action_button)
-        layout.addLayout(heading_row)
-        layout.addWidget(table)
-        layout.addWidget(empty)
-        return panel
-
-    def _apply_styles(self) -> None:
-        apply_workspace_theme(self, "home")
+    def _on_load_finished(self, succeeded: bool) -> None:
+        self.is_loaded = bool(succeeded)
+        if not succeeded:
+            logger.error("The local MeloReel HTML Home dashboard failed to load.")
+        else:
+            self._render_latest()
+        self.load_completed.emit(bool(succeeded))
 
     def refresh(self) -> HomeDashboardData:
-        """Refresh collection counts and all recent activity lists."""
+        """Load a fresh read-only snapshot and render it when HTML is available."""
 
         data = self.service.load()
-        for key, value in (
-            ("tracks", data.summary.tracks),
-            ("artists", data.summary.artists),
-            ("albums", data.summary.albums),
-            ("movies", data.summary.movies),
-            ("playlists", data.summary.playlists),
-        ):
-            self.metric_values[key].setText(f"{value:,}")
-        self.folder_summary_label.setText(
-            f"Using {data.summary.music_folders} music folder(s) and "
-            f"{data.summary.movie_folders} movie folder(s)."
-        )
-
-        self._populate_continue_watching(data.continue_watching)
-        self._populate_recent_tracks(data.recently_added_tracks)
-        self._populate_recent_movies(data.recently_added_movies)
-        self._populate_recent_listening(data.recent_listening)
+        self.dashboard_data = data
+        self._dashboard_payload = _dashboard_payload(data)
+        if self.is_loaded:
+            self._render_latest()
+        self.dashboard_updated.emit(data)
         return data
 
-    def _populate_recent_tracks(self, items) -> None:
-        """Show recent tracks and retain their safe catalogue IDs for playback."""
-
-        table = self.recent_tracks_table
-        table.setRowCount(len(items))
-        for row_index, track in enumerate(items):
-            title_item = QTableWidgetItem(track.title)
-            title_item.setData(Qt.ItemDataRole.UserRole, track.track_id)
-            if track.track_id is None:
-                title_item.setToolTip("This track is no longer available.")
-            values = (
-                title_item,
-                QTableWidgetItem(track.artist),
-                QTableWidgetItem(_format_datetime(track.added_at)),
-            )
-            for column, cell in enumerate(values):
-                table.setItem(row_index, column, cell)
-
-        table.setVisible(bool(items))
-        self.recent_tracks_empty.setText(
-            "No music has been added yet. Open Music to register a folder."
-        )
-        self.recent_tracks_empty.setVisible(not items)
-        table.clearSelection()
-        table.resizeColumnsToContents()
-        self._update_play_added_track_button()
-
-    def _populate_recent_movies(self, items) -> None:
-        """Show recent movies and retain their safe catalogue IDs for Cinema."""
-
-        table = self.recent_movies_table
-        table.setRowCount(len(items))
-        for row_index, movie in enumerate(items):
-            title_item = QTableWidgetItem(movie.title)
-            title_item.setData(Qt.ItemDataRole.UserRole, movie.movie_id)
-            if movie.movie_id is None:
-                title_item.setToolTip("This movie is no longer available.")
-            values = (
-                title_item,
-                QTableWidgetItem(str(movie.year) if movie.year is not None else "—"),
-                QTableWidgetItem(_format_datetime(movie.added_at)),
-            )
-            for column, cell in enumerate(values):
-                table.setItem(row_index, column, cell)
-
-        table.setVisible(bool(items))
-        self.recent_movies_empty.setText(
-            "No movies have been indexed yet. Open Cinema to add a folder."
-        )
-        self.recent_movies_empty.setVisible(not items)
-        table.clearSelection()
-        table.resizeColumnsToContents()
-        self._update_open_recent_movie_button()
-
-    @staticmethod
-    def _selected_catalogue_id(table: QTableWidget) -> int | None:
-        row = table.currentRow()
-        item = table.item(row, 0) if row >= 0 else None
-        value = item.data(Qt.ItemDataRole.UserRole) if item is not None else None
-        return int(value) if value is not None else None
-
-    def _update_play_added_track_button(self) -> None:
-        self.play_added_track_button.setEnabled(
-            self._selected_catalogue_id(self.recent_tracks_table) is not None
-        )
-
-    def _play_selected_added_track(self) -> None:
-        track_id = self._selected_catalogue_id(self.recent_tracks_table)
-        if track_id is not None:
-            self.play_recent_track_requested.emit(track_id)
-
-    def _update_open_recent_movie_button(self) -> None:
-        self.open_recent_movie_button.setEnabled(
-            self._selected_catalogue_id(self.recent_movies_table) is not None
-        )
-
-    def _open_selected_recent_movie(self) -> None:
-        movie_id = self._selected_catalogue_id(self.recent_movies_table)
-        if movie_id is not None:
-            self.open_recent_movie_requested.emit(movie_id)
-
-    def _populate_recent_listening(self, items) -> None:
-        """Show listening snapshots and preserve a safe track ID for replay."""
-
-        table = self.recent_listening_table
-        table.setRowCount(len(items))
-        for row_index, item in enumerate(items):
-            title_item = QTableWidgetItem(item.title)
-            title_item.setData(Qt.ItemDataRole.UserRole, item.track_id)
-            if item.track_id is None:
-                title_item.setToolTip("The original library track is no longer available.")
-            values = (
-                title_item,
-                QTableWidgetItem(item.artist),
-                QTableWidgetItem(_format_duration(item.listened_seconds)),
-                QTableWidgetItem(_format_datetime(item.started_at)),
-            )
-            for column, cell in enumerate(values):
-                table.setItem(row_index, column, cell)
-
-        table.setVisible(bool(items))
-        self.recent_listening_empty.setText(
-            "Your recent listening activity will appear here."
-        )
-        self.recent_listening_empty.setVisible(not items)
-        table.clearSelection()
-        table.resizeColumnsToContents()
-        self._update_play_recent_track_button()
-
-    def _update_play_recent_track_button(self) -> None:
-        row = self.recent_listening_table.currentRow()
-        item = self.recent_listening_table.item(row, 0) if row >= 0 else None
-        track_id = item.data(Qt.ItemDataRole.UserRole) if item is not None else None
-        self.play_recent_track_button.setEnabled(track_id is not None)
-
-    def _play_selected_recent_track(self) -> None:
-        row = self.recent_listening_table.currentRow()
-        if row < 0:
+    def _render_latest(self) -> None:
+        if not self.is_loaded or self._dashboard_payload is None:
             return
-        item = self.recent_listening_table.item(row, 0)
-        track_id = item.data(Qt.ItemDataRole.UserRole) if item is not None else None
-        if track_id is not None:
-            self.play_recent_track_requested.emit(int(track_id))
-
-    def _populate_continue_watching(self, movies) -> None:
-        table = self.continue_watching_table
-        table.setRowCount(len(movies))
-        for row_index, movie in enumerate(movies):
-            title_item = QTableWidgetItem(movie.title)
-            title_item.setData(Qt.ItemDataRole.UserRole, movie.movie_id)
-            position = max(0.0, float(movie.position_seconds))
-            runtime = (
-                max(0.0, float(movie.runtime_seconds))
-                if movie.runtime_seconds is not None
-                else 0.0
-            )
-            if runtime > 0:
-                percentage = int(min(position, runtime) / runtime * 100)
-                progress = f"{percentage}% · {_format_runtime(position)}"
-                remaining = _format_runtime(max(0.0, runtime - position))
-            else:
-                progress = f"Resume at {_format_runtime(position)}"
-                remaining = "Unknown"
-            last_played = (
-                _format_datetime(movie.last_watched_at)
-                if movie.last_watched_at is not None
-                else "Previously played"
-            )
-            values = (
-                title_item,
-                QTableWidgetItem(progress),
-                QTableWidgetItem(remaining),
-                QTableWidgetItem(last_played),
-            )
-            for column, item in enumerate(values):
-                table.setItem(row_index, column, item)
-
-        table.setVisible(bool(movies))
-        self.continue_watching_empty.setText(
-            "No unfinished movies with saved progress. Start a movie in Cinema and "
-            "MeloReel will keep its resume point here."
+        payload = json.dumps(
+            self._dashboard_payload,
+            ensure_ascii=True,
+            separators=(",", ":"),
         )
-        self.continue_watching_empty.setVisible(not movies)
-        table.clearSelection()
-        table.resizeColumnsToContents()
-        self._update_resume_button()
-
-    def _update_resume_button(self) -> None:
-        self.resume_movie_button.setEnabled(
-            self.continue_watching_table.currentRow() >= 0
+        self.page().runJavaScript(
+            "window.meloreelHome && "
+            f"window.meloreelHome.renderDashboard({payload});"
         )
 
-    def _resume_selected_movie(self) -> None:
-        row = self.continue_watching_table.currentRow()
-        if row < 0:
-            return
-        item = self.continue_watching_table.item(row, 0)
-        movie_id = item.data(Qt.ItemDataRole.UserRole) if item is not None else None
-        if movie_id is not None:
-            self.resume_movie_requested.emit(int(movie_id))
+    def request_navigation(self, page_name: str) -> None:
+        """Dispatch a navigation request through the validated WebChannel bridge."""
 
-    @staticmethod
-    def _populate_table(
-        table: QTableWidget,
-        empty_label: QLabel,
-        rows: list[list[str]],
-        empty_message: str,
-    ) -> None:
-        table.setRowCount(len(rows))
-        for row_index, values in enumerate(rows):
-            for column_index, value in enumerate(values):
-                table.setItem(row_index, column_index, QTableWidgetItem(value))
-        table.setVisible(bool(rows))
-        empty_label.setText(empty_message)
-        empty_label.setVisible(not rows)
-        table.resizeColumnsToContents()
+        self.bridge.navigate(page_name)
+
+
+def _dashboard_payload(data: HomeDashboardData) -> dict[str, Any]:
+    """Convert the typed service result into safe, presentation-ready primitives."""
+
+    summary = data.summary
+    continue_watching: list[dict[str, Any]] = []
+    for movie in data.continue_watching:
+        position = max(0.0, float(movie.position_seconds))
+        runtime = (
+            max(0.0, float(movie.runtime_seconds))
+            if movie.runtime_seconds is not None
+            else 0.0
+        )
+        if runtime > 0:
+            progress_percent = int(min(position, runtime) / runtime * 100)
+            progress_label = f"{progress_percent}% · {_format_runtime(position)}"
+            remaining_label = _format_runtime(max(0.0, runtime - position))
+        else:
+            progress_percent = None
+            progress_label = f"Resume at {_format_runtime(position)}"
+            remaining_label = "Runtime unavailable"
+        continue_watching.append(
+            {
+                "id": movie.movie_id,
+                "title": movie.title,
+                "year": movie.year,
+                "progress_percent": progress_percent,
+                "progress_label": progress_label,
+                "remaining_label": remaining_label,
+                "last_played": (
+                    _format_datetime(movie.last_watched_at)
+                    if movie.last_watched_at is not None
+                    else "Previously played"
+                ),
+            }
+        )
+
+    recent_tracks = [
+        {
+            "id": track.track_id,
+            "title": track.title,
+            "artist": track.artist,
+            "album": track.album,
+            "added_at": _format_datetime(track.added_at),
+            "can_play": track.track_id is not None,
+        }
+        for track in data.recently_added_tracks
+    ]
+    recent_movies = [
+        {
+            "id": movie.movie_id,
+            "title": movie.title,
+            "year": movie.year,
+            "added_at": _format_datetime(movie.added_at),
+            "can_open": movie.movie_id is not None,
+        }
+        for movie in data.recently_added_movies
+    ]
+    recent_listening = [
+        {
+            "id": item.track_id,
+            "title": item.title,
+            "artist": item.artist,
+            "listened": _format_duration(item.listened_seconds),
+            "started_at": _format_datetime(item.started_at),
+            "qualified_play": item.qualified_play,
+            "can_replay": item.track_id is not None,
+        }
+        for item in data.recent_listening
+    ]
+
+    return {
+        "summary": {
+            "tracks": summary.tracks,
+            "artists": summary.artists,
+            "albums": summary.albums,
+            "movies": summary.movies,
+            "playlists": summary.playlists,
+            "music_folders": summary.music_folders,
+            "movie_folders": summary.movie_folders,
+            "total_folders": summary.music_folders + summary.movie_folders,
+        },
+        "continue_watching": continue_watching,
+        "recent_tracks": recent_tracks,
+        "recent_movies": recent_movies,
+        "recent_listening": recent_listening,
+    }
 
 
 def _format_datetime(value: datetime) -> str:

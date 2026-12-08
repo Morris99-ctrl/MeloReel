@@ -1,0 +1,177 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy"
+        content="default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self' qrc:; connect-src qrc:; object-src 'none'; base-uri 'none';">
+  <meta name="color-scheme" content="dark">
+  <title>MeloReel Home</title>
+  <link rel="stylesheet" href="tokens.css">
+  <link rel="stylesheet" href="home.css">
+  <script src="qrc:///qtwebchannel/qwebchannel.js"></script>
+  <script src="home.js" defer></script>
+</head>
+<body>
+  <main class="home-page">
+    <header class="page-header">
+      <div>
+        <div class="eyebrow"><span class="eyebrow-mark"></span> MELOREEL <span class="eyebrow-divider">/</span> YOUR SPACE</div>
+        <h1>Welcome home<span class="title-period">.</span></h1>
+        <p class="page-subtitle">Everything you love, gathered in one place.</p>
+      </div>
+      <button class="refresh-button" id="refreshButton" type="button">
+        <span class="refresh-icon" aria-hidden="true">↻</span>
+        Refresh library
+      </button>
+    </header>
+
+    <section class="hero-card" aria-labelledby="heroTitle">
+      <div class="hero-copy">
+        <div class="hero-kicker"><span class="live-dot"></span> YOUR PERSONAL ENTERTAINMENT SPACE</div>
+        <h2 id="heroTitle">Your world.<br><span>On your terms.</span></h2>
+        <p class="hero-description">A home for every soundtrack, every story and every moment worth keeping.</p>
+        <div class="hero-actions">
+          <button class="hero-primary" type="button" data-action="navigate" data-page="Music">
+            <span class="button-symbol" aria-hidden="true">♫</span>
+            Explore music
+            <span class="button-arrow" aria-hidden="true">↗</span>
+          </button>
+          <button class="hero-secondary" type="button" data-action="navigate" data-page="Cinema">
+            <span class="button-symbol" aria-hidden="true">▣</span>
+            Open cinema
+          </button>
+        </div>
+      </div>
+      <div class="hero-art" aria-hidden="true">
+        <div class="art-orbit orbit-one"></div>
+        <div class="art-orbit orbit-two"></div>
+        <div class="art-vinyl">
+          <div class="vinyl-groove groove-one"></div>
+          <div class="vinyl-groove groove-two"></div>
+          <div class="vinyl-groove groove-three"></div>
+          <div class="vinyl-label"><span>MELO<br>REEL</span><i></i></div>
+        </div>
+        <div class="art-film">
+          <span></span><span></span><span></span><span></span><span></span><span></span>
+        </div>
+        <div class="art-caption">MADE FOR YOUR MOMENTS</div>
+      </div>
+      <div class="hero-footer">
+        <span class="hero-footer-dot"></span>
+        <span>PRIVATE BY DESIGN</span>
+        <span class="hero-footer-line"></span>
+        <span>YOUR LIBRARY STAYS LOCAL</span>
+      </div>
+    </section>
+
+    <section class="metrics-section" aria-label="Collection overview">
+      <div class="section-topline">
+        <div>
+          <span class="section-kicker">THE COLLECTION</span>
+          <h2 class="section-title">Your library at a glance</h2>
+        </div>
+        <span class="section-note" id="folderSummary">Your collection, all in one place</span>
+      </div>
+      <div class="metrics-grid">
+        <article class="metric-card metric-music">
+          <div class="metric-top"><span class="metric-icon" aria-hidden="true">♫</span><span class="metric-label">TRACKS</span></div>
+          <div class="metric-value" data-metric="tracks">0</div>
+          <div class="metric-caption">Ready to play</div>
+        </article>
+        <article class="metric-card">
+          <div class="metric-top"><span class="metric-icon artist-icon" aria-hidden="true">◉</span><span class="metric-label">ARTISTS</span></div>
+          <div class="metric-value" data-metric="artists">0</div>
+          <div class="metric-caption">Voices in your library</div>
+        </article>
+        <article class="metric-card">
+          <div class="metric-top"><span class="metric-icon album-icon" aria-hidden="true">▤</span><span class="metric-label">ALBUMS</span></div>
+          <div class="metric-value" data-metric="albums">0</div>
+          <div class="metric-caption">Collections of sound</div>
+        </article>
+        <article class="metric-card metric-cinema">
+          <div class="metric-top"><span class="metric-icon" aria-hidden="true">▣</span><span class="metric-label">MOVIES</span></div>
+          <div class="metric-value" data-metric="movies">0</div>
+          <div class="metric-caption">Stories on standby</div>
+        </article>
+        <article class="metric-card">
+          <div class="metric-top"><span class="metric-icon playlist-icon" aria-hidden="true">≡</span><span class="metric-label">PLAYLISTS</span></div>
+          <div class="metric-value" data-metric="playlists">0</div>
+          <div class="metric-caption">Your personal mix</div>
+        </article>
+      </div>
+    </section>
+
+    <section class="continue-section" aria-labelledby="continueTitle">
+      <div class="section-topline">
+        <div>
+          <span class="section-kicker cinema-kicker">PICK UP WHERE YOU LEFT OFF</span>
+          <h2 class="section-title" id="continueTitle">Continue watching</h2>
+        </div>
+        <button class="text-action" type="button" data-action="navigate" data-page="Cinema">
+          Browse cinema <span aria-hidden="true">↗</span>
+        </button>
+      </div>
+      <div class="continue-grid" id="continueGrid">
+        <div class="loading-card">Loading your watchlist…</div>
+      </div>
+      <div class="empty-state" id="continueEmpty" hidden>
+        <span class="empty-icon" aria-hidden="true">▣</span>
+        <div><strong>Your next story is waiting.</strong><span>Unfinished movies with saved progress will appear here.</span></div>
+        <button type="button" data-action="navigate" data-page="Cinema">Explore Cinema</button>
+      </div>
+    </section>
+
+    <div class="activity-grid">
+      <section class="activity-section" aria-labelledby="musicTitle">
+        <div class="section-topline compact-heading">
+          <div>
+            <span class="section-kicker music-kicker">FRESH IN THE LIBRARY</span>
+            <h2 class="section-title" id="musicTitle">Recently added music</h2>
+          </div>
+          <button class="icon-link" type="button" data-action="navigate" data-page="Music" aria-label="Open Music">↗</button>
+        </div>
+        <div class="activity-list" id="recentTracks">
+          <div class="loading-row">Loading recent tracks…</div>
+        </div>
+        <div class="empty-inline" id="tracksEmpty" hidden>No music has been added yet. Start by registering a Music folder.</div>
+      </section>
+
+      <section class="activity-section" aria-labelledby="moviesTitle">
+        <div class="section-topline compact-heading">
+          <div>
+            <span class="section-kicker cinema-kicker">NEW STORIES TO DISCOVER</span>
+            <h2 class="section-title" id="moviesTitle">Recently added movies</h2>
+          </div>
+          <button class="icon-link cinema-link" type="button" data-action="navigate" data-page="Cinema" aria-label="Open Cinema">↗</button>
+        </div>
+        <div class="activity-list" id="recentMovies">
+          <div class="loading-row">Loading recent movies…</div>
+        </div>
+        <div class="empty-inline" id="moviesEmpty" hidden>No movies have been indexed yet. Add a Cinema folder to begin.</div>
+      </section>
+    </div>
+
+    <section class="listening-section" aria-labelledby="listeningTitle">
+      <div class="section-topline">
+        <div>
+          <span class="section-kicker">BACK THROUGH THE SOUNDTRACK</span>
+          <h2 class="section-title" id="listeningTitle">Recent listening</h2>
+        </div>
+        <button class="text-action" type="button" data-action="navigate" data-page="Analytics">
+          Listening insights <span aria-hidden="true">↗</span>
+        </button>
+      </div>
+      <div class="listening-list" id="recentListening">
+        <div class="loading-row">Loading listening activity…</div>
+      </div>
+      <div class="empty-inline" id="listeningEmpty" hidden>Your recent listening sessions will appear here.</div>
+    </section>
+
+    <footer class="home-footer">
+      <span><i class="footer-dot"></i> MELOREEL · YOUR ENTERTAINMENT, YOUR SPACE</span>
+      <span>LOCAL LIBRARY <b>•</b> NO CLOUD REQUIRED</span>
+    </footer>
+  </main>
+</body>
+</html>

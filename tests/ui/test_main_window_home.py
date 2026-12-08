@@ -2,15 +2,13 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
-from PySide6.QtCore import Qt
 
-from meloreel.database.connection import Database
 from meloreel.database.models import LibraryLocation, ListeningSession, Movie, Track
 from meloreel.ui.main_window import MainWindow
 
 
 @pytest.mark.ui
-def test_main_window_uses_live_home_dashboard(qtbot, tmp_path: Path) -> None:
+def test_main_window_uses_live_html_home_dashboard(qtbot, tmp_path: Path) -> None:
     database_path = tmp_path / "meloreel.db"
     window = MainWindow(database_path)
     qtbot.addWidget(window)
@@ -18,7 +16,8 @@ def test_main_window_uses_live_home_dashboard(qtbot, tmp_path: Path) -> None:
 
     assert window.home_page is not None
     assert window.page_stack.currentWidget() is window.home_page
-    assert window.home_page.metric_values["movies"].text() == "0"
+    assert window.home_page.dashboard_data is not None
+    assert window.home_page.dashboard_data.summary.movies == 0
 
     with window.database.session() as session:
         location = LibraryLocation(path="/test/movies", media_type="movie")
@@ -38,10 +37,9 @@ def test_main_window_uses_live_home_dashboard(qtbot, tmp_path: Path) -> None:
     window.navigation_panel.request_navigation("Music")
     window.navigation_panel.request_navigation("Home")
 
-    assert window.home_page.metric_values["movies"].text() == "1"
-    assert window.home_page.recent_movies_table.rowCount() == 1
-    assert window.home_page.recent_movies_table.item(0, 0).text() == "Example Movie"
-
+    assert window.home_page.dashboard_data is not None
+    assert window.home_page.dashboard_data.summary.movies == 1
+    assert window.home_page.dashboard_data.recently_added_movies[0].title == "Example Movie"
 
 
 @pytest.mark.ui
@@ -83,16 +81,12 @@ def test_main_window_home_play_again_uses_shared_music_queue(
         "play_queue",
         lambda tracks: queued.append([track.id for track in tracks]),
     )
-    window.home_page.refresh()
-    window.home_page.recent_listening_table.selectRow(0)
-    qtbot.mouseClick(
-        window.home_page.play_recent_track_button,
-        Qt.MouseButton.LeftButton,
-    )
+    window.home_page.bridge.playRecentTrack(track_id)
 
     assert queued == [[track_id]]
     assert window.page_stack.currentWidget() is window.music_page
     assert window.toast_notification.message_label.text() == "Playing Replay Track"
+
 
 @pytest.mark.ui
 def test_main_window_home_recent_additions_use_existing_music_and_cinema_flows(
@@ -135,23 +129,51 @@ def test_main_window_home_recent_additions_use_existing_music_and_cinema_flows(
         "play_queue",
         lambda tracks: queued.append([track.id for track in tracks]),
     )
-    window.home_page.refresh()
-    window.home_page.recent_tracks_table.selectRow(0)
-    qtbot.mouseClick(
-        window.home_page.play_added_track_button,
-        Qt.MouseButton.LeftButton,
-    )
+    window.home_page.bridge.playRecentTrack(track_id)
 
     assert queued == [[track_id]]
     assert window.page_stack.currentWidget() is window.music_page
 
     window._show_page("Home")
-    window.home_page.recent_movies_table.selectRow(0)
-    qtbot.mouseClick(
-        window.home_page.open_recent_movie_button,
-        Qt.MouseButton.LeftButton,
-    )
+    window.home_page.bridge.openRecentMovie(movie_id)
 
     assert window.page_stack.currentWidget() is window.cinema_page
     assert window.cinema_page._selected_movie_id() == movie_id
     assert window.cinema_page.search_input.text() == "New Movie"
+
+
+@pytest.mark.ui
+def test_home_resume_bridge_uses_existing_cinema_player_flow(
+    qtbot, tmp_path: Path, monkeypatch
+) -> None:
+    window = MainWindow(tmp_path / "meloreel.db")
+    qtbot.addWidget(window)
+    movie_id = 47
+    calls: list[tuple[int, bool]] = []
+    monkeypatch.setattr(
+        window,
+        "_open_movie_by_id",
+        lambda selected_id, *, play: calls.append((selected_id, play)),
+    )
+
+    window.home_page.bridge.resumeMovie(movie_id)
+
+    assert calls == [(movie_id, True)]
+
+
+@pytest.mark.ui
+def test_home_bridge_rejects_invalid_navigation_and_catalogue_ids(qtbot, tmp_path: Path) -> None:
+    window = MainWindow(tmp_path / "meloreel.db")
+    qtbot.addWidget(window)
+    navigations: list[str] = []
+    resumes: list[int] = []
+    window.home_page.navigate_requested.connect(navigations.append)
+    window.home_page.resume_movie_requested.connect(resumes.append)
+
+    window.home_page.bridge.navigate("https://example.com")
+    window.home_page.bridge.navigate("Unknown")
+    window.home_page.bridge.resumeMovie(0)
+    window.home_page.bridge.resumeMovie(-2)
+
+    assert navigations == []
+    assert resumes == []

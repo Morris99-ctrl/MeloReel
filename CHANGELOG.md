@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Redesign the Home dashboard with a locally hosted HTML/CSS experience, five collection metrics, Continue Watching cards and media activity lists.
+- Feed dashboard presentation data from the existing read-only HomeDashboardService and route Home navigation, resume and replay actions through a restricted Qt WebChannel bridge.
+- Preserve current catalogue availability checks, Music queue playback, Cinema resume behaviour, local timestamps and offline-only operation.
 - Introduce a locally bundled HTML/CSS/JavaScript navigation shell hosted by Qt WebEngine.
 - Connect shell navigation, sidebar density and the existing Command Center through a restricted Qt WebChannel bridge with page-name validation.
 - Keep all web assets local and block web-shell access to remote resources; retain native workspace pages and existing Python services during incremental UI migration.
