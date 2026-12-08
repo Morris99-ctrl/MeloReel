@@ -154,3 +154,67 @@ def test_backup_service_rejects_an_external_restore_path(tmp_path: Path) -> None
             service.restore_backup(external)
     finally:
         database.close()
+
+def test_restore_upgrades_an_older_supported_schema_revision(tmp_path: Path) -> None:
+    from alembic import command
+
+    database, service = make_service(tmp_path)
+    try:
+        command.downgrade(database._alembic_config(), "0001_initial_schema")
+        older_backup = service.create_backup("manual")
+        verification = service.verify_backup(older_backup.path)
+        assert verification.is_valid
+        assert verification.schema_revision == "0001_initial_schema"
+
+        database.initialize()
+        assert database._current_revision() == "0003_movie_collections"
+
+        service.restore_backup(older_backup.path)
+
+        assert database._current_revision() == "0003_movie_collections"
+        assert service.verify_backup(older_backup.path).is_valid
+    finally:
+        database.close()
+
+
+def test_restore_failure_recovers_the_before_restore_database(
+    tmp_path: Path, monkeypatch
+) -> None:
+    database, service = make_service(tmp_path)
+    try:
+        with database.session() as session:
+            session.add(AppSetting(key="restore_rollback", value="original"))
+        candidate = service.create_backup("manual")
+        with database.session() as session:
+            setting = session.get(AppSetting, "restore_rollback")
+            assert setting is not None
+            setting.value = "latest"
+
+        original_initialize = database.initialize
+        calls = 0
+
+        def fail_once() -> None:
+            nonlocal calls
+            calls += 1
+            if calls == 1:
+                raise RuntimeError("simulated migration failure")
+            original_initialize()
+
+        monkeypatch.setattr(database, "initialize", fail_once)
+        with pytest.raises(BackupError, match="preserved or recovered"):
+            service.restore_backup(candidate.path)
+
+        assert calls == 2
+        with database.session() as session:
+            setting = session.get(AppSetting, "restore_rollback")
+        assert setting is not None
+        assert setting.value == "latest"
+        safety = [
+            item for item in service.list_backups()
+            if item.kind == "before-restore"
+        ]
+        assert len(safety) == 1
+        assert service.verify_backup(safety[0].path).is_valid
+    finally:
+        database.close()
+
