@@ -23,6 +23,9 @@ dev = [
     "pytest-qt==4.5.0",
     "tzdata>=2024.1",
 ]
+package = [
+    "pyinstaller==6.22.3",
+]
 genre-ai = [
     "torch==2.14.0",
     "transformers==5.17.0",

@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import logging
 import sys
+import tempfile
 from collections.abc import Sequence
+from pathlib import Path
 
 from PySide6.QtWidgets import QApplication
 
@@ -16,10 +18,40 @@ from meloreel.ui.main_window import MainWindow
 from meloreel.ui.theme import install_application_theme
 
 
+def _run_self_check() -> int:
+    """Verify that the application can initialize a fresh local database.
+
+    The check always uses a temporary directory. It never opens, migrates or
+    modifies the user's normal MeloReel database.
+    """
+
+    with tempfile.TemporaryDirectory(prefix="meloreel-self-check-") as directory:
+        database = Database.from_path(Path(directory) / "meloreel.db")
+        try:
+            database.initialize()
+        finally:
+            database.close()
+
+    if sys.stdout is not None:
+        print(f"MeloReel {__version__} self-check passed.")
+    return 0
+
+
 def run(argv: Sequence[str] | None = None) -> int:
     """Start MeloReel and return the Qt event-loop exit code."""
 
-    app = QApplication(list(argv) if argv is not None else sys.argv)
+    arguments = list(argv) if argv is not None else list(sys.argv)
+    options = arguments[1:]
+
+    if "--version" in options or "-V" in options:
+        if sys.stdout is not None:
+            print(f"MeloReel {__version__}")
+        return 0
+
+    if "--self-check" in options:
+        return _run_self_check()
+
+    app = QApplication(arguments)
     app.setApplicationName(APP_NAME)
     app.setApplicationVersion(__version__)
     app.setOrganizationName("MeloReel")

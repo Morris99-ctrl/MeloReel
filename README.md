@@ -8,7 +8,7 @@ The library scanner registers folders, extracts embedded metadata, normalises ex
 
 ## Current status
 
-- [x] Project packaging and dependency configuration
+- [x] Reproducible Windows installer and portable ZIP packaging
 - [x] PySide6 desktop application shell
 - [x] Persisted startup-section and default music-volume preferences
 - [x] Home dashboard with collection totals, recent additions, listening activity and movie resume actions
@@ -55,6 +55,10 @@ The library scanner registers folders, extracts embedded metadata, normalises ex
 - Internet access for the initial dependency installation only
 
 The application itself is designed to work offline. Its database and artwork cache are stored in the current user's local application-data directory, not inside the Git repository.
+
+## Windows distribution
+
+Windows builds are produced by the **Windows Packages** workflow. It creates a per-user installer and a portable ZIP for 64-bit Windows. The installer stores application data in `%LOCALAPPDATA%\MeloReel` and does not remove that data when the application is upgraded or uninstalled. The portable launcher stores its database, artwork, logs and backups in a `Data` folder beside the extracted application. See [docs/WINDOWS_DISTRIBUTION.md](docs/WINDOWS_DISTRIBUTION.md) for installation, upgrade, backup and codec details.
 
 ## Setup (Windows PowerShell)
 
