@@ -22,6 +22,7 @@ from PySide6.QtWidgets import (
 )
 from PySide6.QtMultimediaWidgets import QVideoWidget
 
+from meloreel.ui.theme import apply_workspace_theme
 from meloreel.cinema.library import MovieListItem
 from meloreel.cinema.playback import MoviePlaybackController
 from meloreel.cinema.subtitles import SubtitleCue, active_subtitle_text, parse_srt
@@ -44,6 +45,7 @@ class MoviePlayerDialog(QDialog):
         parent: QWidget | None = None,
     ) -> None:
         super().__init__(parent)
+        self.setObjectName("cinemaPlayerDialog")
         self.database = database
         self.movie = movie
         self.controller = MoviePlaybackController(self)
@@ -56,6 +58,7 @@ class MoviePlayerDialog(QDialog):
         self.setMinimumSize(760, 520)
         self.resize(1120, 720)
         self._build_interface()
+        apply_workspace_theme(self, "cinema")
         self._connect_signals()
         self.controller.set_video_output(self.video_widget)
         self.controller.load(movie, resume_position_seconds=movie.last_position_seconds)
@@ -68,9 +71,9 @@ class MoviePlayerDialog(QDialog):
 
         header = QHBoxLayout()
         title = QLabel(self.movie.title)
-        title.setStyleSheet("font-size: 20px; font-weight: 700; color: #F4F6F8;")
+        title.setObjectName("cinemaPlayerTitle")
         year = QLabel(str(self.movie.year) if self.movie.year else "Local movie")
-        year.setStyleSheet("color: #9AA5B3;")
+        year.setObjectName("cinemaPlayerYear")
         header.addWidget(title)
         header.addWidget(year)
         header.addStretch(1)
@@ -80,33 +83,27 @@ class MoviePlayerDialog(QDialog):
         root.addLayout(header)
 
         self.video_container = QWidget(self)
+        self.video_container.setObjectName("cinemaVideoContainer")
         self.video_container.setMinimumHeight(340)
-        self.video_container.setStyleSheet("background: #050608; border-radius: 8px;")
         stack = QStackedLayout(self.video_container)
         stack.setStackingMode(QStackedLayout.StackingMode.StackAll)
         self.video_widget = QVideoWidget(self.video_container)
         self.video_widget.setAspectRatioMode(Qt.AspectRatioMode.KeepAspectRatio)
         self.subtitle_overlay = QLabel(self.video_container)
+        self.subtitle_overlay.setObjectName("cinemaSubtitleOverlay")
         self.subtitle_overlay.setAlignment(Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignBottom)
         self.subtitle_overlay.setWordWrap(True)
         self.subtitle_overlay.setTextFormat(Qt.TextFormat.RichText)
         self.subtitle_overlay.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
         self.subtitle_overlay.setAttribute(Qt.WidgetAttribute.WA_AlwaysStackOnTop)
         self.subtitle_overlay.setContentsMargins(36, 20, 36, 36)
-        self.subtitle_overlay.setStyleSheet("background: transparent; color: white; font-size: 19px;")
         self.subtitle_overlay.hide()
         stack.addWidget(self.video_widget)
         stack.addWidget(self.subtitle_overlay)
         root.addWidget(self.video_container, 1)
 
         control_frame = QFrame(self)
-        control_frame.setStyleSheet(
-            "QFrame { background: #191F28; border: 1px solid #2A3340; border-radius: 10px; }"
-            "QPushButton, QComboBox { background: #252D38; color: #E9EDF2; border: 1px solid #384353; padding: 7px 10px; border-radius: 6px; }"
-            "QLabel { color: #AEB7C4; }"
-            "QSlider::groove:horizontal { height: 5px; background: #394352; border-radius: 2px; }"
-            "QSlider::handle:horizontal { background: #63D6B0; width: 13px; margin: -5px 0; border-radius: 6px; }"
-        )
+        control_frame.setObjectName("cinemaPlaybackControls")
         controls = QVBoxLayout(control_frame)
         controls.setContentsMargins(14, 12, 14, 12)
         seek_row = QHBoxLayout()
@@ -150,7 +147,7 @@ class MoviePlayerDialog(QDialog):
         root.addWidget(control_frame)
 
         self.status_label = QLabel("Loading movie…")
-        self.status_label.setStyleSheet("color: #8D98A8; font-size: 11px;")
+        self.status_label.setObjectName("cinemaPlayerStatus")
         root.addWidget(self.status_label)
 
         self._position_timer = QTimer(self)

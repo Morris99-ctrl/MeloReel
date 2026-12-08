@@ -17,6 +17,7 @@ def test_main_window_displays_brand_and_navigation(qtbot, tmp_path: Path) -> Non
     assert set(window.navigation_buttons) == {"Home", "Music", "Cinema", "Analytics", "Settings"}
     assert window.navigation_buttons["Home"].isChecked()
     assert window.player_bar.objectName() == "playbackBar"
+    assert window.property("activeWorkspace") == "home"
 
 
 @pytest.mark.ui
@@ -31,6 +32,7 @@ def test_navigation_switches_visible_page(qtbot, tmp_path: Path) -> None:
     assert window.page_stack.currentIndex() == 1
     assert music_button.isChecked()
     assert not window.navigation_buttons["Home"].isChecked()
+    assert window.property("activeWorkspace") == "music"
 
 
 @pytest.mark.ui

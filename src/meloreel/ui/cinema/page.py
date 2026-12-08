@@ -28,6 +28,7 @@ from PySide6.QtWidgets import (
     QListWidgetItem,
 )
 
+from meloreel.ui.theme import apply_workspace_theme
 from meloreel.cinema.library import MovieLibraryService, MovieListItem, MovieScanProgress, MovieScanResult
 from meloreel.cinema.collections import MovieCollectionService
 from meloreel.cinema.recommendations import MovieRecommendationService
@@ -308,23 +309,7 @@ class CinemaLibraryPage(QWidget):
         root.addLayout(content, 1)
 
     def _apply_styles(self) -> None:
-        self.setStyleSheet(
-            "QWidget#cinemaPage { background: #101318; color: #F2F4F7; }"
-            "QFrame#movieTableFrame, QFrame#movieDetailFrame { background: #191F28; border: 1px solid #2A3340; border-radius: 12px; }"
-            "QLabel#eyebrow { color: #8D98A8; font-size: 9px; font-weight: 700; letter-spacing: 1px; }"
-            "QLabel#pageTitle { color: #FFFFFF; font-size: 30px; font-weight: 700; }"
-            "QLabel#pageSubtitle { color: #A5AFBC; font-size: 13px; }"
-            "QLabel#moviePoster { background: #222B36; color: #718096; border-radius: 7px; font-size: 32px; }"
-            "QLabel#movieDetailTitle { color: #FFFFFF; font-size: 17px; font-weight: 700; }"
-            "QLabel#movieDetailMeta, QLabel#movieDetailOverview, QLabel#movieStatusLabel, QLabel#movieStatsLabel { color: #A5AFBC; font-size: 11px; }"
-            "QPushButton, QComboBox, QLineEdit { background: #222A35; color: #E8EDF3; border: 1px solid #354151; border-radius: 6px; padding: 8px; }"
-            "QPushButton:hover { background: #2C3948; }"
-            "QPushButton:disabled { color: #697586; background: #1B212A; }"
-            "QTableWidget { background: #151A22; color: #E8EDF3; gridline-color: #29323F; border: none; selection-background-color: #294438; }"
-            "QHeaderView::section { background: #202833; color: #AEB7C4; border: none; padding: 8px; }"
-            "QProgressBar { background: #222A35; border: none; border-radius: 4px; color: white; text-align: center; }"
-            "QProgressBar::chunk { background: #63D6B0; border-radius: 4px; }"
-        )
+        apply_workspace_theme(self, "cinema")
 
     def _refresh_locations(self, preferred_id: int | None = None) -> None:
         current_id = preferred_id if preferred_id is not None else self.location_combo.currentData()

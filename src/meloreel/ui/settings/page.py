@@ -18,6 +18,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from meloreel.ui.theme import apply_workspace_theme
 from meloreel.core.preferences import (
     AppPreferences,
     AppPreferencesService,
@@ -163,40 +164,7 @@ class SettingsPage(QWidget):
         outer.addWidget(scroll)
 
     def _apply_styles(self) -> None:
-        self.setStyleSheet(
-            """
-            QWidget { background: #101318; color: #F2F4F7; }
-            QLabel#settingsEyebrow, QLabel#settingsSectionHeading {
-                color: #8D98A8; font-size: 9px; font-weight: 700; letter-spacing: 1.1px;
-            }
-            QLabel#settingsTitle { color: #FFFFFF; font-size: 28px; font-weight: 700; }
-            QLabel#settingsSubtitle, QLabel#settingsDescription {
-                color: #A5AFBC; font-size: 12px;
-            }
-            QFrame#settingsCard {
-                background: #191F28; border: 1px solid #2A3340; border-radius: 9px;
-            }
-            QComboBox {
-                background: #202833; color: #F2F4F7; border: 1px solid #3A4553;
-                border-radius: 6px; padding: 7px 9px; min-height: 20px;
-            }
-            QSlider::groove:horizontal { height: 5px; background: #3A4553; border-radius: 2px; }
-            QSlider::sub-page:horizontal { background: #63D6B0; border-radius: 2px; }
-            QSlider::handle:horizontal { background: #E8F3EF; width: 12px; margin: -4px 0; border-radius: 6px; }
-            QLabel#volumeValueLabel { color: #63D6B0; font-weight: 700; }
-            QLabel#databasePathLabel, QLabel#databaseSizeLabel { color: #D2D8E0; font-size: 11px; }
-            QPushButton {
-                background: #26323F; color: #F2F4F7; border: 1px solid #3A4553;
-                border-radius: 6px; padding: 9px 13px;
-            }
-            QPushButton:hover { background: #314152; }
-            QPushButton#savePreferencesButton {
-                background: #63D6B0; color: #101318; border: none; font-weight: 700;
-            }
-            QPushButton#savePreferencesButton:hover { background: #83E6C4; }
-            QLabel#settingsStatusLabel { color: #63D6B0; font-size: 11px; }
-            """
-        )
+        apply_workspace_theme(self, "settings")
 
     def _populate_preferences(self, preferences: AppPreferences) -> None:
         index = self.start_page_combo.findData(preferences.start_page)
