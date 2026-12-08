@@ -42,6 +42,7 @@ The library scanner registers folders, extracts embedded metadata, normalises ex
 - [x] Local video playback with seek, volume, fullscreen and resume
 - [x] Embedded subtitle-track selection and external SRT subtitle overlay
 - [x] Durable watch sessions, viewing progress and crash recovery
+- [x] Local Cinema recommendations based on ratings, genres and watch history
 
 ## Requirements
 

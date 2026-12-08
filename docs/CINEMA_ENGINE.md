@@ -52,3 +52,12 @@ The tables are created automatically in the existing SQLite database. Existing m
 Cinema offers independent genre and release-year facets alongside the existing watchlist and watched-state filters. Sort orders include recently added, recently watched, most watched by recorded play time, highest rated and release year.
 
 The library summary reports available movie count, watched and watchlisted counts, recorded viewing sessions and total recorded watch time. Each movie row also shows its session count and recorded watch time. These values come from the existing `movies` and `movie_watch_sessions` records; no new database tables or external metadata services are required.
+
+
+## Personalised recommendations
+
+Choose **For you** in the Cinema detail panel to open locally generated movie suggestions. Recommendations use personal ratings and existing watch sessions to estimate genre affinity, then rank available titles with clear reasons for each match. Watchlist entries receive a small priority boost and remain available as suggestions when there is not yet enough viewing history to build a preference profile.
+
+Movies already marked watched, with recorded viewing sessions, with a saved resume position, or currently unavailable are excluded from the suggestion list. If no preference profile exists, MeloReel suggests only unstarted watchlist entries rather than pretending to know what the user likes. Selecting a suggestion clears the current browse filters and focuses that movie in the library.
+
+All scoring is performed against the selected local library using existing movie and movie-watch-session records. Recommendations are deterministic and require no schema migration, external API, account or network connection.
