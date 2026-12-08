@@ -19,6 +19,7 @@ from PySide6.QtWidgets import (
     QMessageBox,
     QPushButton,
     QSlider,
+    QSpinBox,
     QStackedLayout,
     QVBoxLayout,
     QWidget,
@@ -31,6 +32,9 @@ from meloreel.cinema.playback import MoviePlaybackController
 from meloreel.cinema.subtitles import SubtitleCue, active_subtitle_text, parse_srt
 from meloreel.cinema.watch_tracker import MovieWatchTracker
 from meloreel.database.connection import Database
+
+_DEFAULT_SUBTITLE_FONT_SIZE_PX = 22
+_DEFAULT_SUBTITLE_BACKGROUND_OPACITY_PERCENT = 75
 
 logger = logging.getLogger("meloreel.ui.cinema.player")
 
@@ -56,6 +60,10 @@ class MoviePlayerDialog(QDialog):
         self._subtitle_cues: tuple[SubtitleCue, ...] = ()
         self._subtitle_path: Path | None = None
         self._subtitle_offset_ms = 0
+        self._subtitle_font_size_px = _DEFAULT_SUBTITLE_FONT_SIZE_PX
+        self._subtitle_background_opacity_percent = (
+            _DEFAULT_SUBTITLE_BACKGROUND_OPACITY_PERCENT
+        )
         self._extra_subtitle_paths: list[Path] = []
 
         self.setWindowTitle(f"Playing · {movie.title}")
@@ -209,6 +217,69 @@ class MoviePlayerDialog(QDialog):
         self.subtitle_sync_reset_button.clicked.connect(self._reset_subtitle_sync)
         track_row.addWidget(self.subtitle_sync_reset_button)
         controls.addLayout(track_row)
+
+        appearance_row = QHBoxLayout()
+        appearance_row.addWidget(QLabel("Appearance"))
+        appearance_row.addSpacing(8)
+        appearance_row.addWidget(QLabel("Text size"))
+        self.subtitle_font_size_spin = QSpinBox()
+        self.subtitle_font_size_spin.setObjectName("cinemaSubtitleFontSizeSpin")
+        self.subtitle_font_size_spin.setRange(14, 36)
+        self.subtitle_font_size_spin.setSingleStep(2)
+        self.subtitle_font_size_spin.setSuffix(" px")
+        self.subtitle_font_size_spin.setValue(_DEFAULT_SUBTITLE_FONT_SIZE_PX)
+        self.subtitle_font_size_spin.setMaximumWidth(88)
+        self.subtitle_font_size_spin.setToolTip(
+            "Choose the text size for external SRT subtitles."
+        )
+        self.subtitle_font_size_spin.setEnabled(False)
+        self.subtitle_font_size_spin.valueChanged.connect(
+            self._subtitle_appearance_changed
+        )
+        appearance_row.addWidget(self.subtitle_font_size_spin)
+        appearance_row.addSpacing(12)
+        appearance_row.addWidget(QLabel("Background"))
+        self.subtitle_background_opacity_slider = QSlider(
+            Qt.Orientation.Horizontal
+        )
+        self.subtitle_background_opacity_slider.setObjectName(
+            "cinemaSubtitleBackgroundOpacitySlider"
+        )
+        self.subtitle_background_opacity_slider.setRange(0, 100)
+        self.subtitle_background_opacity_slider.setValue(
+            _DEFAULT_SUBTITLE_BACKGROUND_OPACITY_PERCENT
+        )
+        self.subtitle_background_opacity_slider.setMaximumWidth(140)
+        self.subtitle_background_opacity_slider.setToolTip(
+            "Choose the opacity of the external subtitle background."
+        )
+        self.subtitle_background_opacity_slider.setEnabled(False)
+        self.subtitle_background_opacity_slider.valueChanged.connect(
+            self._subtitle_appearance_changed
+        )
+        appearance_row.addWidget(self.subtitle_background_opacity_slider)
+        self.subtitle_background_opacity_label = QLabel(
+            f"{_DEFAULT_SUBTITLE_BACKGROUND_OPACITY_PERCENT}%"
+        )
+        self.subtitle_background_opacity_label.setObjectName(
+            "cinemaSubtitleBackgroundOpacityLabel"
+        )
+        self.subtitle_background_opacity_label.setMinimumWidth(38)
+        appearance_row.addWidget(self.subtitle_background_opacity_label)
+        self.subtitle_appearance_reset_button = QPushButton("Reset style")
+        self.subtitle_appearance_reset_button.setObjectName(
+            "cinemaSubtitleAppearanceReset"
+        )
+        self.subtitle_appearance_reset_button.setToolTip(
+            "Restore the default external subtitle appearance."
+        )
+        self.subtitle_appearance_reset_button.setEnabled(False)
+        self.subtitle_appearance_reset_button.clicked.connect(
+            self._reset_subtitle_appearance
+        )
+        appearance_row.addWidget(self.subtitle_appearance_reset_button)
+        appearance_row.addStretch(1)
+        controls.addLayout(appearance_row)
         root.addWidget(control_frame)
 
         self.status_label = QLabel("Loading movie…")
@@ -394,7 +465,7 @@ class MoviePlayerDialog(QDialog):
             self._subtitle_path = None
             self.subtitle_overlay.clear()
             self.subtitle_overlay.hide()
-            self._set_subtitle_sync_controls_enabled(False)
+            self._set_external_subtitle_controls_enabled(False)
             try:
                 self.controller.set_embedded_subtitle(int(value))
                 self.status_label.setText("Using embedded subtitles")
@@ -409,7 +480,7 @@ class MoviePlayerDialog(QDialog):
             self._subtitle_path = None
             self.subtitle_overlay.clear()
             self.subtitle_overlay.hide()
-            self._set_subtitle_sync_controls_enabled(False)
+            self._set_external_subtitle_controls_enabled(False)
 
     def _load_matching_sidecar_subtitles(self) -> None:
         paths = self._matching_subtitle_paths()
@@ -456,17 +527,53 @@ class MoviePlayerDialog(QDialog):
             self._subtitle_path = resolved_path
             if self._subtitle_path not in self._extra_subtitle_paths:
                 self._extra_subtitle_paths.append(self._subtitle_path)
-            self._set_subtitle_sync_controls_enabled(bool(cues))
+            self._set_external_subtitle_controls_enabled(bool(cues))
             self.status_label.setText(f"External subtitles · {path.name}")
             self._refresh_external_subtitle(self.controller.position_ms)
         except (OSError, ValueError) as exc:
             QMessageBox.warning(self, "Could not load subtitles", str(exc))
 
-    def _set_subtitle_sync_controls_enabled(self, enabled: bool) -> None:
+    def _set_external_subtitle_controls_enabled(self, enabled: bool) -> None:
         self.subtitle_offset_spin.setEnabled(enabled)
         self.subtitle_sync_reset_button.setEnabled(
             enabled and self._subtitle_offset_ms != 0
         )
+        self.subtitle_font_size_spin.setEnabled(enabled)
+        self.subtitle_background_opacity_slider.setEnabled(enabled)
+        self.subtitle_appearance_reset_button.setEnabled(
+            enabled and self._subtitle_appearance_is_custom()
+        )
+
+    def _subtitle_appearance_is_custom(self) -> bool:
+        return (
+            self._subtitle_font_size_px != _DEFAULT_SUBTITLE_FONT_SIZE_PX
+            or self._subtitle_background_opacity_percent
+            != _DEFAULT_SUBTITLE_BACKGROUND_OPACITY_PERCENT
+        )
+
+    def _subtitle_appearance_changed(self, _value: int = 0) -> None:
+        self._subtitle_font_size_px = int(self.subtitle_font_size_spin.value())
+        self._subtitle_background_opacity_percent = int(
+            self.subtitle_background_opacity_slider.value()
+        )
+        self.subtitle_background_opacity_label.setText(
+            f"{self._subtitle_background_opacity_percent}%"
+        )
+        self.subtitle_appearance_reset_button.setEnabled(
+            bool(self._subtitle_cues) and self._subtitle_appearance_is_custom()
+        )
+        self._refresh_external_subtitle(self.controller.position_ms)
+
+    def _reset_subtitle_appearance(self) -> None:
+        self.subtitle_font_size_spin.blockSignals(True)
+        self.subtitle_background_opacity_slider.blockSignals(True)
+        self.subtitle_font_size_spin.setValue(_DEFAULT_SUBTITLE_FONT_SIZE_PX)
+        self.subtitle_background_opacity_slider.setValue(
+            _DEFAULT_SUBTITLE_BACKGROUND_OPACITY_PERCENT
+        )
+        self.subtitle_font_size_spin.blockSignals(False)
+        self.subtitle_background_opacity_slider.blockSignals(False)
+        self._subtitle_appearance_changed()
 
     def _subtitle_offset_changed(self, seconds: float) -> None:
         self._subtitle_offset_ms = int(round(float(seconds) * 1000))
@@ -502,9 +609,14 @@ class MoviePlayerDialog(QDialog):
             offset_ms=self._subtitle_offset_ms,
         )
         if cue:
+            background_alpha = round(
+                self._subtitle_background_opacity_percent * 255 / 100
+            )
             self.subtitle_overlay.setText(
-                '<div align="center"><span style="background-color:rgba(0,0,0,190);'
-                'color:white; padding:7px 11px;">' + cue + "</span></div>"
+                '<div align="center"><span style="'
+                f"background-color:rgba(0,0,0,{background_alpha});"
+                f"color:white; font-size:{self._subtitle_font_size_px}px; "
+                'padding:7px 11px;">' + cue + "</span></div>"
             )
             self.subtitle_overlay.show()
             self.subtitle_overlay.raise_()
