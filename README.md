@@ -44,6 +44,7 @@ The library scanner registers folders, extracts embedded metadata, normalises ex
 - [x] Embedded subtitle-track selection and external SRT subtitle overlay
 - [x] Durable watch sessions, viewing progress and crash recovery
 - [x] Local Cinema recommendations based on ratings, genres and watch history
+- [x] Read-only Cinema library audit for missing or changed files, incomplete metadata and broken poster references, with CSV reports
 - [x] Custom Cinema collections with editable descriptions, ordered membership and in-collection search
 - [x] Collection completion, availability, watch-session and viewing-time summaries
 - [x] Collection sorting by name, recent additions, size, watch time and completion progress
@@ -125,6 +126,7 @@ Folder roots may not overlap. Register one parent folder or its subfolders, not 
 5. Select a movie and choose **Play movie**. Playback opens in a separate video window; the persistent music player remains available and pauses while movie audio is playing.
 6. Use the player controls to seek, change volume, enter fullscreen, select embedded subtitles or load an external `.srt` subtitle file.
 7. The movie's last position is saved automatically. Use **Continue Watching** to find unfinished movies, with elapsed time and percentage progress. The detail panel shows the saved resume point and remaining runtime when known. Manage your watchlist, watched state and personal 0–10 rating; **Watch history** shows prior sessions.
+8. Choose **Audit Library** to inspect indexed movie files, metadata and local poster references. Review findings in the dialog or export them as CSV. The audit is read-only, does not hash video content and never edits original files.
 
 Cinema metadata lookup is local-only in this release. It does not contact TMDB or IMDb. Runtime can be read from NFO or learned from Qt Multimedia after first playback. Actual codec support depends on the FFmpeg backend bundled with the installed Qt runtime.
 

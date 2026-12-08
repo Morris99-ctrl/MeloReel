@@ -19,6 +19,12 @@ Movie posters are read only from local sidecars. Supported names include `<movie
 
 MeloReel does not currently perform online TMDB/IMDb matching. This keeps the scanner private and fully usable offline. Online metadata enrichment can be added later as an explicit opt-in feature.
 
+## Movie library audit
+
+Choose **Audit Library** in Cinema to run a read-only health check across indexed movies. The audit checks file availability and indexed file sizes, required local metadata (title, year, runtime, description and genres), and poster references. It runs in a background worker, displays findings in a review table and can export them to CSV.
+
+The audit does not scan or re-index folders, change database records, repair metadata, fetch remote information, open movie content, or hash large video files. A missing or changed file is reported for review; the user remains in control of any later library scan or repair. Original movies, NFO files and poster sidecars are never modified.
+
 ## Playback and subtitles
 
 The video player uses Qt Multimedia `QMediaPlayer` with `QVideoWidget` for video output. It supports play/pause, stop, seeking, volume, fullscreen and resume from the last saved position. The player-reported duration is saved to the local movie record after the file loads, so files without NFO runtime data are populated after first playback.
