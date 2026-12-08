@@ -21,6 +21,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from meloreel.ui.theme import apply_workspace_theme
 from meloreel.analytics.service import ListeningAnalyticsService, MonthlyListeningReport
 from meloreel.music.playback import PlaybackController
 from meloreel.database.connection import Database
@@ -240,30 +241,7 @@ class AnalyticsPage(QWidget):
         return panel
 
     def _apply_styles(self) -> None:
-        self.setStyleSheet(
-            """
-            QWidget { background: #101318; color: #F2F4F7; }
-            QLabel#analyticsEyebrow, QLabel#analyticsMetricCaption, QLabel#analyticsSectionHeading {
-                color: #8D98A8; font-size: 9px; font-weight: 700; letter-spacing: 1.1px;
-            }
-            QLabel#analyticsTitle { color: #FFFFFF; font-size: 28px; font-weight: 700; }
-            QLabel#analyticsSubtitle { color: #A5AFBC; font-size: 12px; }
-            QLabel#analyticsMonthLabel { color: #E7EDF4; font-size: 12px; font-weight: 600; min-width: 112px; }
-            QPushButton#previousMonthButton, QPushButton#nextMonthButton {
-                background: #202833; border: 1px solid #34404F; border-radius: 6px;
-                color: #F2F4F7; min-width: 28px; min-height: 25px; font-size: 18px;
-            }
-            QFrame#analyticsMetricCard, QFrame#analyticsPanel {
-                background: #191F28; border: 1px solid #2A3340; border-radius: 9px;
-            }
-            QLabel#analyticsMetricValue { color: #63D6B0; font-size: 22px; font-weight: 700; }
-            QTableWidget { background: #141920; alternate-background-color: #191F28; gridline-color: #2A3340; border: none; }
-            QHeaderView::section { background: #202833; color: #AEB7C4; padding: 8px; border: none; font-size: 9px; font-weight: 700; }
-            QTableWidget::item { padding: 6px; }
-            QProgressBar { background: #252E39; border: none; border-radius: 4px; height: 9px; text-align: center; }
-            QProgressBar::chunk { background: #63D6B0; border-radius: 4px; }
-            """
-        )
+        apply_workspace_theme(self, "analytics")
 
     def show_previous_month(self) -> None:
         if self.month == 1:
