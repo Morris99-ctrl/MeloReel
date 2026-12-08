@@ -64,13 +64,17 @@ def active_subtitle_text(
     offset_ms: int = 0,
 ) -> str:
     """Return the active cue, applying a positive delay or negative advance."""
-    position = max(0, int(position_ms) - int(offset_ms))
+    media_position = max(0, int(position_ms))
+    effective_position = media_position - int(offset_ms)
+    if effective_position < 0:
+        return ""
+
     # Movie subtitles are small enough for a short linear scan; stop as soon as
     # the next cue is ahead of the playhead.
     for cue in cues:
-        if cue.start_ms <= position < cue.end_ms:
+        if cue.start_ms <= effective_position < cue.end_ms:
             return cue.text
-        if cue.start_ms > position:
+        if cue.start_ms > effective_position:
             break
     return ""
 
