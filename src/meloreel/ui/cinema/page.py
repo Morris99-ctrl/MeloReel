@@ -33,7 +33,10 @@ from meloreel.cinema.library import MovieLibraryService, MovieListItem, MovieSca
 from meloreel.cinema.collections import MovieCollectionService
 from meloreel.cinema.recommendations import MovieRecommendationService
 from meloreel.cinema.watch_history import MovieWatchService
+from meloreel.cinema.library_audit import MovieLibraryAuditProgress
 from meloreel.database.connection import Database
+from meloreel.ui.cinema.library_audit_dialog import MovieLibraryAuditDialog
+from meloreel.ui.cinema.library_audit_worker import MovieLibraryAuditWorker
 from meloreel.ui.cinema.player_dialog import MoviePlayerDialog
 from meloreel.ui.cinema.scan_worker import MovieScanWorker
 
@@ -63,6 +66,7 @@ class CinemaLibraryPage(QWidget):
             logger.warning("Closed %s interrupted movie watch session(s).", recovered)
         self.thread_pool = QThreadPool(self)
         self._active_worker: MovieScanWorker | None = None
+        self._active_audit_worker: MovieLibraryAuditWorker | None = None
         self._player_dialog: MoviePlayerDialog | None = None
         self._movies: dict[int, MovieListItem] = {}
 
@@ -100,11 +104,18 @@ class CinemaLibraryPage(QWidget):
         self.scan_button = QPushButton("Scan Selected")
         self.scan_button.setObjectName("scanMovieFolderButton")
         self.scan_button.clicked.connect(self._scan_selected_location)
+        self.audit_button = QPushButton("Audit Library")
+        self.audit_button.setObjectName("auditMovieLibraryButton")
+        self.audit_button.setToolTip(
+            "Check movie files, metadata and local posters without changing anything."
+        )
+        self.audit_button.clicked.connect(self._audit_library)
         self.refresh_button = QPushButton("Refresh")
         self.refresh_button.clicked.connect(self._refresh_movies)
         toolbar.addWidget(self.location_combo, 1)
         toolbar.addWidget(self.add_folder_button)
         toolbar.addWidget(self.scan_button)
+        toolbar.addWidget(self.audit_button)
         toolbar.addWidget(self.refresh_button)
         root.addLayout(toolbar)
 
@@ -853,7 +864,11 @@ class CinemaLibraryPage(QWidget):
 
     def _scan_selected_location(self) -> None:
         location_id = self.location_combo.currentData()
-        if location_id is None or self._active_worker is not None:
+        if (
+            location_id is None
+            or self._active_worker is not None
+            or self._active_audit_worker is not None
+        ):
             return
         self._active_worker = MovieScanWorker(self.service, int(location_id))
         self._active_worker.signals.progress.connect(self._on_scan_progress)
@@ -901,8 +916,67 @@ class CinemaLibraryPage(QWidget):
         QMessageBox.critical(self, "Movie scan failed", message)
         logger.error("Movie library scan failed: %s", message)
 
+    def _audit_library(self) -> None:
+        """Run a read-only audit without competing with an active scan."""
+
+        if self._active_worker is not None or self._active_audit_worker is not None:
+            return
+
+        self._active_audit_worker = MovieLibraryAuditWorker(self.database)
+        self._active_audit_worker.signals.progress.connect(
+            self._on_library_audit_progress
+        )
+        self._active_audit_worker.signals.finished.connect(
+            self._on_library_audit_finished
+        )
+        self._active_audit_worker.signals.failed.connect(
+            self._on_library_audit_failed
+        )
+        self._set_scan_controls(False)
+        self.scan_progress.setRange(0, 0)
+        self.scan_progress.setFormat("Auditing Cinema library without changing files…")
+        self.scan_progress.show()
+        self.status_label.setText(
+            "Checking local movie files, metadata and poster references…"
+        )
+        self.status_message.emit("Cinema library audit started.")
+        self.thread_pool.start(self._active_audit_worker)
+
+    def _on_library_audit_progress(
+        self, progress: MovieLibraryAuditProgress
+    ) -> None:
+        self.scan_progress.setRange(0, max(progress.total, 1))
+        self.scan_progress.setValue(progress.completed)
+        self.scan_progress.setFormat(
+            f"Auditing library {progress.completed:,} of {progress.total:,}"
+        )
+        self.status_label.setText(f"Checking: {Path(progress.path).name}")
+
+    def _on_library_audit_finished(self, report) -> None:
+        self._active_audit_worker = None
+        self._set_scan_controls(True)
+        self.scan_progress.hide()
+        summary = (
+            f"Cinema audit complete: {report.total_movies:,} movies inspected, "
+            f"{report.issue_count:,} findings."
+        )
+        self.status_label.setText(summary)
+        self.status_message.emit(summary)
+        dialog = MovieLibraryAuditDialog(report, self)
+        dialog.exec()
+
+    def _on_library_audit_failed(self, message: str) -> None:
+        self._active_audit_worker = None
+        self._set_scan_controls(True)
+        self.scan_progress.hide()
+        self.status_label.setText("The Cinema library audit could not be completed.")
+        self.status_message.emit("Cinema library audit failed.")
+        QMessageBox.warning(self, "Cinema library audit failed", message)
+        logger.error("Cinema library audit failed: %s", message)
+
     def _set_scan_controls(self, enabled: bool) -> None:
         self.scan_button.setEnabled(enabled and self.location_combo.currentData() is not None)
+        self.audit_button.setEnabled(enabled)
         self.add_folder_button.setEnabled(enabled)
         self.refresh_button.setEnabled(enabled)
 
@@ -1089,6 +1163,7 @@ class CinemaLibraryPage(QWidget):
     def shutdown(self) -> None:
         self.thread_pool.waitForDone()
         self._active_worker = None
+        self._active_audit_worker = None
         if self._player_dialog is not None:
             self._player_dialog.close()
             self._player_dialog = None

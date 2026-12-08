@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add a read-only Cinema library audit for unavailable entries, missing or changed video files, incomplete local metadata and broken poster references.
+- Run Cinema audits in a background worker, show progress and export review findings to CSV without hashing video content or changing media/database records.
 - Add a reproducible Windows 64-bit PyInstaller build with Qt Multimedia FFmpeg runtime checks and Windows executable version metadata.
 - Produce a portable ZIP with a launcher that stores its database, artwork, logs and backups beside the extracted application.
 - Produce a per-user NSIS installer with same-path upgrades and an uninstall routine that preserves `%LOCALAPPDATA%\MeloReel` user data.
