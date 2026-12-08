@@ -77,6 +77,7 @@ class MainWindow(QMainWindow):
         self.cinema_page: CinemaLibraryPage | None = None
         self.settings_page: SettingsPage | None = None
         self.navigation_buttons: dict[str, QPushButton] = {}
+        self.sidebar_collapsed = False
         self._navigation_shortcuts: list[QShortcut] = []
         self._last_persisted_track_id: int | None = None
         self._closing = False
