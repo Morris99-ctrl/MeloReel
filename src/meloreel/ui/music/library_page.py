@@ -5,7 +5,7 @@ from __future__ import annotations
 import logging
 from pathlib import Path
 
-from PySide6.QtCore import QSize, Qt, QThreadPool, QTimer
+from PySide6.QtCore import QSize, Qt, QThreadPool, QTimer, Signal
 from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import (
     QComboBox,
@@ -48,6 +48,8 @@ logger = logging.getLogger("meloreel.ui.music")
 
 class MusicLibraryPage(QWidget):
     """A first usable music catalogue, with non-blocking folder scanning."""
+
+    status_message = Signal(str)
 
     def __init__(
         self,
@@ -2256,6 +2258,7 @@ class MusicLibraryPage(QWidget):
         self.scan_progress.setFormat("Scanning music library…")
         self.scan_progress.show()
         self.status_label.setText("Discovering audio files and reading metadata…")
+        self.status_message.emit("Music scan started.")
         self.thread_pool.start(self._active_worker)
 
     def _on_scan_progress(self, progress: ScanProgress) -> None:
@@ -2269,10 +2272,13 @@ class MusicLibraryPage(QWidget):
         self.scan_progress.hide()
         self._refresh_tracks()
         self._refresh_playlists()
-        self.status_label.setText(
-            f"Scan complete: {result.files_added:,} added, {result.files_updated:,} updated, "
-            f"{result.files_unchanged:,} unchanged, {result.files_failed:,} failed."
+        summary = (
+            f"Music scan complete: {result.files_added:,} added, "
+            f"{result.files_updated:,} updated, {result.files_unchanged:,} unchanged, "
+            f"{result.files_failed:,} failed."
         )
+        self.status_label.setText(summary)
+        self.status_message.emit(summary)
         if result.errors:
             logger.warning("Music scan completed with %s issue(s).", len(result.errors))
             QMessageBox.warning(
@@ -2287,6 +2293,7 @@ class MusicLibraryPage(QWidget):
         self._set_scan_controls_enabled(True)
         self.scan_progress.hide()
         self.status_label.setText("The music scan could not be completed.")
+        self.status_message.emit("Music scan failed.")
         QMessageBox.critical(self, "Music scan failed", message)
         logger.error("Music library scan failed: %s", message)
 

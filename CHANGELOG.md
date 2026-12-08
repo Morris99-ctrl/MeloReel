@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Add a collapsible 68px icon navigation rail with an expanded 220px mode while preserving section shortcuts and navigation destinations.
+- Replace Ctrl+K direct search with a global offline Command Center for local tracks, artists, albums, movies, playlists, smart playlists, collections and application actions.
+- Add Command Center actions for workspace navigation, local library scans and folders, Music search, and resuming existing music or movie playback.
+- Add transient shell toasts for playback queue restoration and Music and Cinema scan feedback.
+- Preserve existing music and movie search behaviour, playback and scan workers without adding a database migration.
+
 - Introduce the Velvet Vault design tokens and a central application stylesheet with distinct Music mint and Cinema amber accents.
 - Add a bundled, tintable SVG icon helper for consistent offline-first navigation and playback iconography.
 - Apply shared styling across the app shell, Music, Cinema, Home, Analytics, Settings and player surfaces without changing media or database behaviour.

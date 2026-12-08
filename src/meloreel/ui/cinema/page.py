@@ -44,6 +44,7 @@ class CinemaLibraryPage(QWidget):
     """Browse and manage a local movie catalogue."""
 
     playback_started = Signal()
+    status_message = Signal(str)
 
     def __init__(
         self,
@@ -863,6 +864,7 @@ class CinemaLibraryPage(QWidget):
         self.scan_progress.setFormat("Scanning movie folder…")
         self.scan_progress.show()
         self.status_label.setText("Discovering local video files and reading sidecar metadata…")
+        self.status_message.emit("Movie scan started.")
         self.thread_pool.start(self._active_worker)
 
     def _on_scan_progress(self, progress: MovieScanProgress) -> None:
@@ -876,10 +878,13 @@ class CinemaLibraryPage(QWidget):
         self.scan_progress.hide()
         self._refresh_filter_options()
         self._refresh_movies()
-        self.status_label.setText(
-            f"Scan complete: {result.files_added:,} added, {result.files_updated:,} updated, "
-            f"{result.files_unchanged:,} unchanged, {result.files_failed:,} failed."
+        summary = (
+            f"Movie scan complete: {result.files_added:,} added, "
+            f"{result.files_updated:,} updated, {result.files_unchanged:,} unchanged, "
+            f"{result.files_failed:,} failed."
         )
+        self.status_label.setText(summary)
+        self.status_message.emit(summary)
         if result.errors:
             QMessageBox.warning(
                 self, "Movie scan completed with warnings",
@@ -892,6 +897,7 @@ class CinemaLibraryPage(QWidget):
         self._set_scan_controls(True)
         self.scan_progress.hide()
         self.status_label.setText("The movie scan could not be completed.")
+        self.status_message.emit("Movie scan failed.")
         QMessageBox.critical(self, "Movie scan failed", message)
         logger.error("Movie library scan failed: %s", message)
 

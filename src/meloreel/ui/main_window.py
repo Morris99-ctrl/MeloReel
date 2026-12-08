@@ -5,7 +5,7 @@ from __future__ import annotations
 import logging
 from pathlib import Path
 
-from PySide6.QtCore import Qt, QTimer
+from PySide6.QtCore import QSize, Qt, QTimer
 from PySide6.QtGui import QKeySequence, QShortcut
 from PySide6.QtWidgets import (
     QFrame,
@@ -19,7 +19,11 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from meloreel.ui.theme import apply_workspace_theme
+from meloreel.ui.theme import apply_workspace_theme, palette_for_workspace
+from meloreel.ui.command_palette import CommandPalette, PaletteEntry
+from meloreel.ui.icons import svg_icon
+from meloreel.ui.toast import ToastNotification
+from meloreel.database.models import Movie
 from meloreel.analytics.tracker import PlaybackAnalyticsTracker
 from meloreel.core.preferences import AppPreferences, AppPreferencesService
 from meloreel.database.connection import Database
@@ -73,6 +77,7 @@ class MainWindow(QMainWindow):
         self.cinema_page: CinemaLibraryPage | None = None
         self.settings_page: SettingsPage | None = None
         self.navigation_buttons: dict[str, QPushButton] = {}
+        self.sidebar_collapsed = False
         self._navigation_shortcuts: list[QShortcut] = []
         self._last_persisted_track_id: int | None = None
         self._closing = False
@@ -86,17 +91,18 @@ class MainWindow(QMainWindow):
         self.resize(1240, 780)
         self._build_interface()
         self._apply_styles()
+        self.command_palette = CommandPalette(
+            self.database, self._palette_commands(), self
+        )
+        self.command_palette.entry_selected.connect(self._handle_palette_entry)
         self._install_navigation_shortcuts()
         self._connect_playback_queue_persistence()
         restored_tracks = self._restore_playback_queue()
         self._show_page(self.preferences.start_page)
         if restored_tracks:
-            self.statusBar().showMessage(
-                f"Previous queue restored with {restored_tracks:,} track(s). Press Play to resume the current track.",
-                10_000,
+            self.show_toast(
+                f"Restored {restored_tracks:,} queued track(s). Press Play to resume."
             )
-        else:
-            self.statusBar().showMessage(f"Local database ready  •  {database_path}")
 
     def _build_interface(self) -> None:
         central_widget = QWidget(self)
@@ -118,62 +124,148 @@ class MainWindow(QMainWindow):
         root_layout.addWidget(content_row, 1)
         root_layout.addWidget(self.player_bar)
         self.setCentralWidget(central_widget)
+        self.toast_notification = ToastNotification(central_widget)
 
     def _build_sidebar(self) -> QFrame:
-        sidebar = QFrame()
-        sidebar.setObjectName("sidebar")
-        sidebar.setFixedWidth(220)
-        layout = QVBoxLayout(sidebar)
-        layout.setContentsMargins(20, 28, 20, 20)
-        layout.setSpacing(10)
+        self.sidebar = QFrame()
+        self.sidebar.setObjectName("sidebar")
+        self.sidebar_layout = QVBoxLayout(self.sidebar)
+        self.sidebar_layout.setContentsMargins(20, 28, 20, 20)
+        self.sidebar_layout.setSpacing(10)
 
-        brand = QLabel("MeloReel")
-        brand.setObjectName("brand")
-        tagline = QLabel("YOUR ENTERTAINMENT UNIVERSE")
-        tagline.setObjectName("tagline")
-        layout.addWidget(brand)
-        layout.addWidget(tagline)
-        layout.addSpacing(28)
+        brand_row = QHBoxLayout()
+        brand_row.setSpacing(6)
+        self.brand_label = QLabel("MeloReel")
+        self.brand_label.setObjectName("brand")
+        self.sidebar_toggle_button = QPushButton()
+        self.sidebar_toggle_button.setObjectName("sidebarToggleButton")
+        self.sidebar_toggle_button.setFixedSize(30, 30)
+        self.sidebar_toggle_button.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.sidebar_toggle_button.clicked.connect(self.toggle_sidebar)
+        brand_row.addWidget(self.brand_label, 1)
+        brand_row.addWidget(self.sidebar_toggle_button)
+        self.sidebar_layout.addLayout(brand_row)
 
-        section_label = QLabel("LIBRARY")
-        section_label.setObjectName("sectionLabel")
-        layout.addWidget(section_label)
+        self.sidebar_tagline = QLabel("YOUR ENTERTAINMENT UNIVERSE")
+        self.sidebar_tagline.setObjectName("tagline")
+        self.sidebar_layout.addWidget(self.sidebar_tagline)
+        self.sidebar_layout.addSpacing(24)
 
+        self.section_label = QLabel("LIBRARY")
+        self.section_label.setObjectName("sectionLabel")
+        self.sidebar_layout.addWidget(self.section_label)
+
+        self.navigation_icons = {
+            "Home": "home",
+            "Music": "music",
+            "Cinema": "cinema",
+            "Analytics": "analytics",
+            "Settings": "settings",
+        }
+        self.navigation_descriptions = {
+            name: description for name, description in self.NAVIGATION_ITEMS
+        }
         for shortcut_number, (name, _description) in enumerate(self.NAVIGATION_ITEMS, start=1):
             button = QPushButton(name)
             button.setObjectName("navigationButton")
             button.setCheckable(True)
             button.setCursor(Qt.CursorShape.PointingHandCursor)
+            button.setAccessibleName(name)
             button.setToolTip(f"Open {name} (Ctrl+{shortcut_number})")
             button.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+            button.setMinimumHeight(42)
             button.clicked.connect(lambda checked=False, page=name: self._show_page(page))
             self.navigation_buttons[name] = button
-            layout.addWidget(button)
+            self.sidebar_layout.addWidget(button)
 
-        layout.addStretch(1)
-        footer = QLabel("OFFLINE-FIRST MEDIA LIBRARY")
-        footer.setObjectName("sidebarFooter")
-        footer.setWordWrap(True)
-        layout.addWidget(footer)
-        return sidebar
+        self.sidebar_layout.addStretch(1)
+        self.sidebar_footer = QLabel("OFFLINE-FIRST MEDIA LIBRARY")
+        self.sidebar_footer.setObjectName("sidebarFooter")
+        self.sidebar_footer.setWordWrap(True)
+        self.sidebar_layout.addWidget(self.sidebar_footer)
+        self._apply_sidebar_state()
+        return self.sidebar
+
+    def toggle_sidebar(self) -> None:
+        """Switch between the expanded navigation panel and compact icon rail."""
+        self.set_sidebar_collapsed(not self.sidebar_collapsed)
+
+    def set_sidebar_collapsed(self, collapsed: bool) -> None:
+        """Set navigation density while preserving the same navigation controls."""
+        self.sidebar_collapsed = bool(collapsed)
+        self._apply_sidebar_state()
+
+    def _apply_sidebar_state(self) -> None:
+        if not hasattr(self, "sidebar"):
+            return
+        collapsed = self.sidebar_collapsed
+        self.sidebar.setFixedWidth(68 if collapsed else 220)
+        self.sidebar.setProperty("collapsed", collapsed)
+        self.sidebar.style().unpolish(self.sidebar)
+        self.sidebar.style().polish(self.sidebar)
+        self.sidebar_layout.setContentsMargins(
+            8 if collapsed else 20,
+            18 if collapsed else 28,
+            8 if collapsed else 20,
+            16 if collapsed else 20,
+        )
+        self.sidebar_layout.setSpacing(8 if collapsed else 10)
+        self.brand_label.setText("M" if collapsed else "MeloReel")
+        self.brand_label.setAlignment(
+            Qt.AlignmentFlag.AlignCenter if collapsed else Qt.AlignmentFlag.AlignLeft
+        )
+        self.sidebar_tagline.setVisible(not collapsed)
+        self.section_label.setVisible(not collapsed)
+        self.sidebar_footer.setVisible(not collapsed)
+        self.sidebar_toggle_button.setIcon(
+            svg_icon("chevron-right" if collapsed else "chevron-left", "#AEB7C4", 18)
+        )
+        self.sidebar_toggle_button.setIconSize(QSize(18, 18))
+        self.sidebar_toggle_button.setToolTip(
+            "Expand navigation" if collapsed else "Collapse navigation"
+        )
+        for shortcut_number, (name, description) in enumerate(self.NAVIGATION_ITEMS, start=1):
+            button = self.navigation_buttons[name]
+            button.setText("" if collapsed else name)
+            button.setIcon(svg_icon(self.navigation_icons[name], "#AEB7C4", 22))
+            button.setIconSize(QSize(22, 22))
+            button.setToolTip(
+                f"{name} · {description}\nCtrl+{shortcut_number}"
+            )
+            button.setMinimumHeight(44 if collapsed else 42)
+        active_name = next(
+            (name for name, button in self.navigation_buttons.items() if button.isChecked()),
+            "Home",
+        )
+        self._update_navigation_icons(active_name)
+
+    def _update_navigation_icons(self, active_page: str) -> None:
+        active_workspace = {
+            "Home": "home",
+            "Music": "music",
+            "Cinema": "cinema",
+            "Analytics": "analytics",
+            "Settings": "settings",
+        }.get(active_page, "home")
+        accent = palette_for_workspace(active_workspace).accent
+        for name, button in self.navigation_buttons.items():
+            color = accent if name == active_page else "#AEB7C4"
+            button.setIcon(svg_icon(self.navigation_icons[name], color, 22))
 
     def _install_navigation_shortcuts(self) -> None:
-        """Install predictable section shortcuts and a direct Music search shortcut."""
-
+        """Install section, command palette and playback shortcuts."""
         for shortcut_number, (page_name, _description) in enumerate(
             self.NAVIGATION_ITEMS, start=1
         ):
             shortcut = QShortcut(QKeySequence(f"Ctrl+{shortcut_number}"), self)
             shortcut.setContext(Qt.ShortcutContext.WindowShortcut)
-            shortcut.activated.connect(
-                lambda page=page_name: self._show_page(page)
-            )
+            shortcut.activated.connect(lambda page=page_name: self._show_page(page))
             self._navigation_shortcuts.append(shortcut)
 
         search_shortcut = QShortcut(QKeySequence("Ctrl+K"), self)
         search_shortcut.setContext(Qt.ShortcutContext.WindowShortcut)
-        search_shortcut.setWhatsThis("Open Music and focus its search field")
-        search_shortcut.activated.connect(self._focus_music_search)
+        search_shortcut.setWhatsThis("Open the MeloReel command center")
+        search_shortcut.activated.connect(self._open_command_palette)
         self._navigation_shortcuts.append(search_shortcut)
 
         playback_shortcuts = (
@@ -192,12 +284,254 @@ class MainWindow(QMainWindow):
             self._navigation_shortcuts.append(shortcut)
 
     def _focus_music_search(self) -> None:
-        """Open Music and move keyboard focus directly to the search field."""
-
+        """Open Music and focus its search field after any modal dialog closes."""
         self._show_page("Music")
-        if self.music_page is not None:
-            self.music_page.search_edit.setFocus(Qt.FocusReason.ShortcutFocusReason)
-            self.music_page.search_edit.selectAll()
+        QTimer.singleShot(0, self._set_music_search_focus)
+
+    def _set_music_search_focus(self) -> None:
+        if self.music_page is None:
+            return
+        self.activateWindow()
+        self.music_page.search_edit.setFocus(Qt.FocusReason.ShortcutFocusReason)
+        self.music_page.search_edit.selectAll()
+
+    def _palette_commands(self) -> tuple[PaletteEntry, ...]:
+        """Return the built-in offline commands displayed in the command center."""
+        commands = []
+        for action, page, description, keywords in (
+            ("open_home", "Home", "Open the Home dashboard", "dashboard overview"),
+            ("open_music", "Music", "Open the Music library", "tracks songs audio"),
+            ("open_cinema", "Cinema", "Open the Cinema library", "movies films video"),
+            ("open_analytics", "Analytics", "Open listening and viewing insights", "stats history"),
+            ("open_settings", "Settings", "Open application preferences", "preferences configuration"),
+        ):
+            commands.append(
+                PaletteEntry(
+                    kind="command",
+                    title=f"Open {page}",
+                    subtitle=description,
+                    action=action,
+                    keywords=keywords,
+                )
+            )
+        commands.extend(
+            (
+                PaletteEntry(
+                    kind="command", title="Search Music",
+                    subtitle="Open Music and focus its library search",
+                    action="search_music", keywords="find track artist album song",
+                ),
+                PaletteEntry(
+                    kind="command", title="Scan Music Library",
+                    subtitle="Scan the currently selected music folder",
+                    action="scan_music", keywords="refresh audio tracks",
+                ),
+                PaletteEntry(
+                    kind="command", title="Add Music Folder",
+                    subtitle="Register another local music folder",
+                    action="add_music_folder", keywords="import directory location",
+                ),
+                PaletteEntry(
+                    kind="command", title="Scan Movie Library",
+                    subtitle="Scan the currently selected movie folder",
+                    action="scan_movies", keywords="refresh cinema video",
+                ),
+                PaletteEntry(
+                    kind="command", title="Add Movie Folder",
+                    subtitle="Register another local movie folder",
+                    action="add_movie_folder", keywords="import directory location",
+                ),
+                PaletteEntry(
+                    kind="command", title="Resume Last Movie",
+                    subtitle="Continue the most recently watched unfinished movie",
+                    action="resume_movie", keywords="continue watching cinema",
+                ),
+                PaletteEntry(
+                    kind="command", title="Resume Music Playback",
+                    subtitle="Resume the current track at its saved playhead",
+                    action="resume_music", keywords="continue audio play",
+                ),
+            )
+        )
+        return tuple(commands)
+
+    def _open_command_palette(self) -> None:
+        """Present the shared command palette without changing the current page."""
+        self.command_palette.prepare_to_open()
+
+    def _handle_palette_entry(self, entry: PaletteEntry) -> None:
+        """Dispatch a selected command or local library result."""
+        if entry.kind == "command":
+            self._run_palette_action(entry.action)
+            return
+
+        if entry.kind == "track" and entry.entity_id is not None:
+            tracks = self.music_page.service.list_tracks_by_ids([entry.entity_id])
+            if not tracks:
+                self.show_toast("That track is no longer available.")
+                return
+            self.playback_controller.play_queue(tracks)
+            self._show_page("Music")
+            self.show_toast(f"Playing {entry.title}")
+            return
+
+        if entry.kind in ("artist", "album"):
+            self._show_page("Music")
+            if entry.location_id is not None:
+                location_index = self.music_page.location_combo.findData(entry.location_id)
+                if location_index >= 0:
+                    self.music_page.location_combo.setCurrentIndex(location_index)
+            self.music_page._reset_browse_filters()
+            self.music_page.search_edit.setText(entry.title)
+            target_tab = (
+                self.music_page._artists_tab_index
+                if entry.kind == "artist"
+                else self.music_page._albums_tab_index
+            )
+            self.music_page.browse_tabs.setCurrentIndex(target_tab)
+            self.show_toast(f"Showing {entry.kind}: {entry.title}")
+            return
+
+        if entry.kind in ("playlist", "smart_playlist") and entry.entity_id is not None:
+            self._show_page("Music")
+            self.music_page._refresh_playlists()
+            playlist_ref = (
+                ("smart", entry.entity_id)
+                if entry.kind == "smart_playlist"
+                else entry.entity_id
+            )
+            index = self.music_page.playlist_combo.findData(playlist_ref)
+            if index >= 0:
+                self.music_page.playlist_combo.setCurrentIndex(index)
+                self.music_page.browse_tabs.setCurrentIndex(
+                    self.music_page._playlist_tab_index
+                )
+                self.show_toast(f"Opened playlist: {entry.title}")
+            else:
+                self.show_toast("That playlist is no longer available.")
+            return
+
+        if entry.kind == "collection" and entry.entity_id is not None:
+            self._show_page("Cinema")
+            self.cinema_page.search_input.clear()
+            all_filter_index = self.cinema_page.filter_combo.findData("all")
+            if all_filter_index >= 0:
+                self.cinema_page.filter_combo.setCurrentIndex(all_filter_index)
+            self.cinema_page.genre_combo.setCurrentIndex(0)
+            self.cinema_page.year_combo.setCurrentIndex(0)
+            index = self.cinema_page.collection_combo.findData(entry.entity_id)
+            if index >= 0:
+                self.cinema_page.collection_combo.setCurrentIndex(index)
+                self.show_toast(f"Opened collection: {entry.title}")
+            else:
+                self.show_toast("That collection is no longer available.")
+            return
+
+        if entry.kind == "movie" and entry.entity_id is not None:
+            self._open_movie_by_id(entry.entity_id, play=False)
+
+    def _run_palette_action(self, action: str | None) -> None:
+        if action in {
+            "open_home", "open_music", "open_cinema", "open_analytics", "open_settings"
+        }:
+            page = {
+                "open_home": "Home",
+                "open_music": "Music",
+                "open_cinema": "Cinema",
+                "open_analytics": "Analytics",
+                "open_settings": "Settings",
+            }[action]
+            self._show_page(page)
+            self.show_toast(f"Opened {page}")
+        elif action == "search_music":
+            self._focus_music_search()
+        elif action == "add_music_folder":
+            self._show_page("Music")
+            self.music_page._choose_music_folder()
+        elif action == "scan_music":
+            self._show_page("Music")
+            if self.music_page._active_worker is not None:
+                self.show_toast("A music scan is already running.")
+            elif self.music_page.location_combo.currentData() is None:
+                self.show_toast("Add a Music folder before scanning.")
+            else:
+                self.music_page._scan_selected_location()
+        elif action == "add_movie_folder":
+            self._show_page("Cinema")
+            self.cinema_page._choose_movie_folder()
+        elif action == "scan_movies":
+            self._show_page("Cinema")
+            if self.cinema_page._active_worker is not None:
+                self.show_toast("A movie scan is already running.")
+            elif self.cinema_page.location_combo.currentData() is None:
+                self.show_toast("Add a Movie folder before scanning.")
+            else:
+                self.cinema_page._scan_selected_location()
+        elif action == "resume_movie":
+            movies = self.cinema_page.service.list_movies(
+                filter_mode="continue_watching",
+                sort_by="recently_watched",
+            )
+            if movies:
+                self._open_movie_by_id(movies[0].id, play=True)
+            else:
+                self.show_toast("There are no unfinished movies to resume.")
+        elif action == "resume_music":
+            if self.playback_controller.current_track is None:
+                self.show_toast("There is no current music track.")
+            else:
+                self.playback_controller.play()
+                self.show_toast("Resuming music playback.")
+
+    def _open_movie_by_id(self, movie_id: int, *, play: bool) -> None:
+        """Select or resume a movie, switching to its registered local folder."""
+        with self.database.session() as session:
+            movie = session.get(Movie, int(movie_id))
+            if movie is None or not movie.is_available:
+                self.show_toast("That movie is no longer available.")
+                return
+            location_id = movie.library_location_id
+            title = movie.title
+
+        self._show_page("Cinema")
+        location_index = self.cinema_page.location_combo.findData(location_id)
+        if location_index >= 0:
+            self.cinema_page.location_combo.setCurrentIndex(location_index)
+        self.cinema_page.collection_combo.setCurrentIndex(0)
+        all_index = self.cinema_page.filter_combo.findData("all")
+        if all_index >= 0:
+            self.cinema_page.filter_combo.setCurrentIndex(all_index)
+        self.cinema_page.genre_combo.setCurrentIndex(0)
+        self.cinema_page.year_combo.setCurrentIndex(0)
+        self.cinema_page.search_input.setText(title)
+        self.cinema_page._select_movie_id(movie_id)
+        if play:
+            self.cinema_page._play_selected()
+            self.show_toast(f"Resuming {title}")
+        else:
+            self.show_toast(f"Selected {title} in Cinema")
+
+    def show_toast(self, message: str, timeout_ms: int = 3600) -> None:
+        """Display a short-lived status message over the application shell."""
+        self.toast_notification.show_message(message, timeout_ms)
+        self._position_toast()
+
+    def _position_toast(self) -> None:
+        if not hasattr(self, "toast_notification") or not hasattr(self, "player_bar"):
+            return
+        host = self.centralWidget()
+        if host is None or not self.toast_notification.isVisible():
+            return
+        self.toast_notification.adjustSize()
+        margin = 22
+        x = max(margin, host.width() - self.toast_notification.width() - margin)
+        y = max(
+            margin,
+            host.height() - self.player_bar.height()
+            - self.toast_notification.height() - 18,
+        )
+        self.toast_notification.move(x, y)
+        self.toast_notification.raise_()
 
     def _connect_playback_queue_persistence(self) -> None:
         """Persist queue changes and playback mode changes in the existing settings table."""
@@ -336,12 +670,14 @@ class MainWindow(QMainWindow):
                     self.database, self.artwork_directory,
                     playback_controller=self.playback_controller,
                 )
+                self.music_page.status_message.connect(self.show_toast)
                 self.page_stack.addWidget(self.music_page)
                 continue
 
             if name == "Cinema":
                 self.cinema_page = CinemaLibraryPage(self.database, self.artwork_directory, self)
                 self.cinema_page.playback_started.connect(self.playback_controller.pause)
+                self.cinema_page.status_message.connect(self.show_toast)
                 self.playback_controller.playback_state_changed.connect(
                     self._on_music_playback_state_changed
                 )
@@ -389,6 +725,7 @@ class MainWindow(QMainWindow):
             self.analytics_page.refresh()
         for name, button in self.navigation_buttons.items():
             button.setChecked(name == page_name)
+        self._update_navigation_icons(page_name)
 
     def _on_preferences_saved(self, preferences: AppPreferences) -> None:
         self.preferences = preferences
@@ -398,8 +735,14 @@ class MainWindow(QMainWindow):
         if state == "playing" and self.cinema_page is not None:
             self.cinema_page.pause_active_movie()
 
+    def resizeEvent(self, event) -> None:  # noqa: N802 - Qt virtual method name
+        super().resizeEvent(event)
+        QTimer.singleShot(0, self._position_toast)
+
     def closeEvent(self, event) -> None:  # noqa: N802 - Qt virtual method name
         self._closing = True
+        if hasattr(self, "command_palette"):
+            self.command_palette.close()
         self._playback_checkpoint_timer.stop()
         self._persist_playback_queue_state()
         if self.cinema_page is not None:

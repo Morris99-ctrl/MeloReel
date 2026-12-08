@@ -482,6 +482,79 @@ def build_application_stylesheet() -> str:
             background: {MUSIC_PALETTE.accent_soft};
             border-left-color: {MUSIC_PALETTE.accent};
         }}
+        QFrame#sidebar[collapsed="true"] QPushButton#navigationButton {{
+            text-align: center;
+            padding: 10px 0;
+            border-left: 2px solid transparent;
+        }}
+        QFrame#sidebar[collapsed="true"] QPushButton#navigationButton:checked {{
+            border-left-width: 2px;
+            padding-left: 0;
+        }}
+        QPushButton#sidebarToggleButton {{
+            background: transparent;
+            border: 1px solid transparent;
+            padding: 4px;
+            min-width: 22px;
+            min-height: 22px;
+        }}
+        QPushButton#sidebarToggleButton:hover {{
+            background: #202833;
+            border-color: {palette.border};
+        }}
+        QDialog#commandPalette {{
+            background: {palette.surface};
+            border: 1px solid #34404D;
+            border-radius: 14px;
+        }}
+        QLabel#commandPaletteHeading {{
+            color: {MUSIC_PALETTE.accent};
+            font-size: 9px;
+            font-weight: 700;
+            letter-spacing: 1.4px;
+        }}
+        QLineEdit#commandPaletteSearch {{
+            background: #0F151D;
+            border: 1px solid #354252;
+            border-radius: 9px;
+            padding: 13px 14px;
+            font-size: 13px;
+            min-height: 26px;
+        }}
+        QListWidget#commandPaletteResults {{
+            background: #10161F;
+            border: 1px solid {palette.border};
+            border-radius: 9px;
+            outline: none;
+            padding: 5px;
+        }}
+        QListWidget#commandPaletteResults::item {{
+            color: #E5EAF0;
+            padding: 8px 10px;
+            border-radius: 6px;
+            border: 1px solid transparent;
+        }}
+        QListWidget#commandPaletteResults::item:hover {{
+            background: #1A2632;
+        }}
+        QListWidget#commandPaletteResults::item:selected {{
+            background: #1D3433;
+            border-color: {MUSIC_PALETTE.accent};
+            color: #FFFFFF;
+        }}
+        QLabel#commandPaletteHint {{
+            color: #788697;
+            font-size: 9px;
+        }}
+        QFrame#statusToast {{
+            background: #202B36;
+            border: 1px solid #465568;
+            border-radius: 10px;
+        }}
+        QLabel#statusToastMessage {{
+            color: #F2F4F7;
+            font-size: 10px;
+        }}
     """
 
 
