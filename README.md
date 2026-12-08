@@ -135,11 +135,13 @@ TinyTag is used to read common tags and embedded artwork. Duration probing is co
 
 MeloReel remembers the active queue, its playback order, the current queue entry, shuffle preference, repeat mode and the current track's last playhead checkpoint between launches. Unavailable tracks are skipped during restoration. The queue is shown without automatically starting audio; press **Play** to resume from the saved position. Playhead checkpoints are saved every five seconds during playback and immediately on pause and application close.
 
-## Listening analytics
+## Entertainment analytics
 
-Open **Analytics** to view the current local-calendar month. The dashboard shows listening time, qualified plays, unique tracks and artists, top tracks, artists, albums, genres and daily listening. A qualified play requires 30 seconds of media progress, or 50% of a known track shorter than 30 seconds (unknown durations use the 30-second threshold). Pauses and seek jumps are not counted as listening time. Analytics begin with version 0.4.0; earlier listening history cannot be reconstructed retroactively.
+Open **Analytics** to view monthly Music listening and Cinema viewing reports. The listening report shows qualified plays, unique tracks and artists, top tracks, artists, albums, genres and daily listening. The Cinema report shows recorded viewing time, sessions, unique movies, completed sessions, top movies, genre breakdown and daily viewing. One month selector controls both reports. Cinema viewing time uses checkpointed player progress, not wall-clock session length, and genre time is divided evenly across each movie's known genres.
 
-See [docs/LISTENING_ANALYTICS.md](docs/LISTENING_ANALYTICS.md) for the measurement, checkpointing and reporting rules.
+A qualified music play requires 30 seconds of media progress, or 50% of a known track shorter than 30 seconds (unknown durations use the 30-second threshold). Pauses and seek jumps are not counted as listening time. Viewing and listening reports use local calendar boundaries while timestamps remain stored in UTC.
+
+See [docs/LISTENING_ANALYTICS.md](docs/LISTENING_ANALYTICS.md) and [docs/VIEWING_ANALYTICS.md](docs/VIEWING_ANALYTICS.md) for measurement and reporting rules.
 
 ## Automatic genre classification
 
@@ -172,7 +174,7 @@ Open **Settings** to choose the section MeloReel opens on launch and set the def
 
 ## Keyboard navigation
 
-Use **Ctrl+1** through **Ctrl+5** to open Home, Music, Cinema, Analytics and Settings in sidebar order. Press **Ctrl+K** from anywhere in the main window to open Music and focus its search field. Playback shortcuts are **Ctrl+Alt+Space** for play/pause, **Ctrl+Alt+Left** for previous track and **Ctrl+Alt+Right** for next track. These controls do not modify media files.
+Use **Ctrl+1** through **Ctrl+5** to open Home, Music, Cinema, Analytics and Settings in sidebar order. Press **Ctrl+K** from anywhere in the main window to open the global Command Center, where you can search your local libraries and run application actions. Choose **Search Music** in the Command Center to focus the Music search field. Playback shortcuts are **Ctrl+Alt+Space** for play/pause, **Ctrl+Alt+Left** for previous track and **Ctrl+Alt+Right** for next track. These controls do not modify media files.
 
 ## Architecture
 
@@ -183,7 +185,7 @@ src/meloreel/
     music/      Scanner, metadata, artwork, genre classifier/model manager, queue, playback and playlists
     analytics/  Listening session recorder and monthly reporting service
     dashboard/  Read-only collection summary and recent-activity queries
-    cinema/     Movie scanner, NFO metadata, local posters, video playback, subtitles and watch history
+    cinema/     Movie scanner, NFO metadata, local posters, video playback, subtitles, watch history and viewing analytics
     ui/         PySide6 windows, home/music/cinema/settings pages, analytics dashboard and persistent audio playback bar
     main.py     Application entry point
 ```

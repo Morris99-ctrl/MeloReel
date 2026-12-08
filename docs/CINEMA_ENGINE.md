@@ -54,6 +54,15 @@ Cinema offers independent genre and release-year facets alongside the existing w
 The library summary reports available movie count, watched and watchlisted counts, recorded viewing sessions and total recorded watch time. Each movie row also shows its session count and recorded watch time. These values come from the existing `movies` and `movie_watch_sessions` records; no new database tables or external metadata services are required.
 
 
+## Monthly viewing analytics
+
+The Analytics workspace includes a monthly Cinema report alongside Music listening analytics. It shows checkpointed viewing time, sessions started during the selected local month, unique movies, completed sessions, top movies, genre attribution and daily viewing.
+
+Viewing time is summed from `movie_watch_sessions.watched_seconds`; it is not calculated from session duration or wall-clock time. Sessions are attributed to the local date on which playback began. For movies with multiple known genres, viewing time is divided evenly among those genres. The report reads existing Cinema records and does not add a migration or contact an online service.
+
+See [VIEWING_ANALYTICS.md](VIEWING_ANALYTICS.md) for the exact aggregation rules.
+
+
 ## Personalised recommendations
 
 Choose **For you** in the Cinema detail panel to open locally generated movie suggestions. Recommendations use personal ratings and existing watch sessions to estimate genre affinity, then rank available titles with clear reasons for each match. Watchlist entries receive a small priority boost and remain available as suggestions when there is not yet enough viewing history to build a preference profile.

@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Add monthly Cinema viewing analytics alongside the existing listening dashboard.
+- Report checkpointed viewing time, watch sessions, unique movies, completed sessions, most-watched movies, genre attribution and daily viewing.
+- Calculate local-calendar month boundaries and divide a movie's viewing time evenly across its known genres.
+- Reuse existing movie watch-session records without adding a database migration or network dependency.
+- Correct the README keyboard guidance for Ctrl+K and document the global Command Center.
+
 - Add a collapsible 68px icon navigation rail with an expanded 220px mode while preserving section shortcuts and navigation destinations.
 - Replace Ctrl+K direct search with a global offline Command Center for local tracks, artists, albums, movies, playlists, smart playlists, collections and application actions.
 - Add Command Center actions for workspace navigation, local library scans and folders, Music search, and resuming existing music or movie playback.
