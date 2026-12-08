@@ -39,9 +39,9 @@ def test_section_shortcuts_and_global_command_palette(qtbot, tmp_path: Path) -> 
     # The previous direct-search workflow remains available as a palette action.
     window.command_palette.search_edit.setText("Search Music")
     qtbot.waitUntil(
-        lambda: any(
-            "Search Music" in window.command_palette.results_list.item(row).text()
-            for row in range(window.command_palette.results_list.count())
+        lambda: (
+            window.command_palette.results_list.count() == 1
+            and "Search Music" in window.command_palette.results_list.item(0).text()
         )
     )
     qtbot.keyClick(window.command_palette.search_edit, Qt.Key.Key_Return)
