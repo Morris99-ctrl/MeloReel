@@ -68,8 +68,8 @@ class AppPreferencesService:
         if not 0 <= volume <= 100:
             volume = DEFAULT_VOLUME_PERCENT
 
-        automatic_backups = stored.get(
-            _AUTO_BACKUP_KEY, str(DEFAULT_AUTOMATIC_BACKUPS_ENABLED)
+        automatic_backups = str(
+            stored.get(_AUTO_BACKUP_KEY, str(DEFAULT_AUTOMATIC_BACKUPS_ENABLED))
         ).casefold()
         if automatic_backups not in {"true", "false"}:
             automatic_backups_enabled = DEFAULT_AUTOMATIC_BACKUPS_ENABLED
