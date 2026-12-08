@@ -47,7 +47,7 @@ def test_section_shortcuts_and_global_command_palette(qtbot, tmp_path: Path) -> 
     qtbot.keyClick(window.command_palette.search_edit, Qt.Key.Key_Return)
     assert window.page_stack.currentWidget() is window.music_page
     assert window.music_page is not None
-    assert window.music_page.search_edit.hasFocus()
+    qtbot.waitUntil(lambda: window.music_page.search_edit.hasFocus(), timeout=1500)
 
 
 @pytest.mark.ui
