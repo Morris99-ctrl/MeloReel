@@ -301,6 +301,7 @@ def test_cinema_collection_search_reorder_and_remove_controls(
 def test_manage_collections_dialog_creates_collection_with_description(
     qtbot, tmp_path: Path, monkeypatch,
 ) -> None:
+    from PySide6.QtCore import Qt
     from PySide6.QtWidgets import QDialog, QInputDialog, QPushButton
 
     root = tmp_path / "Movies"
