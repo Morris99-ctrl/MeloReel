@@ -114,11 +114,15 @@ class DatabaseBackupService:
 
         if not self.backup_directory.is_dir():
             return ()
-        records = [
-            self._record(path)
-            for path in self.backup_directory.iterdir()
-            if path.is_file() and not path.is_symlink() and _BACKUP_NAME.fullmatch(path.name)
-        ]
+        records: list[BackupInfo] = []
+        for path in self.backup_directory.iterdir():
+            if not path.is_file() or path.is_symlink() or not _BACKUP_NAME.fullmatch(path.name):
+                continue
+            try:
+                records.append(self._record(path))
+            except (OSError, ValueError):
+                # Ignore damaged or manually renamed files instead of failing Settings.
+                continue
         return tuple(sorted(records, key=lambda item: item.created_at, reverse=True))
 
     def verify_backup(self, backup_path: Path) -> BackupVerification:
@@ -303,12 +307,17 @@ class DatabaseBackupService:
         if candidate.is_symlink():
             raise ValueError("Symbolic-link backups are not accepted.")
         resolved = candidate.resolve(strict=True)
+        match = _BACKUP_NAME.fullmatch(resolved.name)
         if (
             resolved.parent != self.backup_directory.resolve()
-            or not _BACKUP_NAME.fullmatch(resolved.name)
+            or match is None
             or not resolved.is_file()
         ):
             raise ValueError("Select a backup created in MeloReel's managed backups folder.")
+        try:
+            datetime.strptime(match.group(2), "%Y%m%dT%H%M%S%fZ")
+        except ValueError as exc:
+            raise ValueError("The managed backup filename contains an invalid timestamp.") from exc
         return resolved
 
     @staticmethod
