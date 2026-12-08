@@ -1,4 +1,4 @@
-"""Monthly listening dashboard."""
+"""Monthly listening and Cinema viewing dashboard."""
 
 from __future__ import annotations
 
@@ -23,12 +23,13 @@ from PySide6.QtWidgets import (
 
 from meloreel.ui.theme import apply_workspace_theme
 from meloreel.analytics.service import ListeningAnalyticsService, MonthlyListeningReport
+from meloreel.cinema.analytics import CinemaViewingAnalyticsService, MonthlyViewingReport
 from meloreel.music.playback import PlaybackController
 from meloreel.database.connection import Database
 
 
 class AnalyticsPage(QWidget):
-    """Show listening time, qualified plays and monthly listening rankings."""
+    """Show monthly listening and movie viewing patterns."""
 
     def __init__(
         self,
@@ -40,6 +41,7 @@ class AnalyticsPage(QWidget):
         super().__init__(parent)
         self.setObjectName("analyticsPage")
         self.service = ListeningAnalyticsService(database)
+        self.viewing_service = CinemaViewingAnalyticsService(database)
         self.playback_controller = playback_controller
         self._discovery_tracks = []
         now = datetime.now().astimezone()
@@ -67,9 +69,9 @@ class AnalyticsPage(QWidget):
         heading = QVBoxLayout()
         eyebrow = QLabel("MELOREEL  /  INSIGHTS")
         eyebrow.setObjectName("analyticsEyebrow")
-        title = QLabel("Your listening, understood")
+        title = QLabel("Your entertainment, understood")
         title.setObjectName("analyticsTitle")
-        subtitle = QLabel("Real listening time, favourite tracks and monthly patterns.")
+        subtitle = QLabel("Monthly listening and movie viewing patterns from your local history.")
         subtitle.setObjectName("analyticsSubtitle")
         heading.addWidget(eyebrow)
         heading.addWidget(title)
@@ -209,6 +211,54 @@ class AnalyticsPage(QWidget):
         self.discovery_period_combo.currentIndexChanged.connect(self.refresh_discovery)
         layout.addWidget(self._section_panel("LISTENING LIBRARY", discovery_content))
 
+        viewing_metrics = QHBoxLayout()
+        viewing_metrics.setSpacing(12)
+        self.viewing_metric_values: dict[str, QLabel] = {}
+        for key, label in (
+            ("viewing", "VIEWING TIME"),
+            ("sessions", "WATCH SESSIONS"),
+            ("movies", "UNIQUE MOVIES"),
+            ("completed", "COMPLETED SESSIONS"),
+        ):
+            card = QFrame()
+            card.setObjectName("analyticsMetricCard")
+            card_layout = QVBoxLayout(card)
+            card_layout.setContentsMargins(17, 15, 17, 15)
+            caption = QLabel(label)
+            caption.setObjectName("analyticsMetricCaption")
+            value = QLabel("0")
+            value.setObjectName("analyticsMetricValue")
+            value.setMinimumHeight(34)
+            self.viewing_metric_values[key] = value
+            card_layout.addWidget(caption)
+            card_layout.addWidget(value)
+            viewing_metrics.addWidget(card, 1)
+        viewing_metrics_host = QWidget()
+        viewing_metrics_host.setLayout(viewing_metrics)
+        layout.addWidget(self._section_panel("CINEMA VIEWING", viewing_metrics_host))
+
+        viewing_rankings = QHBoxLayout()
+        viewing_rankings.setSpacing(14)
+        self.top_viewed_movies_table = self._create_table(
+            "topViewedMoviesTable", ["MOVIE", "WATCHED", "SESSIONS", "COMPLETED"]
+        )
+        self.viewing_genre_content = QVBoxLayout()
+        self.viewing_genre_content.setSpacing(9)
+        viewing_genre_host = QWidget()
+        viewing_genre_host.setLayout(self.viewing_genre_content)
+        viewing_rankings.addWidget(
+            self._section_panel("MOST-WATCHED MOVIES", self.top_viewed_movies_table), 3
+        )
+        viewing_rankings.addWidget(
+            self._section_panel("VIEWING BY GENRE", viewing_genre_host), 2
+        )
+        layout.addLayout(viewing_rankings)
+
+        self.daily_viewing_table = self._create_table(
+            "dailyViewingTable", ["DAY", "VIEWING TIME"]
+        )
+        layout.addWidget(self._section_panel("DAILY VIEWING", self.daily_viewing_table))
+
         layout.addStretch(1)
         scroll.setWidget(content)
         outer.addWidget(scroll)
@@ -296,6 +346,8 @@ class AnalyticsPage(QWidget):
             self.daily_table,
             [[item.day.strftime("%a, %d %b"), _format_duration(item.listened_seconds)] for item in report.daily],
         )
+        viewing_report = self.viewing_service.monthly_report(self.year, self.month)
+        self._populate_viewing_report(viewing_report)
         return report
 
     def refresh_discovery(self, *_args) -> None:
@@ -430,6 +482,69 @@ class AnalyticsPage(QWidget):
             self.genre_content.addWidget(host)
         self.genre_content.addStretch(1)
 
+
+    def _populate_viewing_report(self, report: MonthlyViewingReport) -> None:
+        self.viewing_metric_values["viewing"].setText(
+            _format_duration(report.watched_seconds)
+        )
+        self.viewing_metric_values["sessions"].setText(f"{report.sessions:,}")
+        self.viewing_metric_values["movies"].setText(f"{report.unique_movies:,}")
+        self.viewing_metric_values["completed"].setText(
+            f"{report.completed_sessions:,}"
+        )
+        self._populate_table(
+            self.top_viewed_movies_table,
+            [
+                [
+                    item.title,
+                    _format_duration(item.watched_seconds),
+                    f"{item.sessions:,}",
+                    f"{item.completions:,}",
+                ]
+                for item in report.top_movies
+            ],
+        )
+        self._populate_viewing_genres(report)
+        self._populate_table(
+            self.daily_viewing_table,
+            [
+                [item.day.strftime("%a, %d %b"), _format_duration(item.watched_seconds)]
+                for item in report.daily
+            ],
+        )
+
+    def _populate_viewing_genres(self, report: MonthlyViewingReport) -> None:
+        while self.viewing_genre_content.count():
+            item = self.viewing_genre_content.takeAt(0)
+            widget = item.widget()
+            if widget is not None:
+                widget.deleteLater()
+        if not report.top_genres:
+            empty = QLabel("No genre-tagged viewing activity this month.")
+            empty.setObjectName("analyticsSubtitle")
+            self.viewing_genre_content.addWidget(empty)
+            return
+        max_seconds = max(item.watched_seconds for item in report.top_genres) or 1.0
+        for item in report.top_genres[:6]:
+            row = QVBoxLayout()
+            row.setSpacing(4)
+            heading = QHBoxLayout()
+            name = QLabel(item.label)
+            name.setObjectName("analyticsGenreName")
+            duration = QLabel(_format_duration(item.watched_seconds))
+            duration.setObjectName("analyticsSubtitle")
+            heading.addWidget(name, 1)
+            heading.addWidget(duration)
+            bar = QProgressBar()
+            bar.setTextVisible(False)
+            bar.setRange(0, 100)
+            bar.setValue(int(item.watched_seconds / max_seconds * 100))
+            row.addLayout(heading)
+            row.addWidget(bar)
+            host = QWidget()
+            host.setLayout(row)
+            self.viewing_genre_content.addWidget(host)
+        self.viewing_genre_content.addStretch(1)
 
 def _format_duration(seconds: float) -> str:
     total_seconds = max(0, int(round(seconds)))
