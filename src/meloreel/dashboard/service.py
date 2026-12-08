@@ -34,21 +34,23 @@ class DashboardSummary:
 
 @dataclass(frozen=True, slots=True)
 class RecentlyAddedTrack:
-    """A recently indexed audio track."""
+    """A recently indexed audio track with its current catalogue identity."""
 
     title: str
     artist: str
     album: str
     added_at: datetime
+    track_id: int | None = None
 
 
 @dataclass(frozen=True, slots=True)
 class RecentlyAddedMovie:
-    """A recently indexed local movie using the current provisional movie model."""
+    """A recently indexed local movie with its current catalogue identity."""
 
     title: str
     year: int | None
     added_at: datetime
+    movie_id: int | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -155,6 +157,7 @@ class HomeDashboardService:
 
             track_rows = session.execute(
                 select(
+                    Track.id,
                     Track.title,
                     Artist.name,
                     Album.title,
@@ -168,7 +171,7 @@ class HomeDashboardService:
                 .limit(limit)
             ).all()
             movie_rows = session.execute(
-                select(Movie.title, Movie.year, Movie.added_at)
+                select(Movie.id, Movie.title, Movie.year, Movie.added_at)
                 .where(Movie.is_available.is_(True))
                 .order_by(Movie.added_at.desc(), Movie.id.desc())
                 .limit(limit)
@@ -224,15 +227,21 @@ class HomeDashboardService:
             ),
             recently_added_tracks=tuple(
                 RecentlyAddedTrack(
-                    title=row[0],
-                    artist=row[1] or "Unknown Artist",
-                    album=row[2] or "Unknown Album",
-                    added_at=row[3],
+                    title=row[1],
+                    artist=row[2] or "Unknown Artist",
+                    album=row[3] or "Unknown Album",
+                    added_at=row[4],
+                    track_id=int(row[0]) if row[0] is not None else None,
                 )
                 for row in track_rows
             ),
             recently_added_movies=tuple(
-                RecentlyAddedMovie(title=row[0], year=row[1], added_at=row[2])
+                RecentlyAddedMovie(
+                    title=row[1],
+                    year=row[2],
+                    added_at=row[3],
+                    movie_id=int(row[0]) if row[0] is not None else None,
+                )
                 for row in movie_rows
             ),
             recent_listening=tuple(

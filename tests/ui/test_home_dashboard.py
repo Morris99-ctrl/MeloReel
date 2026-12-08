@@ -167,3 +167,63 @@ def test_home_continue_watching_displays_progress_and_resumes_selected_movie(
 
     assert requested == [movie_id]
     database.close()
+
+@pytest.mark.ui
+def test_home_recent_additions_expose_music_and_cinema_actions(
+    qtbot, tmp_path: Path
+) -> None:
+    database = Database.from_path(tmp_path / "meloreel.db")
+    database.initialize()
+    with database.session() as session:
+        music_location = LibraryLocation(path="/media/music", media_type="music")
+        movie_location = LibraryLocation(path="/media/movies", media_type="movie")
+        session.add_all([music_location, movie_location])
+        session.flush()
+        track = Track(
+            library_location_id=music_location.id,
+            path="/media/music/new.mp3",
+            file_size=100,
+            modified_at_ns=100,
+            title="New Track",
+            is_available=True,
+        )
+        movie = Movie(
+            library_location_id=movie_location.id,
+            path="/media/movies/new.mkv",
+            file_size=500,
+            modified_at_ns=100,
+            title="New Movie",
+            year=2026,
+            is_available=True,
+        )
+        session.add_all([track, movie])
+        session.flush()
+        track_id = track.id
+        movie_id = movie.id
+
+    page = HomeDashboardPage(database)
+    qtbot.addWidget(page)
+    page.show()
+    play_requests: list[int] = []
+    open_requests: list[int] = []
+    page.play_recent_track_requested.connect(play_requests.append)
+    page.open_recent_movie_requested.connect(open_requests.append)
+
+    assert page.recent_tracks_table.rowCount() == 1
+    assert page.recent_movies_table.rowCount() == 1
+    assert page.recent_tracks_table.item(0, 0).data(Qt.ItemDataRole.UserRole) == track_id
+    assert page.recent_movies_table.item(0, 0).data(Qt.ItemDataRole.UserRole) == movie_id
+    assert not page.play_added_track_button.isEnabled()
+    assert not page.open_recent_movie_button.isEnabled()
+
+    page.recent_tracks_table.selectRow(0)
+    assert page.play_added_track_button.isEnabled()
+    qtbot.mouseClick(page.play_added_track_button, Qt.MouseButton.LeftButton)
+    assert play_requests == [track_id]
+
+    page.recent_movies_table.selectRow(0)
+    assert page.open_recent_movie_button.isEnabled()
+    qtbot.mouseClick(page.open_recent_movie_button, Qt.MouseButton.LeftButton)
+    assert open_requests == [movie_id]
+
+    database.close()
