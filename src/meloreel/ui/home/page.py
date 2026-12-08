@@ -24,7 +24,7 @@ from meloreel.database.connection import Database
 
 
 class HomeDashboardPage(QWidget):
-    """Read-only Home dashboard for the user's local media collection."""
+    """Home dashboard for the user's local media collection."""
 
     navigate_requested = Signal(str)
     resume_movie_requested = Signal(int)
