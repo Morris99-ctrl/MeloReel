@@ -19,14 +19,14 @@ The installer is designed for Windows 10 and Windows 11, 64-bit. It installs int
 The standard installer uses the normal per-user data location:
 
 ```text
-%LOCALAPPDATA%\\MeloReel\\
+%LOCALAPPDATA%\MeloReel\
     meloreel.db
-    artwork\\
-    logs\\
-    backups\\
+    artwork\
+    logs\
+    backups\
 ```
 
-An in-place upgrade uses the same installation directory. Uninstall removes the application files and Start Menu shortcut only. It deliberately does not delete `%LOCALAPPDATA%\\MeloReel`, including the database, artwork, logs or backups. A later reinstall can use the existing library again.
+An in-place upgrade uses the same installation directory. Uninstall removes the application files and Start Menu shortcut only. It deliberately does not delete `%LOCALAPPDATA%\MeloReel`, including the database, artwork, logs or backups. A later reinstall can use the existing library again.
 
 Before a major update, create and verify a database backup from Settings. The app's automatic backup is useful protection, not a substitute for keeping a separate copy of important data.
 
@@ -45,10 +45,10 @@ From a PowerShell terminal at the repository root:
 ```powershell
 python -m pip install -e ".[package]"
 winget install --exact --id NSIS.NSIS --silent --accept-source-agreements --accept-package-agreements
-.\\scripts\\build_windows_package.ps1
+.\scripts\build_windows_package.ps1
 ```
 
-The build script creates `dist\\release` with the installer, portable ZIP and SHA-256 manifest. It reads the version from `pyproject.toml` and generates the Windows executable version resource automatically.
+The build script creates `dist\release` with the installer, portable ZIP and SHA-256 manifest. It reads the version from `pyproject.toml` and generates the Windows executable version resource automatically.
 
 The PyInstaller spec keeps Alembic migration source files as external bundle data because the application loads migrations from a real directory at startup. The package build also checks that Qt's FFmpeg multimedia plugin and its runtime libraries are present, then runs the frozen executable's `--self-check` command against a temporary database. The self-check never opens or changes the user's normal library database.
 
@@ -58,6 +58,6 @@ The standard package contains the normal application dependencies. The optional 
 
 Qt Multimedia uses its bundled FFmpeg backend and libraries, but actual media playback and codec support can still vary with the media file and codec licensing. The package CI verifies the FFmpeg plugin and required runtime DLLs are present; it cannot prove that every file in every personal library will decode correctly.
 
-The Windows installer and executable are not code-signed in this phase. Windows SmartScreen or antivirus software may therefore show an unfamiliar-app warning. Verify downloaded files against `SHA256SUMS.txt` and obtain packages from the project's GitHub release or Actions artifacts.
+The Windows installer and executable are not code-signed in this phase. Windows SmartScreen or antivirus software may therefore show an unfamiliar-app warning. Verify downloaded files against `SHA256SUMS.txt` and obtain packages from the project's GitHub release or Actions artifacts. Before public distribution, review and satisfy the applicable third-party notices and redistribution terms for Qt for Python and the other bundled libraries.
 
 The installer is generated with NSIS. Its source code, plug-ins and standard components use the licenses described by the NSIS project; the NSIS license permits commercial applications. See the [NSIS license](https://nsis.sourceforge.io/License) for the exact terms.

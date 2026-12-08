@@ -93,6 +93,7 @@ try {
     Copy-Item -Path "packaging/portable/README.txt" -Destination $portableDirectory
 
     $portableArchive = Join-Path $distDirectory "MeloReel-Portable-$version-x64.zip"
+    if (Test-Path $portableArchive) { Remove-Item -Path $portableArchive -Force }
     Compress-Archive -Path (Join-Path $portableDirectory "*") -DestinationPath $portableArchive -CompressionLevel Optimal
 
     if ([string]::IsNullOrWhiteSpace($NsisCompilerPath)) {

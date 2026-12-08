@@ -58,7 +58,7 @@ The application itself is designed to work offline. Its database and artwork cac
 
 ## Windows distribution
 
-Windows builds are produced by the **Windows Packages** workflow. It creates a per-user installer and a portable ZIP for 64-bit Windows. The installer stores application data in `%LOCALAPPDATA%\\MeloReel` and does not remove that data when the application is upgraded or uninstalled. The portable launcher stores its database, artwork, logs and backups in a `Data` folder beside the extracted application. See [docs/WINDOWS_DISTRIBUTION.md](docs/WINDOWS_DISTRIBUTION.md) for installation, upgrade, backup and codec details.
+Windows builds are produced by the **Windows Packages** workflow. It creates a per-user installer and a portable ZIP for 64-bit Windows. The installer stores application data in `%LOCALAPPDATA%\MeloReel` and does not remove that data when the application is upgraded or uninstalled. The portable launcher stores its database, artwork, logs and backups in a `Data` folder beside the extracted application. See [docs/WINDOWS_DISTRIBUTION.md](docs/WINDOWS_DISTRIBUTION.md) for installation, upgrade, backup and codec details.
 
 ## Setup (Windows PowerShell)
 

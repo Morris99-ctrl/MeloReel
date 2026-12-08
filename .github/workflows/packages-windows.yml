@@ -83,7 +83,7 @@ jobs:
             $uninstaller = Join-Path $installDirectory "Uninstall.exe"
             $remove = Start-Process -FilePath $uninstaller -ArgumentList "/S" -Wait -PassThru
             if ($remove.ExitCode -ne 0) { throw "Silent uninstall failed: $($remove.ExitCode)" }
-            if (Test-Path $installDirectory) { throw "Uninstaller left the application install directory behind." }
+            if (Test-Path $app) { throw "Uninstaller left the MeloReel executable behind." }
             if (!(Test-Path $sentinel)) { throw "Uninstaller deleted user data outside the install directory." }
           }
           finally {

@@ -8,20 +8,20 @@ Unicode True
 
 !define APP_NAME "MeloReel"
 !define APP_PUBLISHER "MeloReel Contributors"
-!define UNINSTALL_KEY "Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\MeloReel"
+!define UNINSTALL_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\MeloReel"
 
 Name "${APP_NAME}"
-OutFile "..\\dist\\installer\\MeloReel-Setup-${APP_VERSION}-x64.exe"
-InstallDir "$LOCALAPPDATA\\Programs\\MeloReel"
-InstallDirRegKey HKCU "Software\\MeloReel" "InstallDir"
+OutFile "..\dist\installer\MeloReel-Setup-${APP_VERSION}-x64.exe"
+InstallDir "$LOCALAPPDATA\Programs\MeloReel"
+InstallDirRegKey HKCU "Software\MeloReel" "InstallDir"
 RequestExecutionLevel user
-SetCompressor /SOLID lzma
+SetCompressor zlib
 SetOverwrite on
 ShowInstDetails show
 ShowUninstDetails show
 
 !define MUI_ABORTWARNING
-!define MUI_FINISHPAGE_RUN "$INSTDIR\\MeloReel.exe"
+!define MUI_FINISHPAGE_RUN "$INSTDIR\MeloReel.exe"
 !define MUI_FINISHPAGE_RUN_TEXT "Launch MeloReel"
 
 !insertmacro MUI_PAGE_WELCOME
@@ -34,30 +34,30 @@ ShowUninstDetails show
 
 Section "MeloReel" SEC_MAIN
   SetOutPath "$INSTDIR"
-  File /r "..\\dist\\MeloReel\\*.*"
+  File /r "..\dist\MeloReel\*.*"
 
-  WriteUninstaller "$INSTDIR\\Uninstall.exe"
-  CreateDirectory "$SMPROGRAMS\\MeloReel"
-  CreateShortcut "$SMPROGRAMS\\MeloReel\\MeloReel.lnk" "$INSTDIR\\MeloReel.exe"
+  WriteUninstaller "$INSTDIR\Uninstall.exe"
+  CreateDirectory "$SMPROGRAMS\MeloReel"
+  CreateShortcut "$SMPROGRAMS\MeloReel\MeloReel.lnk" "$INSTDIR\MeloReel.exe"
 
-  WriteRegStr HKCU "Software\\MeloReel" "InstallDir" "$INSTDIR"
+  WriteRegStr HKCU "Software\MeloReel" "InstallDir" "$INSTDIR"
   WriteRegStr HKCU "${UNINSTALL_KEY}" "DisplayName" "${APP_NAME}"
   WriteRegStr HKCU "${UNINSTALL_KEY}" "DisplayVersion" "${APP_VERSION}"
   WriteRegStr HKCU "${UNINSTALL_KEY}" "Publisher" "${APP_PUBLISHER}"
   WriteRegStr HKCU "${UNINSTALL_KEY}" "InstallLocation" "$INSTDIR"
-  WriteRegStr HKCU "${UNINSTALL_KEY}" "DisplayIcon" "$INSTDIR\\MeloReel.exe"
-  WriteRegStr HKCU "${UNINSTALL_KEY}" "UninstallString" "$\"$INSTDIR\\Uninstall.exe$\""
+  WriteRegStr HKCU "${UNINSTALL_KEY}" "DisplayIcon" "$INSTDIR\MeloReel.exe"
+  WriteRegStr HKCU "${UNINSTALL_KEY}" "UninstallString" "$\"$INSTDIR\Uninstall.exe$\""
   WriteRegDWORD HKCU "${UNINSTALL_KEY}" "NoModify" 1
   WriteRegDWORD HKCU "${UNINSTALL_KEY}" "NoRepair" 1
 SectionEnd
 
 Section "Uninstall"
-  Delete "$SMPROGRAMS\\MeloReel\\MeloReel.lnk"
-  RMDir "$SMPROGRAMS\\MeloReel"
+  Delete "$SMPROGRAMS\MeloReel\MeloReel.lnk"
+  RMDir "$SMPROGRAMS\MeloReel"
   DeleteRegKey HKCU "${UNINSTALL_KEY}"
-  DeleteRegKey HKCU "Software\\MeloReel"
+  DeleteRegKey HKCU "Software\MeloReel"
 
   ; Application data is deliberately outside $INSTDIR at
-  ; %LOCALAPPDATA%\\MeloReel. Never delete that user data during uninstall.
+  ; %LOCALAPPDATA%\MeloReel. Never delete that user data during uninstall.
   RMDir /r "$INSTDIR"
 SectionEnd
