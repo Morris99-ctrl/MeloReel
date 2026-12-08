@@ -60,7 +60,7 @@ class RecentListeningItem:
     started_at: datetime
     listened_seconds: float
     qualified_play: bool
-    track_id: int | None
+    track_id: int | None = None
 
 
 @dataclass(frozen=True, slots=True)
