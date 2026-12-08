@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Add a session-only background colour picker for external SRT subtitle overlays.
+- Combine the selected background colour with the existing opacity slider and include both in Reset style.
+- Retain the background colour across external subtitle file changes without modifying subtitle or movie files.
 - Add a session-only text colour picker for external SRT subtitle overlays.
 - Include text colour in Reset style and retain it across external subtitle file changes during the player session.
 - Keep the text colour control disabled when external subtitles are inactive or an embedded track is selected.

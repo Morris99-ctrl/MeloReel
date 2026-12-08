@@ -39,6 +39,7 @@ _DEFAULT_SUBTITLE_FONT_SIZE_PX = 22
 _DEFAULT_SUBTITLE_BACKGROUND_OPACITY_PERCENT = 75
 _DEFAULT_SUBTITLE_POSITION = "bottom"
 _DEFAULT_SUBTITLE_TEXT_COLOR = "#FFFFFF"
+_DEFAULT_SUBTITLE_BACKGROUND_COLOR = "#000000"
 
 logger = logging.getLogger("meloreel.ui.cinema.player")
 
@@ -70,6 +71,7 @@ class MoviePlayerDialog(QDialog):
         )
         self._subtitle_overlay_position = _DEFAULT_SUBTITLE_POSITION
         self._subtitle_text_color = _DEFAULT_SUBTITLE_TEXT_COLOR
+        self._subtitle_background_color = _DEFAULT_SUBTITLE_BACKGROUND_COLOR
         self._extra_subtitle_paths: list[Path] = []
 
         self.setWindowTitle(f"Playing · {movie.title}")
@@ -276,6 +278,23 @@ class MoviePlayerDialog(QDialog):
         appearance_row.addWidget(self.subtitle_font_size_spin)
         appearance_row.addSpacing(12)
         appearance_row.addWidget(QLabel("Background"))
+        self.subtitle_background_color_button = QPushButton()
+        self.subtitle_background_color_button.setObjectName(
+            "cinemaSubtitleBackgroundColorButton"
+        )
+        self.subtitle_background_color_button.setMaximumWidth(130)
+        self.subtitle_background_color_button.setAccessibleName(
+            "External subtitle background colour"
+        )
+        self.subtitle_background_color_button.setToolTip(
+            "Choose the background colour for external SRT subtitles."
+        )
+        self.subtitle_background_color_button.setEnabled(False)
+        self.subtitle_background_color_button.clicked.connect(
+            self._choose_subtitle_background_color
+        )
+        self._update_subtitle_background_color_button()
+        appearance_row.addWidget(self.subtitle_background_color_button)
         self.subtitle_background_opacity_slider = QSlider(
             Qt.Orientation.Horizontal
         )
@@ -579,6 +598,7 @@ class MoviePlayerDialog(QDialog):
         self.subtitle_background_opacity_slider.setEnabled(enabled)
         self.subtitle_position_combo.setEnabled(enabled)
         self.subtitle_text_color_button.setEnabled(enabled)
+        self.subtitle_background_color_button.setEnabled(enabled)
         self.subtitle_appearance_reset_button.setEnabled(
             enabled and self._subtitle_appearance_is_custom()
         )
@@ -590,6 +610,8 @@ class MoviePlayerDialog(QDialog):
             != _DEFAULT_SUBTITLE_BACKGROUND_OPACITY_PERCENT
             or self._subtitle_overlay_position != _DEFAULT_SUBTITLE_POSITION
             or self._subtitle_text_color != _DEFAULT_SUBTITLE_TEXT_COLOR
+            or self._subtitle_background_color
+            != _DEFAULT_SUBTITLE_BACKGROUND_COLOR
         )
 
     def _update_subtitle_text_color_button(self) -> None:
@@ -599,6 +621,29 @@ class MoviePlayerDialog(QDialog):
         self.subtitle_text_color_button.setToolTip(
             f"Choose the text colour for external SRT subtitles ({self._subtitle_text_color})."
         )
+
+    def _update_subtitle_background_color_button(self) -> None:
+        self.subtitle_background_color_button.setText(
+            f"Background: {self._subtitle_background_color}"
+        )
+        self.subtitle_background_color_button.setToolTip(
+            "Choose the background colour for external SRT subtitles "
+            f"({self._subtitle_background_color}). Opacity is controlled separately."
+        )
+
+    def _choose_subtitle_background_color(self) -> None:
+        if not self._subtitle_cues:
+            return
+        selected_color = QColorDialog.getColor(
+            QColor(self._subtitle_background_color),
+            self,
+            "Choose subtitle background colour",
+        )
+        if not selected_color.isValid():
+            return
+        self._subtitle_background_color = selected_color.name().upper()
+        self._update_subtitle_background_color_button()
+        self._subtitle_appearance_changed()
 
     def _choose_subtitle_text_color(self) -> None:
         if not self._subtitle_cues:
@@ -662,6 +707,8 @@ class MoviePlayerDialog(QDialog):
         self._subtitle_overlay_position = _DEFAULT_SUBTITLE_POSITION
         self._subtitle_text_color = _DEFAULT_SUBTITLE_TEXT_COLOR
         self._update_subtitle_text_color_button()
+        self._subtitle_background_color = _DEFAULT_SUBTITLE_BACKGROUND_COLOR
+        self._update_subtitle_background_color_button()
         self._apply_subtitle_overlay_position()
         self._subtitle_appearance_changed()
 
@@ -702,9 +749,10 @@ class MoviePlayerDialog(QDialog):
             background_alpha = round(
                 self._subtitle_background_opacity_percent * 255 / 100
             )
+            background_color = QColor(self._subtitle_background_color)
             self.subtitle_overlay.setText(
                 '<div align="center"><span style="'
-                f"background-color:rgba(0,0,0,{background_alpha});"
+                f"background-color:rgba({background_color.red()},{background_color.green()},{background_color.blue()},{background_alpha});"
                 f"color:{self._subtitle_text_color}; font-size:{self._subtitle_font_size_px}px; "
                 'padding:7px 11px;">' + cue + "</span></div>"
             )
