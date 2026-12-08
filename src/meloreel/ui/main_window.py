@@ -378,8 +378,11 @@ class MainWindow(QMainWindow):
             if name == page_name
         )
         self.page_stack.setCurrentIndex(page_index)
-        workspace = {"Music": "music", "Cinema": "cinema", "Analytics": "analytics", "Settings": "settings"}.get(page_name, "home")
-        apply_workspace_theme(self, workspace)
+        active_workspace = {"Music": "music", "Cinema": "cinema", "Analytics": "analytics", "Settings": "settings"}.get(page_name, "home")
+        self.setProperty("activeWorkspace", active_workspace)
+        self.style().unpolish(self)
+        self.style().polish(self)
+        self.update()
         if page_name == "Home" and self.home_page is not None:
             self.home_page.refresh()
         if page_name == "Analytics" and self.analytics_page is not None:
