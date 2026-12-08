@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Introduce the Velvet Vault design tokens and a central application stylesheet with distinct Music mint and Cinema amber accents.
+- Add a bundled, tintable SVG icon helper for consistent offline-first navigation and playback iconography.
+- Apply shared styling across the app shell, Music, Cinema, Home, Analytics, Settings and player surfaces without changing media or database behaviour.
+
 - Show collection-level available, watched, in-progress and not-started counts, completion percentage, session totals and recorded watch time.
 - Sort collections by name, most recently added membership, size, recorded watch time or completion progress.
 - Make the collection manager show progress summaries and explain unavailable memberships.

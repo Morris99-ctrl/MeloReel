@@ -1,0 +1,474 @@
+"""Central design tokens and application-wide styling for the Velvet Vault UI."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import Final
+
+from PySide6.QtWidgets import QApplication, QWidget
+
+
+@dataclass(frozen=True, slots=True)
+class ThemePalette:
+    """Semantic colours used by one MeloReel workspace."""
+
+    canvas: str
+    surface: str
+    surface_raised: str
+    border: str
+    text: str
+    text_muted: str
+    accent: str
+    accent_hover: str
+    accent_soft: str
+    accent_text: str
+
+
+BASE_PALETTE: Final = ThemePalette(
+    canvas="#0C0F14",
+    surface="#141922",
+    surface_raised="#1A2230",
+    border="rgba(255, 255, 255, 0.07)",
+    text="#F2F4F7",
+    text_muted="#9AA6B5",
+    accent="#63D6B0",
+    accent_hover="#83E6C4",
+    accent_soft="#19352F",
+    accent_text="#0C0F14",
+)
+
+MUSIC_PALETTE: Final = BASE_PALETTE
+CINEMA_PALETTE: Final = ThemePalette(
+    canvas=BASE_PALETTE.canvas,
+    surface=BASE_PALETTE.surface,
+    surface_raised=BASE_PALETTE.surface_raised,
+    border=BASE_PALETTE.border,
+    text=BASE_PALETTE.text,
+    text_muted=BASE_PALETTE.text_muted,
+    accent="#E8A849",
+    accent_hover="#F2C071",
+    accent_soft="#382A18",
+    accent_text="#17120B",
+)
+
+WORKSPACE_PALETTES: Final[dict[str, ThemePalette]] = {
+    "home": BASE_PALETTE,
+    "music": MUSIC_PALETTE,
+    "cinema": CINEMA_PALETTE,
+    "analytics": BASE_PALETTE,
+    "settings": BASE_PALETTE,
+    "shell": BASE_PALETTE,
+}
+
+
+def palette_for_workspace(workspace: str) -> ThemePalette:
+    """Return a workspace palette or raise for an unsupported workspace."""
+
+    try:
+        return WORKSPACE_PALETTES[workspace]
+    except KeyError as exc:
+        supported = ", ".join(sorted(WORKSPACE_PALETTES))
+        raise ValueError(
+            f"Unsupported MeloReel workspace {workspace!r}. Expected one of: {supported}."
+        ) from exc
+
+
+def build_application_stylesheet() -> str:
+    """Build the shared Qt stylesheet from semantic design tokens."""
+
+    palette = BASE_PALETTE
+    return f"""
+        QWidget {{
+            color: {palette.text};
+            font-family: "Segoe UI";
+            font-size: 10pt;
+        }}
+        QMainWindow, QStackedWidget#pageStack,
+        QWidget#homeDashboardPage, QWidget#musicLibraryPage,
+        QWidget#cinemaPage, QWidget#analyticsPage, QWidget#settingsPage {{
+            background: {palette.canvas};
+        }}
+        QScrollArea, QScrollArea > QWidget > QWidget {{
+            background: transparent;
+            border: none;
+        }}
+        QFrame#sidebar {{
+            background: {palette.surface};
+            border-right: 1px solid {palette.border};
+        }}
+        QLabel#brand {{
+            color: #FFFFFF;
+            font-size: 25px;
+            font-weight: 700;
+        }}
+        QLabel#tagline, QLabel#sectionLabel, QLabel#eyebrow,
+        QLabel#cardEyebrow, QLabel#homeEyebrow, QLabel#analyticsEyebrow,
+        QLabel#settingsEyebrow, QLabel#homeMetricCaption,
+        QLabel#analyticsMetricCaption, QLabel#analyticsSectionHeading,
+        QLabel#settingsSectionHeading {{
+            color: #8995A5;
+            font-size: 9px;
+            font-weight: 700;
+            letter-spacing: 1.1px;
+        }}
+        QLabel#pageTitle, QLabel#homeTitle, QLabel#analyticsTitle,
+        QLabel#settingsTitle {{
+            color: #FFFFFF;
+            font-size: 29px;
+            font-weight: 700;
+        }}
+        QLabel#pageSubtitle, QLabel#homeSubtitle, QLabel#homeFolderSummary,
+        QLabel#analyticsSubtitle, QLabel#settingsSubtitle,
+        QLabel#settingsDescription, QLabel#musicStatusLabel,
+        QLabel#genreAiNote, QLabel#musicTrackCountLabel,
+        QLabel#movieStatusLabel, QLabel#movieStatsLabel {{
+            color: {palette.text_muted};
+            font-size: 11px;
+        }}
+        QFrame#featureCard, QFrame#statusCard, QFrame#placeholderCard,
+        QFrame#homeMetricCard, QFrame#homePanel,
+        QFrame#analyticsMetricCard, QFrame#analyticsPanel,
+        QFrame#settingsCard, QFrame#musicTableFrame,
+        QFrame#movieTableFrame, QFrame#movieDetailFrame {{
+            background: {palette.surface};
+            border: 1px solid {palette.border};
+            border-radius: 11px;
+        }}
+        QLabel#cardHeading {{
+            color: #F4F6F8;
+            font-size: 17px;
+            font-weight: 600;
+        }}
+        QLabel#cardDescription, QLabel#placeholderText {{
+            color: {palette.text_muted};
+            font-size: 12px;
+        }}
+        QLabel#statusValue, QLabel#homeMetricValue,
+        QLabel#analyticsMetricValue, QLabel#volumeValueLabel {{
+            color: {palette.accent};
+            font-size: 20px;
+            font-weight: 700;
+        }}
+        QLabel#homeSectionHeading {{
+            color: #AAB5C3;
+            font-size: 9px;
+            font-weight: 700;
+            letter-spacing: 1px;
+        }}
+        QLabel#homeSubtitle, QLabel#homeEmptyState {{
+            color: {palette.text_muted};
+            font-size: 11px;
+        }}
+        QLabel#musicBrowseHintLabel, QLabel#playlistDescriptionLabel,
+        QLabel#musicEmptyStateLabel {{
+            color: #8995A5;
+            font-size: 11px;
+        }}
+        QLabel#musicCollectionSummaryLabel {{
+            color: {MUSIC_PALETTE.accent};
+            font-size: 12px;
+            font-weight: 600;
+        }}
+        QFrame#musicCollectionSummaryFrame {{
+            background: {MUSIC_PALETTE.accent_soft};
+            border: 1px solid {palette.border};
+            border-radius: 8px;
+        }}
+        QPushButton, QComboBox, QLineEdit {{
+            background: {palette.surface_raised};
+            color: {palette.text};
+            border: 1px solid {palette.border};
+            border-radius: 7px;
+            padding: 8px 11px;
+            min-height: 18px;
+            selection-background-color: #314454;
+        }}
+        QPushButton:hover, QComboBox:hover {{
+            background: #222D3B;
+            border-color: #526173;
+        }}
+        QPushButton:disabled, QComboBox:disabled {{
+            color: #687383;
+            background: #171D26;
+            border-color: #242C37;
+        }}
+        QLineEdit:focus, QComboBox:focus, QPushButton:focus,
+        QSlider:focus {{
+            border: 1px solid {MUSIC_PALETTE.accent};
+        }}
+        QPushButton#navigationButton {{
+            background: transparent;
+            color: #AEB7C4;
+            border: none;
+            border-radius: 8px;
+            padding: 10px 12px;
+            text-align: left;
+            font-size: 12px;
+        }}
+        QPushButton#navigationButton:hover {{
+            background: #202833;
+            color: #FFFFFF;
+        }}
+        QPushButton#navigationButton:checked {{
+            background: #202D37;
+            color: #FFFFFF;
+            font-weight: 600;
+            border-left: 3px solid {MUSIC_PALETTE.accent};
+            padding-left: 9px;
+        }}
+        QLabel#sidebarFooter {{
+            color: #728092;
+            font-size: 9px;
+            letter-spacing: 0.8px;
+        }}
+        QTableWidget {{
+            background: #111720;
+            alternate-background-color: #151D27;
+            color: {palette.text};
+            gridline-color: transparent;
+            border: none;
+            selection-background-color: #233B3A;
+            selection-color: #FFFFFF;
+        }}
+        QHeaderView::section {{
+            background: #1A222D;
+            color: #AEB7C4;
+            padding: 8px;
+            border: none;
+            font-size: 9px;
+            font-weight: 700;
+        }}
+        QTableWidget::item {{
+            padding: 6px;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.035);
+        }}
+        QTableWidget::item:hover {{
+            background: #1B2834;
+        }}
+        QTabWidget#musicBrowseTabs::pane {{
+            background: {palette.surface};
+            border: 1px solid {palette.border};
+            border-radius: 9px;
+            top: -1px;
+        }}
+        QTabBar::tab {{
+            background: {palette.surface};
+            color: #A5AFBC;
+            padding: 9px 18px;
+            margin-right: 4px;
+            border-top-left-radius: 6px;
+            border-top-right-radius: 6px;
+        }}
+        QTabBar::tab:selected {{
+            background: #1E2A32;
+            color: {MUSIC_PALETTE.accent};
+        }}
+        QProgressBar {{
+            background: #202833;
+            border: 1px solid {palette.border};
+            border-radius: 5px;
+            color: #EAF0F5;
+            text-align: center;
+            min-height: 8px;
+        }}
+        QProgressBar::chunk {{
+            background: {MUSIC_PALETTE.accent};
+            border-radius: 4px;
+        }}
+        QSlider::groove:horizontal {{
+            height: 4px;
+            background: #35404E;
+            border-radius: 2px;
+        }}
+        QSlider::sub-page:horizontal {{
+            background: {MUSIC_PALETTE.accent};
+            border-radius: 2px;
+        }}
+        QSlider::handle:horizontal {{
+            background: #E8F3EF;
+            width: 11px;
+            margin: -4px 0;
+            border-radius: 5px;
+        }}
+        QFrame#playbackBar {{
+            background: #111720;
+            border-top: 1px solid {palette.border};
+        }}
+        QLabel#playerArtwork {{
+            background: #1B2731;
+            color: {MUSIC_PALETTE.accent};
+            border-radius: 7px;
+            font-size: 23px;
+        }}
+        QLabel#playerTrackTitle {{
+            color: #F4F6F8;
+            font-size: 12px;
+            font-weight: 600;
+        }}
+        QLabel#playerTrackArtist, QLabel#playerTimeLabel,
+        QLabel#playerVolumeLabel {{
+            color: #95A0AF;
+            font-size: 10px;
+        }}
+        QFrame#playbackBar QPushButton {{
+            color: #B9C2CE;
+            background: transparent;
+            border: none;
+            padding: 5px 7px;
+        }}
+        QFrame#playbackBar QPushButton:hover {{
+            color: #FFFFFF;
+            background: #28323E;
+            border-radius: 6px;
+        }}
+        QFrame#playbackBar QPushButton:checked,
+        QPushButton#repeatButton[active="true"] {{
+            color: {MUSIC_PALETTE.accent};
+        }}
+        QPushButton#playPauseButton {{
+            background: {MUSIC_PALETTE.accent};
+            color: {MUSIC_PALETTE.accent_text};
+            border-radius: 17px;
+            font-weight: 700;
+        }}
+        QPushButton#playPauseButton:hover {{
+            background: {MUSIC_PALETTE.accent_hover};
+        }}
+        QLabel#moviePoster {{
+            background: #202A36;
+            color: #718096;
+            border-radius: 7px;
+            font-size: 32px;
+        }}
+        QLabel#movieDetailTitle {{
+            color: #FFFFFF;
+            font-size: 17px;
+            font-weight: 700;
+        }}
+        QLabel#movieDetailMeta, QLabel#movieDetailOverview {{
+            color: #A5AFBC;
+            font-size: 11px;
+        }}
+        QLabel#movieResumeProgressLabel {{
+            color: #E9C58F;
+            font-size: 11px;
+        }}
+        QFrame#cinemaVideoContainer {{
+            background: #050608;
+            border-radius: 8px;
+        }}
+        QLabel#cinemaSubtitleOverlay {{
+            background: transparent;
+            color: #FFFFFF;
+            font-size: 19px;
+        }}
+        QFrame#cinemaPlaybackControls {{
+            background: {palette.surface};
+            border: 1px solid {palette.border};
+            border-radius: 10px;
+        }}
+        QLabel#cinemaPlayerTitle {{
+            color: #F4F6F8;
+            font-size: 20px;
+            font-weight: 700;
+        }}
+        QLabel#cinemaPlayerYear, QLabel#cinemaPlayerStatus {{
+            color: #9AA6B5;
+            font-size: 11px;
+        }}
+        QDialog#playbackQueueDialog {{
+            background: {palette.canvas};
+            color: {palette.text};
+        }}
+        QLabel#queueDialogHeading {{
+            color: #8D98A8;
+            font-size: 10px;
+            font-weight: 700;
+            letter-spacing: 1px;
+        }}
+        QStatusBar {{
+            background: {palette.surface};
+            color: #8893A1;
+            border-top: 1px solid {palette.border};
+        }}
+        QToolTip {{
+            background: #1A2230;
+            color: #F2F4F7;
+            border: 1px solid #394454;
+            padding: 5px 7px;
+        }}
+        QScrollBar:vertical {{
+            background: transparent;
+            width: 9px;
+            margin: 2px;
+        }}
+        QScrollBar::handle:vertical {{
+            background: #35404E;
+            border-radius: 4px;
+            min-height: 24px;
+        }}
+        QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {{
+            height: 0;
+        }}
+
+        QWidget[workspace="music"] QPushButton:hover,
+        QWidget[workspace="music"] QLineEdit:focus,
+        QWidget[workspace="music"] QComboBox:focus {{
+            border-color: {MUSIC_PALETTE.accent};
+        }}
+        QWidget[workspace="music"] QProgressBar::chunk,
+        QWidget[workspace="music"] QSlider::sub-page:horizontal {{
+            background: {MUSIC_PALETTE.accent};
+        }}
+        QWidget[workspace="cinema"] QPushButton:hover,
+        QWidget[workspace="cinema"] QLineEdit:focus,
+        QWidget[workspace="cinema"] QComboBox:focus {{
+            border-color: {CINEMA_PALETTE.accent};
+        }}
+        QWidget[workspace="cinema"] QProgressBar::chunk,
+        QWidget[workspace="cinema"] QSlider::sub-page:horizontal {{
+            background: {CINEMA_PALETTE.accent};
+        }}
+        QWidget[workspace="cinema"] QPushButton#playMovieButton {{
+            background: {CINEMA_PALETTE.accent};
+            color: {CINEMA_PALETTE.accent_text};
+            border-color: {CINEMA_PALETTE.accent};
+            font-weight: 700;
+        }}
+        QWidget[workspace="cinema"] QPushButton#playMovieButton:hover {{
+            background: {CINEMA_PALETTE.accent_hover};
+        }}
+        QMainWindow[workspace="cinema"] QPushButton#navigationButton:checked {{
+            background: {CINEMA_PALETTE.accent_soft};
+            border-left-color: {CINEMA_PALETTE.accent};
+        }}
+        QMainWindow[workspace="music"] QPushButton#navigationButton:checked,
+        QMainWindow[workspace="home"] QPushButton#navigationButton:checked,
+        QMainWindow[workspace="analytics"] QPushButton#navigationButton:checked,
+        QMainWindow[workspace="settings"] QPushButton#navigationButton:checked {{
+            background: {MUSIC_PALETTE.accent_soft};
+            border-left-color: {MUSIC_PALETTE.accent};
+        }}
+    """
+
+
+def install_application_theme(application: QApplication | None = None) -> None:
+    """Install the shared stylesheet once an application instance exists."""
+
+    target = application or QApplication.instance()
+    if target is None:
+        return
+    stylesheet = build_application_stylesheet()
+    if target.styleSheet() != stylesheet:
+        target.setStyleSheet(stylesheet)
+
+
+def apply_workspace_theme(widget: QWidget, workspace: str) -> None:
+    """Tag a root widget so workspace-specific accent rules can be applied."""
+
+    palette_for_workspace(workspace)
+    install_application_theme()
+    widget.setProperty("workspace", workspace)
+    widget.style().unpolish(widget)
+    widget.style().polish(widget)
+    widget.update()
