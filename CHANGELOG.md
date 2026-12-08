@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Add adjustable external SRT subtitle text outlines with a configurable colour and 0 to 4 px thickness.
+- Add a separate text-only subtitle shadow strength control, and include both effects in Reset style.
+- Retain outline and shadow settings across external subtitle file changes during the player session; keep them disabled for embedded tracks.
 - Add a session-only background colour picker for external SRT subtitle overlays.
 - Combine the selected background colour with the existing opacity slider and include both in Reset style.
 - Retain the background colour across external subtitle file changes without modifying subtitle or movie files.
