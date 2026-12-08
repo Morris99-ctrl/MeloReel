@@ -13,6 +13,7 @@ from meloreel.core.config import APP_NAME, get_data_directory, get_database_path
 from meloreel.core.logging_config import configure_logging
 from meloreel.database.connection import Database
 from meloreel.ui.main_window import MainWindow
+from meloreel.ui.theme import install_application_theme
 
 
 def run(argv: Sequence[str] | None = None) -> int:
@@ -22,6 +23,7 @@ def run(argv: Sequence[str] | None = None) -> int:
     app.setApplicationName(APP_NAME)
     app.setApplicationVersion(__version__)
     app.setOrganizationName("MeloReel")
+    install_application_theme(app)
 
     data_directory = get_data_directory()
     logger = configure_logging(data_directory)
