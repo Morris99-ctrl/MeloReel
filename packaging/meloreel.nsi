@@ -33,6 +33,10 @@ ShowUninstDetails show
 !insertmacro MUI_LANGUAGE "English"
 
 Section "MeloReel" SEC_MAIN
+  ; Remove the previous bundle first so obsolete Qt/Python DLLs cannot survive an upgrade.
+  ; User library data is stored separately under %LOCALAPPDATA%\\MeloReel.
+  RMDir /r "$INSTDIR"
+  CreateDirectory "$INSTDIR"
   SetOutPath "$INSTDIR"
   File /r "..\dist\MeloReel\*.*"
 
