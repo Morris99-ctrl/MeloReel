@@ -341,3 +341,77 @@ def test_manage_collections_dialog_creates_collection_with_description(
     finally:
         page.shutdown()
         database.close()
+
+
+
+@pytest.mark.ui
+def test_collection_progress_summary_and_collection_sorting(
+    qtbot, tmp_path: Path,
+) -> None:
+    from sqlalchemy import select
+
+    from meloreel.database.models import Movie, MovieWatchSession
+
+    root = tmp_path / "Movies"
+    root.mkdir()
+    for filename in ("Drama Film (2001).mp4", "Science Film (2022).mkv", "Classic Film (1980).mp4"):
+        (root / filename).write_bytes(filename.encode("utf-8"))
+    database = Database.from_path(tmp_path / "meloreel.db")
+    database.initialize()
+    library = MovieLibraryService(database, tmp_path / "artwork" / "movies")
+    location_id = library.add_location(root)
+    library.scan_location(location_id)
+    movies = {
+        movie.title: movie.id
+        for movie in library.list_movies(location_id=location_id)
+    }
+
+    page = CinemaLibraryPage(database, tmp_path / "artwork")
+    qtbot.addWidget(page)
+    page.show()
+    try:
+        weekend_id = page.collection_service.create_collection("Weekend Picks")
+        classics_id = page.collection_service.create_collection("Classics")
+        page.collection_service.add_movie(weekend_id, movies["Drama Film"])
+        page.collection_service.add_movie(weekend_id, movies["Science Film"])
+        page.collection_service.add_movie(classics_id, movies["Classic Film"])
+
+        with database.session() as session:
+            drama = session.get(Movie, movies["Drama Film"])
+            science = session.get(Movie, movies["Science Film"])
+            classic = session.get(Movie, movies["Classic Film"])
+            assert drama is not None and science is not None and classic is not None
+            drama.is_watched = True
+            science.last_position_seconds = 1200.0
+            session.add_all(
+                [
+                    MovieWatchSession(movie_id=drama.id, watched_seconds=3600.0),
+                    MovieWatchSession(movie_id=science.id, watched_seconds=900.0),
+                    MovieWatchSession(movie_id=classic.id, watched_seconds=1800.0),
+                ]
+            )
+
+        page._refresh_collections()
+        assert page.collection_sort_combo.findData("completion") >= 0
+        page.collection_sort_combo.setCurrentIndex(
+            page.collection_sort_combo.findData("completion")
+        )
+        assert page.collection_combo.itemData(1) == classics_id
+        assert page.collection_combo.itemData(2) == weekend_id
+
+        page.collection_combo.setCurrentIndex(page.collection_combo.findData(weekend_id))
+        assert "2 saved titles" in page.collection_summary_label.text()
+        assert "1 watched" in page.collection_summary_label.text()
+        assert "1 in progress" in page.collection_summary_label.text()
+        assert "50% complete" in page.collection_progress_bar.format()
+        assert page.collection_progress_bar.value() == 50
+
+        page.collection_sort_combo.setCurrentIndex(
+            page.collection_sort_combo.findData("most_watched")
+        )
+        assert page.collection_combo.currentData() == weekend_id
+        assert page.collection_combo.itemData(1) == weekend_id
+        assert "1:15:00" in page.collection_summary_label.text()
+    finally:
+        page.shutdown()
+        database.close()

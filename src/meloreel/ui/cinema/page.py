@@ -152,6 +152,17 @@ class CinemaLibraryPage(QWidget):
         self.collection_combo.setObjectName("movieCollectionCombo")
         self.collection_combo.setMinimumWidth(190)
         self.collection_combo.currentIndexChanged.connect(self._on_collection_changed)
+        self.collection_sort_combo = QComboBox(self)
+        self.collection_sort_combo.setObjectName("movieCollectionSortCombo")
+        self.collection_sort_combo.setMinimumWidth(135)
+        self.collection_sort_combo.addItem("Name (A–Z)", "name")
+        self.collection_sort_combo.addItem("Recently added", "recently_added")
+        self.collection_sort_combo.addItem("Largest collection", "largest")
+        self.collection_sort_combo.addItem("Most watched", "most_watched")
+        self.collection_sort_combo.addItem("Most complete", "completion")
+        self.collection_sort_combo.currentIndexChanged.connect(
+            lambda _index: self._refresh_collections()
+        )
         self.manage_collections_button = QPushButton("Manage collections")
         self.manage_collections_button.setObjectName("manageMovieCollectionsButton")
         self.manage_collections_button.clicked.connect(self._manage_collections)
@@ -169,12 +180,28 @@ class CinemaLibraryPage(QWidget):
         self.move_collection_down_button.clicked.connect(lambda: self._move_selected_collection_movie(1))
         collection_bar.addWidget(QLabel("Collection"))
         collection_bar.addWidget(self.collection_combo, 1)
+        collection_bar.addWidget(QLabel("Sort"))
+        collection_bar.addWidget(self.collection_sort_combo)
         collection_bar.addWidget(self.manage_collections_button)
         collection_bar.addWidget(self.add_to_collection_button)
         collection_bar.addWidget(self.remove_from_collection_button)
         collection_bar.addWidget(self.move_collection_up_button)
         collection_bar.addWidget(self.move_collection_down_button)
         root.addLayout(collection_bar)
+
+        self.collection_summary_label = QLabel(
+            "Select a collection to see its viewing progress and activity."
+        )
+        self.collection_summary_label.setObjectName("movieCollectionSummaryLabel")
+        self.collection_summary_label.setWordWrap(True)
+        root.addWidget(self.collection_summary_label)
+        self.collection_progress_bar = QProgressBar(self)
+        self.collection_progress_bar.setObjectName("movieCollectionProgressBar")
+        self.collection_progress_bar.setRange(0, 100)
+        self.collection_progress_bar.setValue(0)
+        self.collection_progress_bar.setFormat("0% complete")
+        self.collection_progress_bar.hide()
+        root.addWidget(self.collection_progress_bar)
 
         self.stats_label = QLabel("")
         self.stats_label.setObjectName("movieStatsLabel")
@@ -320,13 +347,15 @@ class CinemaLibraryPage(QWidget):
 
     def _refresh_collections(self, preferred_id: int | None = None) -> None:
         current_id = preferred_id if preferred_id is not None else self.collection_combo.currentData()
-        collections = self.collection_service.list_collections()
+        sort_by = str(self.collection_sort_combo.currentData() or "name")
+        collections = self.collection_service.list_collections(sort_by=sort_by)
         self.collection_combo.blockSignals(True)
         self.collection_combo.clear()
         self.collection_combo.addItem("All movies", None)
         for collection in collections:
             self.collection_combo.addItem(
-                f"{collection.name} ({collection.movie_count})", collection.id
+                f"{collection.name} ({collection.available_count}/{collection.movie_count} available)",
+                collection.id,
             )
         if current_id is not None:
             index = self.collection_combo.findData(current_id)
@@ -337,7 +366,40 @@ class CinemaLibraryPage(QWidget):
             self.sort_combo.blockSignals(True)
             self.sort_combo.setCurrentIndex(self.sort_combo.findData("title"))
             self.sort_combo.blockSignals(False)
+        self._refresh_collection_summary(collections)
         self._update_collection_controls()
+
+    def _refresh_collection_summary(self, collections=None) -> None:
+        if collections is None:
+            sort_by = str(self.collection_sort_combo.currentData() or "name")
+            collections = self.collection_service.list_collections(sort_by=sort_by)
+        selected_id = self.collection_combo.currentData()
+        selected = next(
+            (item for item in collections if item.id == selected_id),
+            None,
+        )
+        if selected is None:
+            self.collection_summary_label.setText(
+                "Select a collection to see its viewing progress and activity."
+            )
+            self.collection_progress_bar.hide()
+            return
+
+        self.collection_summary_label.setText(
+            f"{selected.name}  ·  {selected.movie_count} saved titles  ·  "
+            f"{selected.available_count} available  ·  {selected.watched_count} watched  ·  "
+            f"{selected.in_progress_count} in progress  ·  {selected.not_started_count} not started  ·  "
+            f"{selected.session_count} sessions  ·  "
+            f"{_format_runtime(selected.total_watched_seconds)} watched across all folders"
+        )
+        self.collection_progress_bar.setValue(round(selected.completion_percent))
+        self.collection_progress_bar.setFormat(
+            f"{selected.completion_percent:.0f}% complete"
+        )
+        self.collection_progress_bar.setToolTip(
+            f"{selected.watched_count} of {selected.available_count} available movies watched."
+        )
+        self.collection_progress_bar.show()
 
     def _on_collection_changed(self, *_args) -> None:
         selected_collection = self.collection_combo.currentData()
@@ -353,6 +415,7 @@ class CinemaLibraryPage(QWidget):
         if index >= 0:
             self.sort_combo.setCurrentIndex(index)
         self.sort_combo.blockSignals(False)
+        self._refresh_collection_summary()
         self._refresh_movies()
 
     def _refresh_filter_options(self) -> None:
@@ -532,12 +595,15 @@ class CinemaLibraryPage(QWidget):
             return
         target = next(item for item in available if item.name == name)
         try:
-            self.collection_service.add_movie(target.id, movie.id)
+            added = self.collection_service.add_movie(target.id, movie.id)
         except ValueError as exc:
             QMessageBox.warning(self, "Could not add movie", str(exc))
             return
         self._refresh_collections()
-        self.status_label.setText(f'Added "{movie.title}" to {target.name}.')
+        if added:
+            self.status_label.setText(f'Added "{movie.title}" to {target.name}.')
+        else:
+            self.status_label.setText(f'"{movie.title}" is already in {target.name}.')
         if self.collection_combo.currentData() == target.id:
             self._refresh_movies()
 
@@ -591,10 +657,20 @@ class CinemaLibraryPage(QWidget):
             if old_id is None and collection_list.currentItem() is not None:
                 old_id = collection_list.currentItem().data(Qt.ItemDataRole.UserRole)
             collection_list.clear()
-            for info in self.collection_service.list_collections():
-                item = QListWidgetItem(f"{info.name}  ·  {info.movie_count} movies")
+            sort_by = str(self.collection_sort_combo.currentData() or "name")
+            for info in self.collection_service.list_collections(sort_by=sort_by):
+                item = QListWidgetItem(
+                    f"{info.name}  ·  {info.available_count}/{info.movie_count} available  ·  "
+                    f"{info.watched_count} watched  ·  {info.completion_percent:.0f}% complete"
+                )
                 item.setData(Qt.ItemDataRole.UserRole, info.id)
-                item.setToolTip(info.description or info.name)
+                item.setToolTip(
+                    f"{info.description or info.name}\n"
+                    f"{info.in_progress_count} in progress · "
+                    f"{info.not_started_count} not started · "
+                    f"{info.session_count} sessions · "
+                    f"{_format_runtime(info.total_watched_seconds)} recorded watch time"
+                )
                 collection_list.addItem(item)
                 if info.id == old_id:
                     collection_list.setCurrentItem(item)
@@ -655,7 +731,14 @@ class CinemaLibraryPage(QWidget):
             if current is None:
                 return
             collection_id = int(current.data(Qt.ItemDataRole.UserRole))
-            name = current.text().rsplit("  ·  ", 1)[0]
+            info = next(
+                (
+                    item for item in self.collection_service.list_collections()
+                    if item.id == collection_id
+                ),
+                None,
+            )
+            name = info.name if info is not None else "this collection"
             answer = QMessageBox.question(
                 dialog, "Delete collection",
                 f'Delete "{name}" and its movie memberships? Original movie files will not be affected.',
