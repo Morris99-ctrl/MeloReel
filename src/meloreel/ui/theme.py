@@ -196,6 +196,35 @@ def build_application_stylesheet() -> str:
         QSlider:focus {{
             border: 1px solid {MUSIC_PALETTE.accent};
         }}
+        QPushButton#playSelectedButton, QPushButton#savePreferencesButton,
+        QPushButton#refreshDashboardButton {{
+            background: {MUSIC_PALETTE.accent};
+            color: {MUSIC_PALETTE.accent_text};
+            border: none;
+            font-weight: 700;
+        }}
+        QPushButton#playSelectedButton:hover, QPushButton#savePreferencesButton:hover,
+        QPushButton#refreshDashboardButton:hover {{
+            background: {MUSIC_PALETTE.accent_hover};
+        }}
+        QPushButton#previousMonthButton, QPushButton#nextMonthButton {{
+            min-width: 28px;
+            min-height: 25px;
+            font-size: 18px;
+        }}
+        QLabel#analyticsMonthLabel {{
+            color: #E7EDF4;
+            font-size: 12px;
+            font-weight: 600;
+            min-width: 112px;
+        }}
+        QLabel#settingsStatusLabel {{
+            color: {MUSIC_PALETTE.accent};
+            font-size: 11px;
+        }}
+        QLabel#homeEmptyState {{
+            color: #758193;
+        }}
         QPushButton#navigationButton {{
             background: transparent;
             color: #AEB7C4;
