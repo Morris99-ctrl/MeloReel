@@ -5,7 +5,7 @@ import pytest
 from PySide6.QtCore import Qt
 
 from meloreel.database.connection import Database
-from meloreel.database.models import LibraryLocation, Movie
+from meloreel.database.models import LibraryLocation, ListeningSession, Movie, Track
 from meloreel.ui.home.page import HomeDashboardPage
 
 
@@ -28,6 +28,78 @@ def test_home_dashboard_shows_empty_states_for_new_library(qtbot, tmp_path: Path
     assert not page.continue_watching_table.isVisible()
     assert not page.resume_movie_button.isEnabled()
     database.close()
+
+
+@pytest.mark.ui
+def test_home_recent_listening_can_play_only_available_tracks(qtbot, tmp_path: Path) -> None:
+    database = Database.from_path(tmp_path / "meloreel.db")
+    database.initialize()
+    with database.session() as session:
+        location = LibraryLocation(path="/media/music", media_type="music")
+        session.add(location)
+        session.flush()
+        available = Track(
+            library_location_id=location.id,
+            path="/media/music/available.mp3",
+            file_size=100,
+            modified_at_ns=100,
+            title="Available Track",
+            is_available=True,
+        )
+        unavailable = Track(
+            library_location_id=location.id,
+            path="/media/music/unavailable.mp3",
+            file_size=100,
+            modified_at_ns=200,
+            title="Unavailable Track",
+            is_available=False,
+        )
+        session.add_all([available, unavailable])
+        session.flush()
+        available_id = available.id
+        session.add_all(
+            [
+                ListeningSession(
+                    track_id=available_id,
+                    track_title="Available Track",
+                    artist_name="Example Artist",
+                    path_snapshot="/media/music/available.mp3",
+                    started_at=datetime(2026, 12, 8, 12, 0, tzinfo=UTC),
+                    listened_seconds=75,
+                    qualified_play=True,
+                ),
+                ListeningSession(
+                    track_id=unavailable.id,
+                    track_title="Unavailable Track",
+                    artist_name="Example Artist",
+                    path_snapshot="/media/music/unavailable.mp3",
+                    started_at=datetime(2026, 12, 7, 12, 0, tzinfo=UTC),
+                    listened_seconds=90,
+                    qualified_play=True,
+                ),
+            ]
+        )
+
+    page = HomeDashboardPage(database)
+    qtbot.addWidget(page)
+    page.show()
+    requested: list[int] = []
+    page.play_recent_track_requested.connect(requested.append)
+
+    assert page.recent_listening_table.rowCount() == 2
+    assert page.recent_listening_table.item(0, 0).text() == "Available Track"
+    assert page.recent_listening_table.item(0, 0).data(Qt.ItemDataRole.UserRole) == available_id
+    assert page.recent_listening_table.item(1, 0).data(Qt.ItemDataRole.UserRole) is None
+
+    page.recent_listening_table.selectRow(0)
+    assert page.play_recent_track_button.isEnabled()
+    qtbot.mouseClick(page.play_recent_track_button, Qt.MouseButton.LeftButton)
+    assert requested == [available_id]
+
+    page.recent_listening_table.selectRow(1)
+    assert not page.play_recent_track_button.isEnabled()
+    qtbot.mouseClick(page.play_recent_track_button, Qt.MouseButton.LeftButton)
+    assert requested == [available_id]
 
 
 @pytest.mark.ui
