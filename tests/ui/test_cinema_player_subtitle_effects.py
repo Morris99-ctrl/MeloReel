@@ -140,6 +140,12 @@ def test_subtitle_outline_and_shadow_are_retained_when_external_file_changes(
         assert dialog.subtitle_outline_color_button.text() == "Outline: #445566"
         assert dialog.subtitle_shadow_strength_slider.value() == 90
         assert dialog.subtitle_appearance_reset_button.isEnabled()
+
+        # The second cue starts at 1 second, so preview it before inspecting
+        # the rendered shadow document. At the current 0 ms playhead the
+        # overlay must correctly remain empty.
+        assert dialog.subtitle_overlay._shadow_document.toPlainText().strip() == ""
+        dialog._refresh_external_subtitle(1000)
         assert dialog.subtitle_overlay._shadow_document.toPlainText().strip() == (
             "Deuxième sous-titre"
         )
