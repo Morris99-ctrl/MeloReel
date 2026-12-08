@@ -20,6 +20,7 @@ def test_cinema_page_exposes_library_and_watch_controls(qtbot, tmp_path: Path) -
         assert page.scan_button.text() == "Scan Selected"
         assert page.movies_table.columnCount() == 8
         assert page.history_button.isEnabled()
+        assert page.recommendations_button.isEnabled()
         assert page.play_button.isEnabled() is False
     finally:
         page.shutdown()
@@ -144,6 +145,76 @@ def test_cinema_page_facets_sorting_and_library_statistics(qtbot, tmp_path: Path
         page.year_combo.setCurrentIndex(0)
         page.filter_combo.setCurrentIndex(page.filter_combo.findData("watchlist"))
         assert page.movies_table.rowCount() == 0
+    finally:
+        page.shutdown()
+        database.close()
+
+
+@pytest.mark.ui
+def test_recommendations_dialog_opens_movie_and_resets_browse_filters(
+    qtbot, tmp_path: Path, monkeypatch,
+) -> None:
+    from PySide6.QtCore import Qt
+    from PySide6.QtWidgets import QDialog, QListWidget, QPushButton
+    from sqlalchemy import select
+
+    from meloreel.database.models import Movie
+
+    root = tmp_path / "Movies"
+    root.mkdir()
+    (root / "Favourite Drama (2020).mp4").write_bytes(b"favourite")
+    (root / "Drama Discovery (2024).mkv").write_bytes(b"discovery")
+    database = Database.from_path(tmp_path / "meloreel.db")
+    database.initialize()
+    service = MovieLibraryService(database, tmp_path / "artwork" / "movies")
+    location_id = service.add_location(root)
+    service.scan_location(location_id)
+    with database.session() as session:
+        movies = {
+            movie.title: movie
+            for movie in session.scalars(select(Movie)).all()
+        }
+        favourite = movies["Favourite Drama"]
+        favourite.genres_json = '["Drama"]'
+        favourite.user_rating = 9.0
+        favourite.is_watched = True
+        favourite.last_watched_at = favourite.added_at
+        discovery = movies["Drama Discovery"]
+        discovery.genres_json = '["Drama"]'
+        discovery_id = discovery.id
+
+    page = CinemaLibraryPage(database, tmp_path / "artwork")
+    qtbot.addWidget(page)
+    page.show()
+    try:
+        watched_index = page.filter_combo.findData("watched")
+        page.filter_combo.setCurrentIndex(watched_index)
+        assert page.movies_table.rowCount() == 1
+
+        def open_first_recommendation(dialog):
+            recommendation_list = dialog.findChild(
+                QListWidget, "movieRecommendationsList"
+            )
+            assert recommendation_list is not None
+            assert recommendation_list.count() == 1
+            recommendation_list.setCurrentRow(0)
+            view_button = dialog.findChild(
+                QPushButton, "viewRecommendationButton"
+            )
+            assert view_button is not None and view_button.isEnabled()
+            view_button.click()
+            return QDialog.DialogCode.Accepted
+
+        monkeypatch.setattr(QDialog, "exec", open_first_recommendation)
+        qtbot.mouseClick(page.recommendations_button, Qt.MouseButton.LeftButton)
+
+        assert page._selected_movie_id() == discovery_id
+        assert page.detail_title.text() == "Drama Discovery"
+        assert page.filter_combo.currentData() == "all"
+        assert page.genre_combo.currentData() is None
+        assert page.year_combo.currentData() is None
+        assert page.search_input.text() == ""
+        assert page.status_label.text() == "Recommendation selected: Drama Discovery"
     finally:
         page.shutdown()
         database.close()

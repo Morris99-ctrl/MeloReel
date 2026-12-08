@@ -24,9 +24,12 @@ from PySide6.QtWidgets import (
     QVBoxLayout,
     QWidget,
     QLineEdit,
+    QListWidget,
+    QListWidgetItem,
 )
 
 from meloreel.cinema.library import MovieLibraryService, MovieListItem, MovieScanProgress, MovieScanResult
+from meloreel.cinema.recommendations import MovieRecommendationService
 from meloreel.cinema.watch_history import MovieWatchService
 from meloreel.database.connection import Database
 from meloreel.ui.cinema.player_dialog import MoviePlayerDialog
@@ -50,6 +53,7 @@ class CinemaLibraryPage(QWidget):
         self.database = database
         self.service = MovieLibraryService(database, artwork_directory / "movies")
         self.watch_service = MovieWatchService(database)
+        self.recommendation_service = MovieRecommendationService(database)
         recovered = self.watch_service.recover_interrupted_sessions()
         if recovered:
             logger.warning("Closed %s interrupted movie watch session(s).", recovered)
@@ -231,12 +235,16 @@ class CinemaLibraryPage(QWidget):
         self.history_button = QPushButton("Watch history")
         self.history_button.setObjectName("watchHistoryButton")
         self.history_button.clicked.connect(self._show_watch_history)
+        self.recommendations_button = QPushButton("For you")
+        self.recommendations_button.setObjectName("movieRecommendationsButton")
+        self.recommendations_button.clicked.connect(self._show_recommendations)
         for button in (
             self.play_button, self.watchlist_button, self.watched_button,
             self.rate_button, self.history_button,
         ):
             button.setEnabled(False)
             detail_layout.addWidget(button)
+        detail_layout.addWidget(self.recommendations_button)
         content.addWidget(detail_frame, 1)
         root.addLayout(content, 1)
 
@@ -591,6 +599,105 @@ class CinemaLibraryPage(QWidget):
         if accepted:
             self.service.set_rating(movie.id, rating)
             self._refresh_movies()
+
+    def _show_recommendations(self) -> None:
+        location_id = self.location_combo.currentData()
+        recommendations = self.recommendation_service.recommend(
+            location_id=int(location_id) if location_id is not None else None,
+            limit=12,
+        )
+        dialog = QDialog(self)
+        dialog.setObjectName("movieRecommendationsDialog")
+        dialog.setWindowTitle("Recommended for you")
+        dialog.resize(600, 440)
+        layout = QVBoxLayout(dialog)
+        introduction = QLabel(
+            "Suggestions are ranked from your local ratings, genres and viewing history. "
+            "No online recommendation service is used."
+        )
+        introduction.setWordWrap(True)
+        layout.addWidget(introduction)
+
+        recommendation_list = QListWidget(dialog)
+        recommendation_list.setObjectName("movieRecommendationsList")
+        for recommendation in recommendations:
+            year = f" ({recommendation.year})" if recommendation.year else ""
+            genres = ", ".join(recommendation.genres) or "Genres unavailable"
+            item = QListWidgetItem(
+                f"{recommendation.title}{year}\n{recommendation.reason}\n{genres}"
+            )
+            item.setData(Qt.ItemDataRole.UserRole, recommendation.movie_id)
+            item.setToolTip(f"Personalized match: {recommendation.score:.0%}")
+            recommendation_list.addItem(item)
+        layout.addWidget(recommendation_list, 1)
+
+        empty_label = QLabel(
+            "No suggestions yet. Rate a few movies, watch titles from different genres, "
+            "or add movies to your watchlist to build a local recommendation profile."
+        )
+        empty_label.setObjectName("movieRecommendationsEmptyLabel")
+        empty_label.setWordWrap(True)
+        empty_label.setVisible(not recommendations)
+        recommendation_list.setVisible(bool(recommendations))
+        layout.addWidget(empty_label)
+
+        actions = QHBoxLayout()
+        actions.addStretch(1)
+        view_button = QPushButton("View in library")
+        view_button.setObjectName("viewRecommendationButton")
+        view_button.setEnabled(False)
+        close_button = QPushButton("Close")
+        close_button.clicked.connect(dialog.accept)
+        actions.addWidget(view_button)
+        actions.addWidget(close_button)
+        layout.addLayout(actions)
+
+        recommendation_list.currentRowChanged.connect(
+            lambda row: view_button.setEnabled(row >= 0)
+        )
+
+        def open_selected_recommendation() -> None:
+            item = recommendation_list.currentItem()
+            if item is None:
+                return
+            movie_id = item.data(Qt.ItemDataRole.UserRole)
+            if movie_id is None:
+                return
+            dialog.accept()
+            self._show_recommended_movie(int(movie_id))
+
+        view_button.clicked.connect(open_selected_recommendation)
+        recommendation_list.itemDoubleClicked.connect(
+            lambda _item: open_selected_recommendation()
+        )
+        dialog.exec()
+
+    def _show_recommended_movie(self, movie_id: int) -> None:
+        """Clear browse filters and focus the selected recommendation."""
+
+        self.search_input.blockSignals(True)
+        self.search_input.clear()
+        self.search_input.blockSignals(False)
+        for combo, value in (
+            (self.filter_combo, "all"),
+            (self.genre_combo, None),
+            (self.year_combo, None),
+            (self.sort_combo, "title"),
+        ):
+            combo.blockSignals(True)
+            index = combo.findData(value)
+            if index >= 0:
+                combo.setCurrentIndex(index)
+            combo.blockSignals(False)
+
+        self._refresh_movies()
+        self._select_movie_id(movie_id)
+        self._selection_changed()
+        item = self.movies_table.item(self.movies_table.currentRow(), 0)
+        movie = self._movies.get(movie_id)
+        if item is not None and movie is not None:
+            self.movies_table.scrollToItem(item)
+            self.status_label.setText(f"Recommendation selected: {movie.title}")
 
     def _show_watch_history(self) -> None:
         dialog = QDialog(self)

@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Add local Cinema recommendations ranked from personal ratings, genres and watch-session history.
+- Explain recommendation matches and offer direct navigation to suggested movies.
+- Exclude watched, partially watched and unavailable movies while retaining watchlist suggestions when no preference profile exists.
+- Keep recommendations deterministic, offline-first and migration-free.
+
 - Add Cinema discovery sorting for recently added, recently watched, most watched, highest rated and release year.
 - Add independent genre and release-year filters that combine with watchlist and watched-state filters.
 - Show per-movie watch-session counts and total recorded watch time, plus library-wide viewing statistics.
