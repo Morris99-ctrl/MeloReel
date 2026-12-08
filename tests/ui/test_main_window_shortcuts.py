@@ -8,7 +8,7 @@ from meloreel.ui.main_window import MainWindow
 
 
 @pytest.mark.ui
-def test_section_shortcuts_and_direct_music_search(qtbot, tmp_path: Path) -> None:
+def test_section_shortcuts_and_global_command_palette(qtbot, tmp_path: Path) -> None:
     window = MainWindow(tmp_path / "meloreel.db")
     qtbot.addWidget(window)
     window.show()
@@ -33,6 +33,18 @@ def test_section_shortcuts_and_direct_music_search(qtbot, tmp_path: Path) -> Non
         Qt.Key.Key_K,
         modifier=Qt.KeyboardModifier.ControlModifier,
     )
+    assert window.command_palette.isVisible()
+    assert window.command_palette.search_edit.hasFocus()
+
+    # The previous direct-search workflow remains available as a palette action.
+    window.command_palette.search_edit.setText("Search Music")
+    qtbot.waitUntil(
+        lambda: any(
+            "Search Music" in window.command_palette.results_list.item(row).text()
+            for row in range(window.command_palette.results_list.count())
+        )
+    )
+    qtbot.keyClick(window.command_palette.search_edit, Qt.Key.Key_Return)
     assert window.page_stack.currentWidget() is window.music_page
     assert window.music_page is not None
     assert window.music_page.search_edit.hasFocus()
