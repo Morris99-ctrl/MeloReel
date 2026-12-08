@@ -3,7 +3,7 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
-from PySide6.QtGui import QColor, QTextCursor
+from PySide6.QtGui import QColor, QPixmap, QTextCursor
 
 from meloreel.cinema.library import MovieListItem
 from meloreel.database.connection import Database
@@ -91,6 +91,11 @@ def test_external_subtitle_outline_and_shadow_can_be_adjusted_and_reset(
         assert dialog.subtitle_overlay._shadow_document.toPlainText().strip() == (
             "Hello there!"
         )
+        dialog.subtitle_overlay.resize(800, 240)
+        rendered = QPixmap(dialog.subtitle_overlay.size())
+        rendered.fill(QColor(0, 0, 0, 0))
+        dialog.subtitle_overlay.render(rendered)
+        assert not rendered.isNull()
 
         dialog.subtitle_appearance_reset_button.click()
 
@@ -111,20 +116,28 @@ def test_external_subtitle_outline_and_shadow_can_be_adjusted_and_reset(
 def test_subtitle_outline_and_shadow_are_retained_when_external_file_changes(
     qtbot,
     tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     database, dialog = _create_dialog(qtbot, tmp_path)
     first_path = tmp_path / "first.en.srt"
     second_path = tmp_path / "second.fr.srt"
     _write_subtitle(first_path, "First subtitle")
     _write_subtitle(second_path, "Deuxième sous-titre")
+    monkeypatch.setattr(
+        "meloreel.ui.cinema.player_dialog.QColorDialog.getColor",
+        lambda *_args: QColor("#445566"),
+    )
     try:
         dialog._load_external_subtitle(first_path)
         dialog.subtitle_outline_width_spin.setValue(2)
+        dialog.subtitle_outline_color_button.click()
         dialog.subtitle_shadow_strength_slider.setValue(90)
 
         dialog._load_external_subtitle(second_path)
 
         assert dialog.subtitle_outline_width_spin.value() == 2
+        assert dialog._subtitle_outline_color == "#445566"
+        assert dialog.subtitle_outline_color_button.text() == "Outline: #445566"
         assert dialog.subtitle_shadow_strength_slider.value() == 90
         assert dialog.subtitle_appearance_reset_button.isEnabled()
         assert dialog.subtitle_overlay._shadow_document.toPlainText().strip() == (
