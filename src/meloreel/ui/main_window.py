@@ -489,6 +489,8 @@ class MainWindow(QMainWindow):
         all_index = self.cinema_page.filter_combo.findData("all")
         if all_index >= 0:
             self.cinema_page.filter_combo.setCurrentIndex(all_index)
+        self.cinema_page.genre_combo.setCurrentIndex(0)
+        self.cinema_page.year_combo.setCurrentIndex(0)
         self.cinema_page.search_input.setText(title)
         self.cinema_page._select_movie_id(movie_id)
         if play:
