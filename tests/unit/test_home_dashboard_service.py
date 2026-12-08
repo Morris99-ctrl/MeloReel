@@ -82,6 +82,9 @@ def seed_dashboard_data(database: Database) -> datetime:
                     title="Older Movie",
                     year=2020,
                     added_at=now - timedelta(days=4),
+                    last_position_seconds=900,
+                    runtime_seconds=3600,
+                    last_watched_at=now - timedelta(days=3),
                     is_available=True,
                 ),
                 Movie(
@@ -92,6 +95,8 @@ def seed_dashboard_data(database: Database) -> datetime:
                     title="Newer Movie",
                     year=2024,
                     added_at=now - timedelta(days=2),
+                    last_position_seconds=600,
+                    last_watched_at=now - timedelta(days=1),
                     is_available=True,
                 ),
                 Movie(
@@ -102,6 +107,7 @@ def seed_dashboard_data(database: Database) -> datetime:
                     title="Unavailable Movie",
                     year=2025,
                     added_at=now,
+                    last_position_seconds=1200,
                     is_available=False,
                 ),
                 Playlist(name="Road Trip", name_key="road trip"),
@@ -162,6 +168,7 @@ def test_dashboard_recent_lists_are_newest_first_and_limited(tmp_path: Path) -> 
         assert [item.title for item in data.recent_listening] == ["Newer Track"]
         assert data.recently_added_tracks[0].artist == "Example Artist"
         assert data.recent_listening[0].listened_seconds == 18
+        assert [item.title for item in data.continue_watching] == ["Newer Movie"]
     finally:
         database.close()
 
@@ -174,6 +181,38 @@ def test_unavailable_media_is_not_shown_as_recently_added(tmp_path: Path) -> Non
 
         assert "Unavailable Track" not in [item.title for item in data.recently_added_tracks]
         assert "Unavailable Movie" not in [item.title for item in data.recently_added_movies]
+        assert "Unavailable Movie" not in [item.title for item in data.continue_watching]
+    finally:
+        database.close()
+
+
+def test_continue_watching_uses_saved_progress_and_recent_play_order(tmp_path: Path) -> None:
+    database = make_database(tmp_path / "meloreel.db")
+    try:
+        seed_dashboard_data(database)
+        data = HomeDashboardService(database).load()
+
+        assert [item.title for item in data.continue_watching] == [
+            "Newer Movie",
+            "Older Movie",
+        ]
+        assert data.continue_watching[0].movie_id > 0
+        assert data.continue_watching[0].position_seconds == 600
+        assert data.continue_watching[0].runtime_seconds is None
+        assert data.continue_watching[0].year == 2024
+        assert data.continue_watching[1].position_seconds == 900
+        assert data.continue_watching[1].runtime_seconds == 3600
+    finally:
+        database.close()
+
+
+def test_continue_watching_respects_dashboard_limit(tmp_path: Path) -> None:
+    database = make_database(tmp_path / "meloreel.db")
+    try:
+        seed_dashboard_data(database)
+        data = HomeDashboardService(database).load(limit=1)
+
+        assert [item.title for item in data.continue_watching] == ["Newer Movie"]
     finally:
         database.close()
 
@@ -202,6 +241,7 @@ def test_dashboard_defaults_to_empty_collection(tmp_path: Path) -> None:
         assert data.recently_added_tracks == ()
         assert data.recently_added_movies == ()
         assert data.recent_listening == ()
+        assert data.continue_watching == ()
     finally:
         database.close()
 

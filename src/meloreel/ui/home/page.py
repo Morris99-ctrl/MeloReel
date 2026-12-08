@@ -6,6 +6,7 @@ from datetime import UTC, datetime
 
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (
+    QAbstractItemView,
     QFrame,
     QHBoxLayout,
     QLabel,
@@ -23,9 +24,10 @@ from meloreel.database.connection import Database
 
 
 class HomeDashboardPage(QWidget):
-    """Read-only Home dashboard for the user's local media collection."""
+    """Home dashboard for the user's local media collection."""
 
     navigate_requested = Signal(str)
+    resume_movie_requested = Signal(int)
 
     def __init__(self, database: Database, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -84,6 +86,38 @@ class HomeDashboardPage(QWidget):
         quick_actions.addWidget(self.open_analytics_button)
         quick_actions.addStretch(1)
         layout.addLayout(quick_actions)
+
+        self.continue_watching_table, self.continue_watching_empty = self._create_table(
+            "homeContinueWatchingTable",
+            ["MOVIE", "PROGRESS", "REMAINING", "LAST PLAYED"],
+        )
+        self.continue_watching_table.setSelectionMode(
+            QAbstractItemView.SelectionMode.SingleSelection
+        )
+        self.continue_watching_table.setSelectionBehavior(
+            QAbstractItemView.SelectionBehavior.SelectRows
+        )
+        self.continue_watching_table.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+        self.continue_watching_table.itemDoubleClicked.connect(
+            lambda _item: self._resume_selected_movie()
+        )
+        self.continue_watching_table.itemSelectionChanged.connect(
+            self._update_resume_button
+        )
+        self.resume_movie_button = QPushButton("Resume selected")
+        self.resume_movie_button.setObjectName("homeResumeMovieButton")
+        self.resume_movie_button.setEnabled(False)
+        self.resume_movie_button.clicked.connect(
+            lambda checked=False: self._resume_selected_movie()
+        )
+        layout.addWidget(
+            self._section_panel(
+                "CONTINUE WATCHING",
+                self.continue_watching_table,
+                self.continue_watching_empty,
+                action_button=self.resume_movie_button,
+            )
+        )
 
         metrics = QHBoxLayout()
         metrics.setSpacing(9)
@@ -165,15 +199,26 @@ class HomeDashboardPage(QWidget):
         return table, empty
 
     @staticmethod
-    def _section_panel(title: str, table: QTableWidget, empty: QLabel) -> QFrame:
+    def _section_panel(
+        title: str,
+        table: QTableWidget,
+        empty: QLabel,
+        *,
+        action_button: QPushButton | None = None,
+    ) -> QFrame:
         panel = QFrame()
         panel.setObjectName("homePanel")
         layout = QVBoxLayout(panel)
         layout.setContentsMargins(13, 12, 13, 13)
         layout.setSpacing(8)
+        heading_row = QHBoxLayout()
         heading = QLabel(title)
         heading.setObjectName("homeSectionHeading")
-        layout.addWidget(heading)
+        heading_row.addWidget(heading)
+        heading_row.addStretch(1)
+        if action_button is not None:
+            heading_row.addWidget(action_button)
+        layout.addLayout(heading_row)
         layout.addWidget(table)
         layout.addWidget(empty)
         return panel
@@ -198,6 +243,7 @@ class HomeDashboardPage(QWidget):
             f"{data.summary.movie_folders} movie folder(s)."
         )
 
+        self._populate_continue_watching(data.continue_watching)
         self._populate_table(
             self.recent_tracks_table,
             self.recent_tracks_empty,
@@ -232,6 +278,63 @@ class HomeDashboardPage(QWidget):
         )
         return data
 
+    def _populate_continue_watching(self, movies) -> None:
+        table = self.continue_watching_table
+        table.setRowCount(len(movies))
+        for row_index, movie in enumerate(movies):
+            title_item = QTableWidgetItem(movie.title)
+            title_item.setData(Qt.ItemDataRole.UserRole, movie.movie_id)
+            position = max(0.0, float(movie.position_seconds))
+            runtime = (
+                max(0.0, float(movie.runtime_seconds))
+                if movie.runtime_seconds is not None
+                else 0.0
+            )
+            if runtime > 0:
+                percentage = int(min(position, runtime) / runtime * 100)
+                progress = f"{percentage}% · {_format_runtime(position)}"
+                remaining = _format_runtime(max(0.0, runtime - position))
+            else:
+                progress = f"Resume at {_format_runtime(position)}"
+                remaining = "Unknown"
+            last_played = (
+                _format_datetime(movie.last_watched_at)
+                if movie.last_watched_at is not None
+                else "Previously played"
+            )
+            values = (
+                title_item,
+                QTableWidgetItem(progress),
+                QTableWidgetItem(remaining),
+                QTableWidgetItem(last_played),
+            )
+            for column, item in enumerate(values):
+                table.setItem(row_index, column, item)
+
+        table.setVisible(bool(movies))
+        self.continue_watching_empty.setText(
+            "No unfinished movies with saved progress. Start a movie in Cinema and "
+            "MeloReel will keep its resume point here."
+        )
+        self.continue_watching_empty.setVisible(not movies)
+        table.clearSelection()
+        table.resizeColumnsToContents()
+        self._update_resume_button()
+
+    def _update_resume_button(self) -> None:
+        self.resume_movie_button.setEnabled(
+            self.continue_watching_table.currentRow() >= 0
+        )
+
+    def _resume_selected_movie(self) -> None:
+        row = self.continue_watching_table.currentRow()
+        if row < 0:
+            return
+        item = self.continue_watching_table.item(row, 0)
+        movie_id = item.data(Qt.ItemDataRole.UserRole) if item is not None else None
+        if movie_id is not None:
+            self.resume_movie_requested.emit(int(movie_id))
+
     @staticmethod
     def _populate_table(
         table: QTableWidget,
@@ -255,6 +358,15 @@ def _format_datetime(value: datetime) -> str:
     if value.tzinfo is None:
         value = value.replace(tzinfo=UTC)
     return value.astimezone().strftime("%d %b %Y")
+
+
+def _format_runtime(seconds: float) -> str:
+    """Format a saved movie playhead without assuming a known total runtime."""
+
+    total = max(0, int(seconds))
+    hours, remainder = divmod(total, 3600)
+    minutes, secs = divmod(remainder, 60)
+    return f"{hours}:{minutes:02d}:{secs:02d}" if hours else f"{minutes}:{secs:02d}"
 
 
 def _format_duration(seconds: float) -> str:

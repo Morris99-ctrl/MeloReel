@@ -63,6 +63,18 @@ class RecentListeningItem:
 
 
 @dataclass(frozen=True, slots=True)
+class ContinueWatchingMovie:
+    """An available unfinished movie with a saved player checkpoint."""
+
+    movie_id: int
+    title: str
+    year: int | None
+    position_seconds: float
+    runtime_seconds: float | None
+    last_watched_at: datetime | None
+
+
+@dataclass(frozen=True, slots=True)
 class HomeDashboardData:
     """One consistent read of counts and recent activity for the Home page."""
 
@@ -70,6 +82,7 @@ class HomeDashboardData:
     recently_added_tracks: tuple[RecentlyAddedTrack, ...]
     recently_added_movies: tuple[RecentlyAddedMovie, ...]
     recent_listening: tuple[RecentListeningItem, ...]
+    continue_watching: tuple[ContinueWatchingMovie, ...]
 
 
 class HomeDashboardService:
@@ -171,6 +184,26 @@ class HomeDashboardService:
                 .order_by(ListeningSession.started_at.desc(), ListeningSession.id.desc())
                 .limit(limit)
             ).all()
+            continue_watching_rows = session.execute(
+                select(
+                    Movie.id,
+                    Movie.title,
+                    Movie.year,
+                    Movie.last_position_seconds,
+                    Movie.runtime_seconds,
+                    Movie.last_watched_at,
+                )
+                .where(
+                    Movie.is_available.is_(True),
+                    Movie.is_watched.is_(False),
+                    Movie.last_position_seconds > 0,
+                )
+                .order_by(
+                    func.coalesce(Movie.last_watched_at, Movie.updated_at).desc(),
+                    Movie.id.desc(),
+                )
+                .limit(limit)
+            ).all()
 
         return HomeDashboardData(
             summary=DashboardSummary(
@@ -204,5 +237,18 @@ class HomeDashboardService:
                     qualified_play=bool(row[4]),
                 )
                 for row in listening_rows
+            ),
+            continue_watching=tuple(
+                ContinueWatchingMovie(
+                    movie_id=int(row[0]),
+                    title=row[1],
+                    year=row[2],
+                    position_seconds=max(0.0, float(row[3] or 0.0)),
+                    runtime_seconds=(
+                        max(0.0, float(row[4])) if row[4] is not None else None
+                    ),
+                    last_watched_at=row[5],
+                )
+                for row in continue_watching_rows
             ),
         )

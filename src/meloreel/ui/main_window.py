@@ -483,6 +483,11 @@ class MainWindow(QMainWindow):
                 self.playback_controller.play()
                 self.show_toast("Resuming music playback.")
 
+    def _resume_movie_from_home(self, movie_id: int) -> None:
+        """Resume a selected Home movie through Cinema's existing playback flow."""
+
+        self._open_movie_by_id(movie_id, play=True)
+
     def _open_movie_by_id(self, movie_id: int, *, play: bool) -> None:
         """Select or resume a movie, switching to its registered local folder."""
         with self.database.session() as session:
@@ -705,6 +710,9 @@ class MainWindow(QMainWindow):
             if name == "Home":
                 self.home_page = HomeDashboardPage(self.database, self)
                 self.home_page.navigate_requested.connect(self._show_page)
+                self.home_page.resume_movie_requested.connect(
+                    self._resume_movie_from_home
+                )
                 self.page_stack.addWidget(self.home_page)
                 continue
 

@@ -1,6 +1,14 @@
 # Home dashboard
 
-The Home section provides a read-only overview of the local MeloReel database.
+The Home section provides a read-only overview of the local MeloReel database and a direct way to resume unfinished Cinema viewing.
+
+## Continue Watching
+
+The dashboard lists available movies that are not marked watched and have a positive saved player position. Each entry shows the title, the saved position, a percentage when the movie runtime is known, remaining time when it can be calculated, and the last completed or paused viewing time.
+
+Choose a row and select **Resume selected**, or double-click the row, to open that movie through Cinema's existing player flow. Playback starts from the movie's saved position. If the source file is no longer available or the movie was marked watched after the dashboard was loaded, the existing Cinema availability and playback checks remain authoritative.
+
+Movies without a known runtime still appear when they have a saved position. MeloReel shows the resume position and labels the remaining time as unknown rather than guessing.
 
 ## Collection totals
 
@@ -10,7 +18,7 @@ The Home section provides a read-only overview of the local MeloReel database.
 - **Playlists:** saved local playlists.
 - **Registered folders:** enabled music and movie library locations.
 
-Unavailable source files are not counted as available media and are not shown in the recently added lists. Their catalogue records are retained by the scanners.
+Unavailable source files are not counted as available media and are not shown in the recently added or Continue Watching lists. Their catalogue records are retained by the scanners.
 
 ## Recent activity
 
@@ -20,4 +28,4 @@ Timestamps are stored in UTC and displayed in the computer's local timezone. The
 
 ## Data and Cinema boundary
 
-The dashboard reads the existing Music, listening analytics and current provisional v0.6.0 Cinema records. It does not modify media, database records, ratings, watchlists or playback state. It does not introduce or finalize Cinema architecture, and no schema migration is required.
+The dashboard reads existing Music, listening analytics, movie and saved watch-position records. It does not modify media, database records, ratings, watchlists or playback state until the user explicitly chooses Resume. Resume delegates to the existing Cinema player and watch tracker. No schema migration, duplicate watch session recorder or network dependency is introduced.

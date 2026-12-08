@@ -91,3 +91,22 @@ def test_shell_toast_displays_message_and_uses_auto_dismiss_timer(qtbot, tmp_pat
     assert window.toast_notification.isVisible()
     assert window.toast_notification.message_label.text() == "Library scan complete."
     assert window.toast_notification._hide_timer.isActive()
+
+
+
+@pytest.mark.ui
+def test_home_resume_request_uses_existing_cinema_resume_flow(
+    qtbot, tmp_path: Path, monkeypatch
+) -> None:
+    window = MainWindow(tmp_path / "meloreel.db")
+    qtbot.addWidget(window)
+    calls: list[tuple[int, bool]] = []
+    monkeypatch.setattr(
+        window,
+        "_open_movie_by_id",
+        lambda movie_id, *, play: calls.append((movie_id, play)),
+    )
+
+    window.home_page.resume_movie_requested.emit(42)
+
+    assert calls == [(42, True)]
