@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Add verified manual and automatic SQLite backups with a daily schedule and configurable automatic-backup retention.
+- Add backup verification for SQLite integrity, foreign keys and required MeloReel schema tables.
+- Add staged database restore with a verified before-restore safety snapshot, migration handling and rollback recovery.
+- Add Settings controls for backup creation, verification, restore, automatic backups and retention without a database migration.
+- Keep manual and before-restore safety snapshots outside automatic retention, and leave original media files untouched.
 - Add **Play selected** and **Open in Cinema** actions to Home recently added music and movies.
 - Retain stable catalogue IDs for recent additions and route actions through the existing Music queue and Cinema selection flow.
 - Recheck media availability when a Home action runs, without adding a migration or changing original media.
