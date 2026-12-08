@@ -33,3 +33,28 @@ def test_movie_playback_controller_accepts_video_output_and_subtitle_off(qtbot) 
     controller.set_embedded_subtitle(-1)
     assert controller.player.activeSubtitleTrack() == -1
     controller.shutdown()
+
+
+
+@pytest.mark.ui
+def test_movie_playback_controller_sets_playback_rate(qtbot) -> None:
+    controller = MoviePlaybackController()
+    assert controller.playback_rate == pytest.approx(1.0)
+
+    controller.set_playback_rate(1.5)
+    assert controller.playback_rate == pytest.approx(1.5)
+
+    controller.set_playback_rate(0.75)
+    assert controller.playback_rate == pytest.approx(0.75)
+    controller.shutdown()
+
+
+@pytest.mark.parametrize(
+    "rate",
+    [0.0, -1.0, 4.01, float("inf"), float("-inf"), float("nan"), None, "fast"],
+)
+def test_movie_playback_controller_rejects_invalid_playback_rates(qtbot, rate) -> None:
+    controller = MoviePlaybackController()
+    with pytest.raises(ValueError, match="Playback rate"):
+        controller.set_playback_rate(rate)
+    controller.shutdown()

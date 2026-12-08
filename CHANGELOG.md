@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Add Cinema playback speed presets from 0.5× to 2×, with normal speed restored for each newly loaded movie.
+- Validate playback rates and expose Qt Multimedia rate changes through the Cinema playback controller.
+- Document that actual non-normal playback support and quality depend on the active media backend and file format.
 - Add embedded Cinema audio track selection for alternate languages and commentary tracks.
 - Show available audio track language, codec and bitrate metadata when supplied by the media backend, with safe fallback labels when metadata is absent.
 - Keep audio track selection session-only and leave movie files, database records and network behaviour unchanged.

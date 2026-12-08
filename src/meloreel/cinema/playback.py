@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import math
 from pathlib import Path
 
 from PySide6.QtCore import QObject, QUrl, Signal
@@ -19,6 +20,7 @@ class MoviePlaybackController(QObject):
     playback_state_changed = Signal(str)
     position_changed = Signal("qlonglong")
     duration_changed = Signal("qlonglong")
+    playback_rate_changed = Signal(float)
     audio_tracks_changed = Signal(object)
     subtitle_tracks_changed = Signal(object)
     media_loaded = Signal()
@@ -41,6 +43,7 @@ class MoviePlaybackController(QObject):
         self.player.positionChanged.connect(self.position_changed)
         self.player.durationChanged.connect(self._on_duration_changed)
         self.player.playbackStateChanged.connect(self._on_playback_state_changed)
+        self.player.playbackRateChanged.connect(self.playback_rate_changed)
         self.player.mediaStatusChanged.connect(self._on_media_status_changed)
         self.player.errorOccurred.connect(self._on_error_occurred)
         self.player.tracksChanged.connect(self._emit_tracks)
@@ -55,6 +58,10 @@ class MoviePlaybackController(QObject):
     @property
     def position_ms(self) -> int:
         return int(self.player.position())
+
+    @property
+    def playback_rate(self) -> float:
+        return float(self.player.playbackRate())
 
     @property
     def audio_tracks(self) -> list:
@@ -77,6 +84,7 @@ class MoviePlaybackController(QObject):
     ) -> None:
         path = Path(movie.path).expanduser().resolve()
         self.player.stop()
+        self.set_playback_rate(1.0)
         self.current_movie = movie
         self._resume_position_ms = max(0, int(float(resume_position_seconds) * 1000))
         self._autoplay_after_load = bool(autoplay)
@@ -115,6 +123,15 @@ class MoviePlaybackController(QObject):
 
     def set_volume(self, percent: int) -> None:
         self.audio_output.setVolume(max(0, min(100, int(percent))) / 100.0)
+
+    def set_playback_rate(self, rate: float) -> None:
+        try:
+            value = float(rate)
+        except (TypeError, ValueError, OverflowError) as exc:
+            raise ValueError("Playback rate must be a finite number between 0.25 and 4.0.") from exc
+        if not math.isfinite(value) or not 0.25 <= value <= 4.0:
+            raise ValueError("Playback rate must be between 0.25 and 4.0.")
+        self.player.setPlaybackRate(value)
 
     def set_embedded_audio_track(self, index: int) -> None:
         tracks = self.audio_tracks

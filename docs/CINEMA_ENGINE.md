@@ -27,7 +27,9 @@ The audit does not scan or re-index folders, change database records, repair met
 
 ## Playback, audio tracks and subtitles
 
-The video player uses Qt Multimedia `QMediaPlayer` with `QVideoWidget` for video output. It supports play/pause, stop, seeking, volume, fullscreen and resume from the last saved position. The player-reported duration is saved to the local movie record after the file loads, so files without NFO runtime data are populated after first playback.
+The video player uses Qt Multimedia `QMediaPlayer` with `QVideoWidget` for video output. It supports play/pause, stop, seeking, volume, fullscreen, playback speed presets from 0.5× to 2× and resume from the last saved position. Each newly loaded movie starts at normal speed (1×). The player-reported duration is saved to the local movie record after the file loads, so files without NFO runtime data are populated after first playback.
+
+Use the **Speed** selector to choose a slower or faster playback rate. Qt Multimedia exposes playback rate as a multiplier of normal speed, but whether a non-normal rate is honored, and the resulting audio/video quality, depends on the active media backend and file format.
 
 Use the **Audio** selector to switch between embedded audio tracks, such as alternate languages or commentary. Track labels include language, codec and bitrate when the media backend exposes those values; otherwise MeloReel uses a simple track number. The selector is disabled when no audio tracks are reported. Audio track selection is session-only and does not modify the movie or its metadata.
 
