@@ -200,6 +200,9 @@ class MainWindow(QMainWindow):
             return
         collapsed = self.sidebar_collapsed
         self.sidebar.setFixedWidth(68 if collapsed else 220)
+        self.sidebar.setProperty("collapsed", collapsed)
+        self.sidebar.style().unpolish(self.sidebar)
+        self.sidebar.style().polish(self.sidebar)
         self.sidebar_layout.setContentsMargins(
             8 if collapsed else 20,
             18 if collapsed else 28,
