@@ -282,7 +282,7 @@ class MoviePlayerDialog(QDialog):
         self.subtitle_background_color_button.setObjectName(
             "cinemaSubtitleBackgroundColorButton"
         )
-        self.subtitle_background_color_button.setMaximumWidth(130)
+        self.subtitle_background_color_button.setMaximumWidth(120)
         self.subtitle_background_color_button.setAccessibleName(
             "External subtitle background colour"
         )
@@ -624,7 +624,7 @@ class MoviePlayerDialog(QDialog):
 
     def _update_subtitle_background_color_button(self) -> None:
         self.subtitle_background_color_button.setText(
-            f"Background: {self._subtitle_background_color}"
+            f"Colour: {self._subtitle_background_color}"
         )
         self.subtitle_background_color_button.setToolTip(
             "Choose the background colour for external SRT subtitles "
@@ -750,10 +750,16 @@ class MoviePlayerDialog(QDialog):
                 self._subtitle_background_opacity_percent * 255 / 100
             )
             background_color = QColor(self._subtitle_background_color)
+            background_rgb = (
+                f"{background_color.red()}"
+                f",{background_color.green()}"
+                f",{background_color.blue()}"
+            )
             self.subtitle_overlay.setText(
                 '<div align="center"><span style="'
-                f"background-color:rgba({background_color.red()},{background_color.green()},{background_color.blue()},{background_alpha});"
-                f"color:{self._subtitle_text_color}; font-size:{self._subtitle_font_size_px}px; "
+                f"background-color:rgba({background_rgb},{background_alpha});"
+                f"color:{self._subtitle_text_color}; "
+                f"font-size:{self._subtitle_font_size_px}px; "
                 'padding:7px 11px;">' + cue + "</span></div>"
             )
             self.subtitle_overlay.show()
