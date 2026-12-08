@@ -383,6 +383,7 @@ def test_collection_progress_summary_and_collection_sorting(
             assert drama is not None and science is not None and classic is not None
             drama.is_watched = True
             science.last_position_seconds = 1200.0
+            classic.is_watched = True
             session.add_all(
                 [
                     MovieWatchSession(movie_id=drama.id, watched_seconds=3600.0),
