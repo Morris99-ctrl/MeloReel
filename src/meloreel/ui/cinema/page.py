@@ -477,9 +477,28 @@ class CinemaLibraryPage(QWidget):
         collection_id = self.collection_combo.currentData()
         row = self.movies_table.currentRow()
         in_collection = collection_id is not None
-        ordered_view = in_collection and self.sort_combo.currentData() == "collection_order"
+        unfiltered_view = (
+            not self.search_input.text().strip()
+            and self.filter_combo.currentData() == "all"
+            and self.genre_combo.currentData() is None
+            and self.year_combo.currentData() is None
+            and self.location_combo.currentData() is None
+        )
+        ordered_view = (
+            in_collection
+            and self.sort_combo.currentData() == "collection_order"
+            and unfiltered_view
+        )
         self.add_to_collection_button.setEnabled(selected)
         self.remove_from_collection_button.setEnabled(selected and in_collection)
+        self.move_collection_up_button.setToolTip(
+            "Clear search and other filters to reorder the complete collection."
+            if in_collection and not unfiltered_view else "Move the selected movie up."
+        )
+        self.move_collection_down_button.setToolTip(
+            "Clear search and other filters to reorder the complete collection."
+            if in_collection and not unfiltered_view else "Move the selected movie down."
+        )
         self.move_collection_up_button.setEnabled(ordered_view and selected and row > 0)
         self.move_collection_down_button.setEnabled(
             ordered_view and selected and row >= 0 and row < self.movies_table.rowCount() - 1
