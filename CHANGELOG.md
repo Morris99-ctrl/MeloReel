@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Add a session-only text colour picker for external SRT subtitle overlays.
+- Include text colour in Reset style and retain it across external subtitle file changes during the player session.
+- Keep the text colour control disabled when external subtitles are inactive or an embedded track is selected.
 - Add bottom, middle and top placement options for external SRT subtitle overlays.
 - Include subtitle position in the existing session-only appearance reset and retain the selected position across external subtitle file changes.
 - Keep subtitle positioning unavailable for embedded tracks and when external subtitles are off.
