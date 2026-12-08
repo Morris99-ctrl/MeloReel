@@ -88,16 +88,16 @@ def test_main_window_switches_workspace_accent_without_retheming_player(qtbot, t
     window = MainWindow(tmp_path / "velvet-vault.db")
     qtbot.addWidget(window)
 
-    assert window.property("workspace") == "home"
+    assert window.property("activeWorkspace") == "home"
     assert window.player_bar.property("workspace") == "music"
 
     window._show_page("Music")
-    assert window.property("workspace") == "music"
+    assert window.property("activeWorkspace") == "music"
     assert window.music_page is not None
     assert window.music_page.property("workspace") == "music"
 
     window._show_page("Cinema")
-    assert window.property("workspace") == "cinema"
+    assert window.property("activeWorkspace") == "cinema"
     assert window.cinema_page is not None
     assert window.cinema_page.property("workspace") == "cinema"
     assert window.player_bar.property("workspace") == "music"
