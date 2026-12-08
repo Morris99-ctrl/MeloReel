@@ -32,6 +32,10 @@ from meloreel.ui.theme import apply_workspace_theme
 from meloreel.cinema.library import MovieListItem
 from meloreel.cinema.playback import MoviePlaybackController
 from meloreel.cinema.subtitles import SubtitleCue, active_subtitle_text, parse_srt
+from meloreel.cinema.subtitle_preferences import (
+    CinemaSubtitleAppearancePreferences,
+    CinemaSubtitleAppearancePreferencesService,
+)
 from meloreel.cinema.watch_tracker import MovieWatchTracker
 from meloreel.database.connection import Database
 from meloreel.ui.cinema.subtitle_overlay import SubtitleOverlayLabel
@@ -69,17 +73,21 @@ class MoviePlayerDialog(QDialog):
         self._subtitle_cues: tuple[SubtitleCue, ...] = ()
         self._subtitle_path: Path | None = None
         self._subtitle_offset_ms = 0
-        self._subtitle_font_size_px = _DEFAULT_SUBTITLE_FONT_SIZE_PX
-        self._subtitle_background_opacity_percent = (
-            _DEFAULT_SUBTITLE_BACKGROUND_OPACITY_PERCENT
+        self._subtitle_appearance_preferences_service = (
+            CinemaSubtitleAppearancePreferencesService(database)
         )
-        self._subtitle_overlay_position = _DEFAULT_SUBTITLE_POSITION
-        self._subtitle_text_color = _DEFAULT_SUBTITLE_TEXT_COLOR
-        self._subtitle_background_color = _DEFAULT_SUBTITLE_BACKGROUND_COLOR
-        self._subtitle_outline_width_px = _DEFAULT_SUBTITLE_OUTLINE_WIDTH_PX
-        self._subtitle_outline_color = _DEFAULT_SUBTITLE_OUTLINE_COLOR
+        subtitle_preferences = self._subtitle_appearance_preferences_service.load()
+        self._subtitle_font_size_px = subtitle_preferences.font_size_px
+        self._subtitle_background_opacity_percent = (
+            subtitle_preferences.background_opacity_percent
+        )
+        self._subtitle_overlay_position = subtitle_preferences.position
+        self._subtitle_text_color = subtitle_preferences.text_color
+        self._subtitle_background_color = subtitle_preferences.background_color
+        self._subtitle_outline_width_px = subtitle_preferences.outline_width_px
+        self._subtitle_outline_color = subtitle_preferences.outline_color
         self._subtitle_shadow_strength_percent = (
-            _DEFAULT_SUBTITLE_SHADOW_STRENGTH_PERCENT
+            subtitle_preferences.shadow_strength_percent
         )
         self._extra_subtitle_paths: list[Path] = []
 
@@ -87,6 +95,7 @@ class MoviePlayerDialog(QDialog):
         self.setMinimumSize(760, 520)
         self.resize(1120, 720)
         self._build_interface()
+        self._apply_subtitle_overlay_position()
         apply_workspace_theme(self, "cinema")
         self._connect_signals()
         self.controller.set_video_output(self.video_widget)
@@ -245,7 +254,7 @@ class MoviePlayerDialog(QDialog):
         self.subtitle_position_combo.addItem("Middle", "middle")
         self.subtitle_position_combo.addItem("Top", "top")
         self.subtitle_position_combo.setCurrentIndex(
-            self.subtitle_position_combo.findData(_DEFAULT_SUBTITLE_POSITION)
+            self.subtitle_position_combo.findData(self._subtitle_overlay_position)
         )
         self.subtitle_position_combo.setMaximumWidth(105)
         self.subtitle_position_combo.setToolTip(
@@ -275,7 +284,7 @@ class MoviePlayerDialog(QDialog):
         self.subtitle_font_size_spin.setRange(14, 36)
         self.subtitle_font_size_spin.setSingleStep(2)
         self.subtitle_font_size_spin.setSuffix(" px")
-        self.subtitle_font_size_spin.setValue(_DEFAULT_SUBTITLE_FONT_SIZE_PX)
+        self.subtitle_font_size_spin.setValue(self._subtitle_font_size_px)
         self.subtitle_font_size_spin.setMaximumWidth(88)
         self.subtitle_font_size_spin.setToolTip(
             "Choose the text size for external SRT subtitles."
@@ -312,7 +321,7 @@ class MoviePlayerDialog(QDialog):
         )
         self.subtitle_background_opacity_slider.setRange(0, 100)
         self.subtitle_background_opacity_slider.setValue(
-            _DEFAULT_SUBTITLE_BACKGROUND_OPACITY_PERCENT
+            self._subtitle_background_opacity_percent
         )
         self.subtitle_background_opacity_slider.setMaximumWidth(140)
         self.subtitle_background_opacity_slider.setToolTip(
@@ -324,7 +333,7 @@ class MoviePlayerDialog(QDialog):
         )
         appearance_row.addWidget(self.subtitle_background_opacity_slider)
         self.subtitle_background_opacity_label = QLabel(
-            f"{_DEFAULT_SUBTITLE_BACKGROUND_OPACITY_PERCENT}%"
+            f"{self._subtitle_background_opacity_percent}%"
         )
         self.subtitle_background_opacity_label.setObjectName(
             "cinemaSubtitleBackgroundOpacityLabel"
@@ -336,7 +345,7 @@ class MoviePlayerDialog(QDialog):
             "cinemaSubtitleAppearanceReset"
         )
         self.subtitle_appearance_reset_button.setToolTip(
-            "Restore the default external subtitle appearance."
+            "Restore defaults and clear saved external subtitle appearance preferences."
         )
         self.subtitle_appearance_reset_button.setEnabled(False)
         self.subtitle_appearance_reset_button.clicked.connect(
@@ -357,7 +366,7 @@ class MoviePlayerDialog(QDialog):
         self.subtitle_outline_width_spin.setRange(0, 4)
         self.subtitle_outline_width_spin.setSuffix(" px")
         self.subtitle_outline_width_spin.setValue(
-            _DEFAULT_SUBTITLE_OUTLINE_WIDTH_PX
+            self._subtitle_outline_width_px
         )
         self.subtitle_outline_width_spin.setMaximumWidth(82)
         self.subtitle_outline_width_spin.setToolTip(
@@ -395,7 +404,7 @@ class MoviePlayerDialog(QDialog):
         )
         self.subtitle_shadow_strength_slider.setRange(0, 100)
         self.subtitle_shadow_strength_slider.setValue(
-            _DEFAULT_SUBTITLE_SHADOW_STRENGTH_PERCENT
+            self._subtitle_shadow_strength_percent
         )
         self.subtitle_shadow_strength_slider.setMaximumWidth(150)
         self.subtitle_shadow_strength_slider.setToolTip(
@@ -407,7 +416,7 @@ class MoviePlayerDialog(QDialog):
         )
         effects_row.addWidget(self.subtitle_shadow_strength_slider)
         self.subtitle_shadow_strength_label = QLabel(
-            f"{_DEFAULT_SUBTITLE_SHADOW_STRENGTH_PERCENT}%"
+            f"{self._subtitle_shadow_strength_percent}%"
         )
         self.subtitle_shadow_strength_label.setObjectName(
             "cinemaSubtitleShadowStrengthLabel"
@@ -769,6 +778,30 @@ class MoviePlayerDialog(QDialog):
         self._update_subtitle_text_color_button()
         self._subtitle_appearance_changed()
 
+    def _persist_subtitle_appearance_preferences(self) -> None:
+        """Save the current external subtitle style for future player sessions."""
+        try:
+            self._subtitle_appearance_preferences_service.save(
+                CinemaSubtitleAppearancePreferences(
+                    font_size_px=self._subtitle_font_size_px,
+                    background_opacity_percent=(
+                        self._subtitle_background_opacity_percent
+                    ),
+                    position=self._subtitle_overlay_position,
+                    text_color=self._subtitle_text_color,
+                    background_color=self._subtitle_background_color,
+                    outline_width_px=self._subtitle_outline_width_px,
+                    outline_color=self._subtitle_outline_color,
+                    shadow_strength_percent=(
+                        self._subtitle_shadow_strength_percent
+                    ),
+                )
+            )
+        except Exception:
+            logger.exception(
+                "Unable to save external subtitle appearance preferences"
+            )
+
     def _subtitle_effects_changed(self, _value: int = 0) -> None:
         self._subtitle_outline_width_px = int(
             self.subtitle_outline_width_spin.value()
@@ -783,6 +816,7 @@ class MoviePlayerDialog(QDialog):
             bool(self._subtitle_cues) and self._subtitle_appearance_is_custom()
         )
         self._refresh_external_subtitle(self.controller.position_ms)
+        self._persist_subtitle_appearance_preferences()
 
     def _subtitle_position_changed(self, _index: int) -> None:
         position = self.subtitle_position_combo.currentData()
@@ -802,7 +836,9 @@ class MoviePlayerDialog(QDialog):
             Qt.AlignmentFlag.AlignHCenter | vertical_alignment
         )
 
-    def _subtitle_appearance_changed(self, _value: int = 0) -> None:
+    def _subtitle_appearance_changed(
+        self, _value: int = 0, *, persist: bool = True
+    ) -> None:
         self._subtitle_font_size_px = int(self.subtitle_font_size_spin.value())
         self._subtitle_background_opacity_percent = int(
             self.subtitle_background_opacity_slider.value()
@@ -814,6 +850,8 @@ class MoviePlayerDialog(QDialog):
             bool(self._subtitle_cues) and self._subtitle_appearance_is_custom()
         )
         self._refresh_external_subtitle(self.controller.position_ms)
+        if persist:
+            self._persist_subtitle_appearance_preferences()
 
     def _reset_subtitle_appearance(self) -> None:
         self.subtitle_position_combo.blockSignals(True)
@@ -854,7 +892,13 @@ class MoviePlayerDialog(QDialog):
             f"{_DEFAULT_SUBTITLE_SHADOW_STRENGTH_PERCENT}%"
         )
         self._apply_subtitle_overlay_position()
-        self._subtitle_appearance_changed()
+        self._subtitle_appearance_changed(persist=False)
+        try:
+            self._subtitle_appearance_preferences_service.reset_to_defaults()
+        except Exception:
+            logger.exception(
+                "Unable to reset external subtitle appearance preferences"
+            )
 
     def _subtitle_offset_changed(self, seconds: float) -> None:
         self._subtitle_offset_ms = int(round(float(seconds) * 1000))

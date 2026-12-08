@@ -30,6 +30,8 @@ The legacy migration safety backups named `meloreel-before-alembic-*.sqlite3` re
 
 ## Local storage information
 
+Cinema external subtitle appearance choices are saved automatically in the existing `app_settings` table. This includes text size, placement, text and background colours, background opacity, outline and shadow. The player restores these choices for later movies and sessions; **Reset style** removes the saved subtitle appearance and restores defaults. These preferences are included in normal database backups and require no schema migration.
+
 The Settings screen displays the active database path and current file size. Backup files are stored in the `backups` folder beside the active database under the local MeloReel data directory.
 
 For development and tests, override the data directory with `MELOREEL_DATA_DIR` before starting the application.

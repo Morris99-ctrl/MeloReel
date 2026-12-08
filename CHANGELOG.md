@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Persist external SRT subtitle appearance preferences across player sessions and movies using the existing local SQLite settings table.
+- Automatically restore text size, placement, text and background colours, background opacity, outline and shadow; **Reset style** clears the saved choices.
+- Validate stored appearance values and safely fall back to defaults when settings are missing or malformed, without a schema migration.
 - Add adjustable external SRT subtitle text outlines with a configurable colour and 0 to 4 px thickness.
 - Add a separate text-only subtitle shadow strength control, and include both effects in Reset style.
 - Retain outline and shadow settings across external subtitle file changes during the player session; keep them disabled for embedded tracks.
