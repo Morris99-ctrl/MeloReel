@@ -137,3 +137,84 @@ def test_collection_membership_survives_movie_unavailability_and_rescan(tmp_path
         )] == ["Alpha"]
     finally:
         database.close()
+
+
+
+def test_collection_statistics_and_sorting_use_saved_membership_and_watch_data(
+    tmp_path: Path,
+) -> None:
+    from datetime import datetime
+
+    from sqlalchemy import select
+
+    from meloreel.database.models import Movie, MovieWatchSession
+
+    database, _library, service, _location_id, movies = _make_movies(tmp_path)
+    try:
+        weekend_id = service.create_collection("Weekend Picks")
+        classics_id = service.create_collection("Classics")
+        service.add_movie(weekend_id, movies["Alpha"])
+        service.add_movie(weekend_id, movies["Bravo"])
+        service.add_movie(classics_id, movies["Charlie"])
+
+        with database.session() as session:
+            alpha = session.get(Movie, movies["Alpha"])
+            bravo = session.get(Movie, movies["Bravo"])
+            charlie = session.get(Movie, movies["Charlie"])
+            assert alpha is not None and bravo is not None and charlie is not None
+            alpha.is_watched = True
+            bravo.last_position_seconds = 900.0
+            charlie.is_watched = True
+            session.add_all(
+                [
+                    MovieWatchSession(movie_id=alpha.id, watched_seconds=3600.0),
+                    MovieWatchSession(movie_id=bravo.id, watched_seconds=900.0),
+                    MovieWatchSession(movie_id=charlie.id, watched_seconds=1800.0),
+                ]
+            )
+            memberships = session.scalars(select(MovieCollectionItem)).all()
+            dates = {
+                movies["Alpha"]: datetime(2026, 1, 1),
+                movies["Bravo"]: datetime(2026, 1, 2),
+                movies["Charlie"]: datetime(2026, 1, 3),
+            }
+            for membership in memberships:
+                membership.added_at = dates[membership.movie_id]
+
+        info = {item.id: item for item in service.list_collections()}
+        weekend = info[weekend_id]
+        assert weekend.movie_count == 2
+        assert weekend.available_count == 2
+        assert weekend.watched_count == 1
+        assert weekend.in_progress_count == 1
+        assert weekend.not_started_count == 0
+        assert weekend.completion_percent == 50.0
+        assert weekend.session_count == 2
+        assert weekend.total_watched_seconds == 4500.0
+        assert weekend.last_added_at == datetime(2026, 1, 2)
+
+        classics = info[classics_id]
+        assert classics.movie_count == 1
+        assert classics.available_count == 1
+        assert classics.watched_count == 1
+        assert classics.in_progress_count == 0
+        assert classics.completion_percent == 100.0
+        assert classics.session_count == 1
+        assert classics.total_watched_seconds == 1800.0
+
+        assert [
+            item.name for item in service.list_collections(sort_by="largest")
+        ] == ["Weekend Picks", "Classics"]
+        assert [
+            item.name for item in service.list_collections(sort_by="most_watched")
+        ] == ["Weekend Picks", "Classics"]
+        assert [
+            item.name for item in service.list_collections(sort_by="completion")
+        ] == ["Classics", "Weekend Picks"]
+        assert [
+            item.name for item in service.list_collections(sort_by="recently_added")
+        ] == ["Classics", "Weekend Picks"]
+        with pytest.raises(ValueError, match="Unsupported collection sort"):
+            service.list_collections(sort_by="unknown")
+    finally:
+        database.close()

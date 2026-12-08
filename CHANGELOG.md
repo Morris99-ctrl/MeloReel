@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Show collection-level available, watched, in-progress and not-started counts, completion percentage, session totals and recorded watch time.
+- Sort collections by name, most recently added membership, size, recorded watch time or completion progress.
+- Make the collection manager show progress summaries and explain unavailable memberships.
+- Treat unique-constraint membership collisions as safe duplicate additions without changing collection order.
+- Add collection intelligence using existing movie, membership and watch-session records without another migration.
+
 - Add persistent Cinema collections with custom names and descriptions.
 - Add and remove movie memberships independently of watchlist and watched state.
 - Persist collection order with move-up and move-down controls, and support search within a selected collection.

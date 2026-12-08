@@ -44,6 +44,8 @@ The library scanner registers folders, extracts embedded metadata, normalises ex
 - [x] Durable watch sessions, viewing progress and crash recovery
 - [x] Local Cinema recommendations based on ratings, genres and watch history
 - [x] Custom Cinema collections with editable descriptions, ordered membership and in-collection search
+- [x] Collection completion, availability, watch-session and viewing-time summaries
+- [x] Collection sorting by name, recent additions, size, watch time and completion progress
 
 ## Requirements
 

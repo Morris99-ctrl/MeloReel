@@ -70,3 +70,12 @@ Use the **Collection** selector to browse all movies or a named collection. **Ma
 Collection order is persistent. Select **Collection order**, then use **Move up** and **Move down** to arrange titles. Search and the existing metadata filters work within the selected collection. A collection keeps its membership when a source file temporarily disappears; unavailable titles are hidden from playback browsing and reappear in their saved position after the file is indexed again.
 
 Collections are stored in the local `movie_collections` and `movie_collection_items` tables. Migration `0003_movie_collections` creates these tables without changing existing movie or watch-session records. Original media files are never moved, renamed, rewritten or deleted when collections are edited.
+
+
+## Collection progress and discovery
+
+Select a named collection to see its saved membership count, available titles, watched titles, movies in progress, titles not started, completion percentage, session count and recorded watch time. Completion is calculated from watched versus currently available titles, so temporarily unavailable files remain part of saved membership without depressing the progress percentage. Session and watch-time totals retain historical activity for collection members, including titles whose source files are currently unavailable.
+
+Use the collection sort control to order collections by name, most recently added membership, saved size, recorded watch time or completion. The collection manager shows the same progress summary for each list. Sorting changes only the browse order; it never changes saved movie order inside a collection. Duplicate membership attempts are idempotent and cannot create repeated movie entries.
+
+All collection summaries are calculated from the existing `movie_collections`, `movie_collection_items`, `movies` and `movie_watch_sessions` tables. No additional migration or online service is required.
