@@ -1,6 +1,6 @@
 # Windows distribution
 
-MeloReel's Windows distribution is built on Windows with Python 3.14 and PyInstaller. The build is an onedir application: the executable and its private runtime files are kept together. Do not move only `MeloReel.exe` out of its folder. The bundle includes the Qt WebEngine helper process and browser resources alongside the local navigation shell and Home dashboard HTML, CSS and JavaScript assets.
+MeloReel's Windows distribution is built on Windows with Python 3.14 and PyInstaller. The build is an onedir application: the executable and its private runtime files are kept together. Do not move only `MeloReel.exe` out of its folder. The bundle includes the Qt WebEngine helper process and browser resources alongside the local navigation shell, Home dashboard and Music Studio HTML, CSS and JavaScript assets.
 
 ## Build outputs
 
@@ -61,3 +61,8 @@ Qt Multimedia uses its bundled FFmpeg backend and libraries, but actual media pl
 The Windows installer and executable are not code-signed in this phase. Windows SmartScreen or antivirus software may therefore show an unfamiliar-app warning. Verify downloaded files against `SHA256SUMS.txt` and obtain packages from the project's GitHub release or Actions artifacts. Before public distribution, review and satisfy the applicable third-party notices and redistribution terms for Qt for Python and the other bundled libraries.
 
 The installer is generated with NSIS. Its source code, plug-ins and standard components use the licenses described by the NSIS project; the NSIS license permits commercial applications. See the [NSIS license](https://nsis.sourceforge.io/License) for the exact terms.
+
+
+## Music Studio audio
+
+The local Music Studio uses the Web Audio API bundled with Qt WebEngine for its built-in synthesizer and for temporary audition of a file selected by the user. Its local file input creates a browser object URL; it does not import, copy, rename or modify source media. The Studio EQ affects only its own audio graph. It does not replace the Qt Multimedia library player, change the persistent queue or add Studio auditions to library listening analytics. Studio, Music and Cinema playback are coordinated so that a newly started engine pauses the other active audio engines.

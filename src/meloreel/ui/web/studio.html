@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy"
+        content="default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self' qrc:; connect-src qrc:; media-src 'self' blob:; object-src 'none'; base-uri 'none';">
+  <meta name="color-scheme" content="dark">
+  <title>MeloReel Studio</title>
+  <link rel="stylesheet" href="studio.css">
+  <script src="qrc:///qtwebchannel/qwebchannel.js"></script>
+  <script src="studio.js" defer></script>
+</head>
+<body>
+  <main class="studio-chassis" id="studioDeck">
+    <header class="deck-header">
+      <div class="brand-badge">
+        <span class="screw-head" aria-hidden="true"></span>
+        <div>
+          <div class="model-tag"><strong>SONIC-04</strong> / MELOREEL STUDIO</div>
+          <div class="brand-subtitle">LOCAL AUDIO WORKSTATION</div>
+        </div>
+      </div>
+      <div class="status-pills">
+        <span class="pill"><span class="led-dot" id="dspLed" aria-hidden="true"></span><span id="sampleRatePill">DSP STANDBY</span></span>
+        <span class="pill" id="sourcePill">SOURCE: INTERNAL SYNTH</span>
+        <button class="music-link" id="musicLink" type="button">OPEN MUSIC LIBRARY <span aria-hidden="true">↗</span></button>
+      </div>
+    </header>
+
+    <section class="console-grid">
+      <aside class="platter-bay" aria-label="Turntable, equalizer and output meters">
+        <div class="platter-stage">
+          <div class="turntable-platter">
+            <div class="vinyl-record">
+              <div class="record-label"><span>MELO<br>REEL</span></div>
+            </div>
+          </div>
+          <div class="tonearm" id="tonearm" aria-hidden="true"></div>
+        </div>
+
+        <section class="eq-module" aria-labelledby="eqTitle">
+          <div class="module-heading">
+            <div><span class="module-kicker">INSERT EFFECT</span><h2 id="eqTitle">3-Band parametric EQ</h2></div>
+            <button class="eq-reset-btn" id="eqReset" type="button" title="Reset all EQ bands to zero decibels">FLAT 0 dB</button>
+          </div>
+          <div class="eq-bank">
+            <div class="knob-unit">
+              <div class="knob-dial" role="slider" tabindex="0" aria-label="Bass EQ at 100 hertz"
+                   aria-valuemin="-12" aria-valuemax="12" aria-valuenow="0" data-band="bass">
+                <div class="knob-collar"><div class="knob-cap"></div></div>
+              </div>
+              <span class="knob-readout" id="readoutBass">0.0 dB</span>
+              <span class="knob-label">LOW / 100 Hz</span>
+            </div>
+            <div class="knob-unit">
+              <div class="knob-dial" role="slider" tabindex="0" aria-label="Midrange EQ at 1 kilohertz"
+                   aria-valuemin="-12" aria-valuemax="12" aria-valuenow="0" data-band="mid">
+                <div class="knob-collar"><div class="knob-cap"></div></div>
+              </div>
+              <span class="knob-readout" id="readoutMid">0.0 dB</span>
+              <span class="knob-label">MID / 1 kHz</span>
+            </div>
+            <div class="knob-unit">
+              <div class="knob-dial" role="slider" tabindex="0" aria-label="Treble EQ at 10 kilohertz"
+                   aria-valuemin="-12" aria-valuemax="12" aria-valuenow="0" data-band="treble">
+                <div class="knob-collar"><div class="knob-cap"></div></div>
+              </div>
+              <span class="knob-readout" id="readoutTreble">0.0 dB</span>
+              <span class="knob-label">HIGH / 10 kHz</span>
+            </div>
+          </div>
+          <p class="module-note">Adjustable from −12 to +12 dB. Changes are applied to the live Studio signal.</p>
+        </section>
+
+        <section class="vu-housing" aria-label="Live stereo output meters">
+          <div class="vu-heading"><span>OUTPUT LEVEL</span><span>RMS / dBFS</span></div>
+          <div class="vu-row">
+            <span class="vu-channel">L</span>
+            <div class="vu-bar-track" id="vuLeft" aria-hidden="true"><span class="vu-seg"></span><span class="vu-seg"></span><span class="vu-seg"></span><span class="vu-seg"></span><span class="vu-seg"></span><span class="vu-seg"></span><span class="vu-seg"></span><span class="vu-seg"></span><span class="vu-seg"></span><span class="vu-seg"></span><span class="vu-seg"></span><span class="vu-seg"></span></div>
+            <span class="db-readout" id="dbLeft">−∞ dB</span>
+          </div>
+          <div class="vu-row">
+            <span class="vu-channel">R</span>
+            <div class="vu-bar-track" id="vuRight" aria-hidden="true"><span class="vu-seg"></span><span class="vu-seg"></span><span class="vu-seg"></span><span class="vu-seg"></span><span class="vu-seg"></span><span class="vu-seg"></span><span class="vu-seg"></span><span class="vu-seg"></span><span class="vu-seg"></span><span class="vu-seg"></span><span class="vu-seg"></span><span class="vu-seg"></span></div>
+            <span class="db-readout" id="dbRight">−∞ dB</span>
+          </div>
+        </section>
+        <div class="local-note"><span class="local-note-dot"></span> FILES STAY ON THIS DEVICE. STUDIO DOES NOT MODIFY SOURCE AUDIO.</div>
+      </aside>
+
+      <div class="deck-main">
+        <section class="now-playing-card" aria-live="polite">
+          <div class="track-headline">
+            <div class="track-copy">
+              <p class="kicker" id="trackKicker">CHANNEL 01 / ANALOG SYNTH ENGINE</p>
+              <h1 class="track-title" id="trackTitle">Nairobi Midnight Bus</h1>
+              <p class="track-subtitle" id="trackArtist">Sub-Surface Collective · Built-in Studio Synth</p>
+            </div>
+            <div class="timecode-box" id="timecode">00:00 / 01:36</div>
+          </div>
+
+          <div class="tape-scrubber">
+            <div class="tape-track" id="scrubber" role="slider" aria-label="Studio track position"
+                 aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-valuetext="0 percent"
+                 tabindex="0">
+              <div class="tape-fill"></div>
+              <div class="tape-thumb"></div>
+            </div>
+            <div class="ruler-ticks" aria-hidden="true">
+              <span id="tick0">00:00</span><span id="tick25">00:24</span>
+              <span id="tick50">00:48</span><span id="tick75">01:12</span>
+              <span id="tick100">01:36</span>
+            </div>
+          </div>
+
+          <div class="transport-bar">
+            <div class="hardware-keys">
+              <button class="hw-btn" type="button" id="prevBtn" aria-label="Previous synth patch">PREV</button>
+              <button class="hw-btn is-primary" type="button" id="playBtn" aria-pressed="false" disabled>PLAY</button>
+              <button class="hw-btn" type="button" id="nextBtn" aria-label="Next synth patch">NEXT</button>
+              <button class="hw-btn" type="button" id="loadFileBtn">LOAD AUDIO</button>
+              <input type="file" id="audioFileInput" accept="audio/*" hidden>
+            </div>
+            <span class="engine-tag">WEB AUDIO DSP / STEREO OUTPUT</span>
+          </div>
+          <p class="status-message" id="statusMessage" role="status">Choose a synth patch or load a local audio file to begin.</p>
+        </section>
+
+        <section class="patch-bay" aria-labelledby="patchTitle">
+          <div class="patch-header">
+            <div><span class="module-kicker">SYNTH SOURCE</span><h2 id="patchTitle">Patch bay</h2></div>
+            <span class="patch-count">04 BUILT-IN PATCHES</span>
+          </div>
+          <div class="channel-list">
+            <button class="channel-strip is-active" type="button" data-index="0">
+              <span class="ch-num">01</span>
+              <span class="ch-meta"><strong>Nairobi Midnight Bus</strong><span>Sub-Surface Collective · Deep sub and dub stabs</span></span>
+              <span class="ch-bpm">116 BPM</span><span class="ch-dur">01:36</span>
+            </button>
+            <button class="channel-strip" type="button" data-index="1">
+              <span class="ch-num">02</span>
+              <span class="ch-meta"><strong>Warm Tape Saturation</strong><span>Kibo &amp; The Modulars · Sawtooth pulse</span></span>
+              <span class="ch-bpm">124 BPM</span><span class="ch-dur">01:28</span>
+            </button>
+            <button class="channel-strip" type="button" data-index="2">
+              <span class="ch-num">03</span>
+              <span class="ch-meta"><strong>Rift Valley Rain</strong><span>Amani Quartet · Polyphonic pad and hats</span></span>
+              <span class="ch-bpm">96 BPM</span><span class="ch-dur">01:52</span>
+            </button>
+            <button class="channel-strip" type="button" data-index="3">
+              <span class="ch-num">04</span>
+              <span class="ch-meta"><strong>Copper Transformer Hum</strong><span>Karura Sound Lab · Square bass and crisp hats</span></span>
+              <span class="ch-bpm">110 BPM</span><span class="ch-dur">01:44</span>
+            </button>
+          </div>
+          <div class="patch-footer">
+            <span><span class="footer-led"></span> AUDIO ENGINE READY ON USER ACTION</span>
+            <span>LIBRARY QUEUE REMAINS SEPARATE</span>
+          </div>
+        </section>
+      </div>
+    </section>
+  </main>
+</body>
+</html>

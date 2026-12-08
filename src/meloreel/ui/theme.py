@@ -54,6 +54,7 @@ CINEMA_PALETTE: Final = ThemePalette(
 WORKSPACE_PALETTES: Final[dict[str, ThemePalette]] = {
     "home": BASE_PALETTE,
     "music": MUSIC_PALETTE,
+    "studio": MUSIC_PALETTE,
     "cinema": CINEMA_PALETTE,
     "analytics": BASE_PALETTE,
     "settings": BASE_PALETTE,

@@ -16,7 +16,7 @@ from PySide6.QtWidgets import QWidget
 
 logger = logging.getLogger("meloreel.ui.web_shell")
 
-NAVIGATION_PAGES = ("Home", "Music", "Cinema", "Analytics", "Settings")
+NAVIGATION_PAGES = ("Home", "Music", "Studio", "Cinema", "Analytics", "Settings")
 class HtmlNavigationBridge(QObject):
     """Expose only the small set of navigation actions needed by the web shell."""
 

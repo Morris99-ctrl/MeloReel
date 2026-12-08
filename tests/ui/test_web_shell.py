@@ -79,8 +79,11 @@ def test_html_navigation_panel_loads_bundled_local_assets(qtbot) -> None:
         timeout=5000,
     )
 
+    panel.request_navigation("Studio")
+    assert requested == ["Cinema", "Studio"]
+
     panel.request_navigation("Not a page")
-    assert requested == ["Cinema"]
+    assert requested == ["Cinema", "Studio"]
 
     panel.set_active_page("Music")
     panel.set_collapsed(True)

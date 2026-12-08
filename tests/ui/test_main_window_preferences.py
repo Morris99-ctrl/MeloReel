@@ -30,6 +30,24 @@ def test_main_window_restores_startup_page_and_default_volume(
 
 
 @pytest.mark.ui
+def test_main_window_can_restore_studio_as_startup_page(
+    qtbot, tmp_path: Path
+) -> None:
+    database_path = tmp_path / "meloreel.db"
+    database = Database.from_path(database_path)
+    database.initialize()
+    AppPreferencesService(database).save(AppPreferences(start_page="Studio"))
+    database.close()
+
+    window = MainWindow(database_path)
+    qtbot.addWidget(window)
+
+    assert window.page_stack.currentWidget() is window.studio_page
+    assert window.navigation_panel.active_page == "Studio"
+    assert window.property("activeWorkspace") == "studio"
+
+
+@pytest.mark.ui
 def test_saving_settings_updates_current_playback_volume(
     qtbot, tmp_path: Path
 ) -> None:

@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Add a local HTML Music Studio workspace with four Web Audio synth patches, three-band EQ, dynamics control, stereo RMS meters and local-file audition.
+- Keep Studio DSP separate from the Qt Multimedia library player; coordinate Music, Studio and Cinema audio focus, and release temporary local-file object URLs on replacement and shutdown.
+- Bundle Studio HTML, CSS and JavaScript assets and verify them during Windows packaging; no new Python dependencies or database migration are required.
 - Redesign the Home dashboard with a locally hosted HTML/CSS experience, five collection metrics, Continue Watching cards and media activity lists.
 - Feed dashboard presentation data from the existing read-only HomeDashboardService and route Home navigation, resume and replay actions through a restricted Qt WebChannel bridge.
 - Preserve current catalogue availability checks, Music queue playback, Cinema resume behaviour, local timestamps and offline-only operation.

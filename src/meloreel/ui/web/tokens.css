@@ -15,6 +15,14 @@
   --shell-font: "Segoe UI", "Arial", sans-serif;
 }
 
+:root[data-workspace="studio"] {
+  --shell-accent: #FF936F;
+  --shell-accent-hover: #FFB08F;
+  --shell-accent-soft: rgba(255, 104, 72, 0.14);
+  --shell-accent-line: rgba(255, 147, 111, 0.84);
+  --shell-glow: rgba(255, 104, 72, 0.18);
+}
+
 :root[data-workspace="cinema"] {
   --shell-accent: #E8A849;
   --shell-accent-hover: #F2C071;
