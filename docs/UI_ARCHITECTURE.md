@@ -2,6 +2,12 @@
 
 MeloReel uses a hybrid desktop interface. The application shell, Home dashboard and Music Studio are rendered with locally bundled HTML, CSS and JavaScript inside Qt WebEngine. The Music library, Cinema, Analytics and Settings workspaces remain native PySide6 widgets.
 
+## Velvet Vault visual system
+
+The shared design system uses obsidian and plum surfaces with workspace accents: coral for Music, amber for Studio, violet for Cinema and cyan for Analytics. The local token sheet is shared by the navigation shell, Home dashboard and Music Studio. Native PySide6 workspaces use the same semantic palette through the central Qt stylesheet. The persistent application header exposes the existing Command Center and displays the audio engine that currently owns playback; the indicator is driven by Music, Cinema and Studio playback state signals.
+
+Typography uses system fonts available on the host rather than remote font downloads. Reduced-motion preferences are respected by the bundled web surfaces. No CDN, remote fonts, remote images or web server is introduced.
+
 ## Local web assets
 
 The web assets live in `src/meloreel/ui/web/`:
@@ -32,4 +38,4 @@ The Windows package includes every local HTML, CSS and JavaScript asset plus the
 
 ## Workspace strategy
 
-The navigation shell, Home dashboard and Music Studio are local HTML surfaces. The Music library, Cinema, Analytics and Settings remain native PySide6 widgets, retaining their existing Python services and regression coverage.
+The navigation shell, Home dashboard and Music Studio are local HTML surfaces. The Music library, Cinema, Analytics and Settings remain native PySide6 widgets, retaining their existing Python services and regression coverage. The persistent top header is a native Qt component so the Command Center and audio ownership status remain connected to the authoritative Python playback controllers.

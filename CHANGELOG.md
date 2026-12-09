@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Refresh the shared Velvet Vault visual system with obsidian/plum surfaces and distinct coral Music, amber Studio, violet Cinema and cyan Analytics accents across native Qt and bundled web workspaces.
+- Add a persistent application header with a real Command Center action and live Music, Cinema, Studio or Idle audio-focus status driven by playback state signals.
+- Restyle the bundled navigation, Home dashboard and Music Studio using local CSS and system-font fallbacks; preserve offline operation, reduced-motion support, existing WebChannel boundaries and playback engines.
+
+
 - Add safe **Relocate Folder** actions to Music and Cinema for libraries moved to another drive or directory.
 - Remap indexed media paths by their relative location while retaining database IDs and all playlist, rating, collection, watch-history and analytics relationships.
 - Validate destination roots, reject overlapping libraries and path collisions, and mark unmatched media unavailable without moving or modifying source files.

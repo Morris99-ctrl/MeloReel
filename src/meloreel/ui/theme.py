@@ -25,40 +25,48 @@ class ThemePalette:
 
 
 BASE_PALETTE: Final = ThemePalette(
-    canvas="#0C0F14",
-    surface="#141922",
-    surface_raised="#1A2230",
-    border="rgba(255, 255, 255, 0.07)",
-    text="#F2F4F7",
-    text_muted="#9AA6B5",
-    accent="#63D6B0",
-    accent_hover="#83E6C4",
-    accent_soft="#19352F",
-    accent_text="#0C0F14",
+    canvas="#0B0A10", surface="#14121D", surface_raised="#1B1826",
+    border="rgba(255, 255, 255, 0.08)", text="#F4F3F8", text_muted="#A1A1AA",
+    accent="#FFB347", accent_hover="#FFC66E", accent_soft="#3A2A17",
+    accent_text="#160F08",
 )
 
-MUSIC_PALETTE: Final = BASE_PALETTE
+MUSIC_PALETTE: Final = ThemePalette(
+    canvas=BASE_PALETTE.canvas, surface=BASE_PALETTE.surface,
+    surface_raised=BASE_PALETTE.surface_raised, border=BASE_PALETTE.border,
+    text=BASE_PALETTE.text, text_muted=BASE_PALETTE.text_muted,
+    accent="#FF6B4A", accent_hover="#FF947D", accent_soft="#3A1D1A",
+    accent_text="#190D0A",
+)
+
+STUDIO_PALETTE: Final = ThemePalette(
+    canvas=BASE_PALETTE.canvas, surface=BASE_PALETTE.surface,
+    surface_raised=BASE_PALETTE.surface_raised, border=BASE_PALETTE.border,
+    text=BASE_PALETTE.text, text_muted=BASE_PALETTE.text_muted,
+    accent="#FFB347", accent_hover="#FFD080", accent_soft="#3A2A17",
+    accent_text="#160F08",
+)
+
 CINEMA_PALETTE: Final = ThemePalette(
-    canvas=BASE_PALETTE.canvas,
-    surface=BASE_PALETTE.surface,
-    surface_raised=BASE_PALETTE.surface_raised,
-    border=BASE_PALETTE.border,
-    text=BASE_PALETTE.text,
-    text_muted=BASE_PALETTE.text_muted,
-    accent="#E8A849",
-    accent_hover="#F2C071",
-    accent_soft="#382A18",
-    accent_text="#17120B",
+    canvas=BASE_PALETTE.canvas, surface=BASE_PALETTE.surface,
+    surface_raised=BASE_PALETTE.surface_raised, border=BASE_PALETTE.border,
+    text=BASE_PALETTE.text, text_muted=BASE_PALETTE.text_muted,
+    accent="#8B5CF6", accent_hover="#A78BFA", accent_soft="#281D45",
+    accent_text="#FFFFFF",
+)
+
+ANALYTICS_PALETTE: Final = ThemePalette(
+    canvas=BASE_PALETTE.canvas, surface=BASE_PALETTE.surface,
+    surface_raised=BASE_PALETTE.surface_raised, border=BASE_PALETTE.border,
+    text=BASE_PALETTE.text, text_muted=BASE_PALETTE.text_muted,
+    accent="#38BDF8", accent_hover="#7DD3FC", accent_soft="#133044",
+    accent_text="#07131B",
 )
 
 WORKSPACE_PALETTES: Final[dict[str, ThemePalette]] = {
-    "home": BASE_PALETTE,
-    "music": MUSIC_PALETTE,
-    "studio": MUSIC_PALETTE,
-    "cinema": CINEMA_PALETTE,
-    "analytics": BASE_PALETTE,
-    "settings": BASE_PALETTE,
-    "shell": BASE_PALETTE,
+    "home": BASE_PALETTE, "music": MUSIC_PALETTE, "studio": STUDIO_PALETTE,
+    "cinema": CINEMA_PALETTE, "analytics": ANALYTICS_PALETTE,
+    "settings": BASE_PALETTE, "shell": BASE_PALETTE,
 }
 
 
@@ -89,6 +97,35 @@ def build_application_stylesheet() -> str:
         QWidget#cinemaPage, QWidget#analyticsPage, QWidget#settingsPage {{
             background: {palette.canvas};
         }}
+        QFrame#topBar {{
+            background: #11101A;
+            border-bottom: 1px solid {palette.border};
+        }}
+        QLabel#brandMark {{
+            color: #FFFFFF;
+            background: qlineargradient(x1:0, y1:1, x2:1, y2:0,
+                stop:0 #FF6B4A, stop:0.52 #FFB347, stop:1 #8B5CF6);
+            border: 1px solid rgba(255,255,255,0.14);
+            border-radius: 11px;
+            font-size: 24px;
+            font-weight: 700;
+        }}
+        QLabel#topBarBrandName {{ color: #FFFFFF; font-size: 16px; font-weight: 750; }}
+        QLabel#topBarTagline {{ color: #858193; font-size: 8px; font-weight: 700; letter-spacing: 1px; }}
+        QPushButton#commandCenterButton {{
+            min-height: 36px; background: #1B1826; color: #C7C3D1;
+            border: 1px solid rgba(255,255,255,0.09); border-radius: 11px;
+            padding: 7px 14px; text-align: left; font-size: 10px;
+        }}
+        QPushButton#commandCenterButton:hover {{ background: #242033; border-color: #8B6BC7; color: #FFFFFF; }}
+        QFrame#audioFocusBadge {{ background: #191624; border: 1px solid rgba(255,255,255,0.09); border-radius: 15px; }}
+        QLabel#audioFocusCaption {{ color: #858193; font-size: 8px; font-weight: 700; letter-spacing: 0.8px; }}
+        QLabel#audioFocusOwnerLabel {{ color: #F4F3F8; font-size: 10px; font-weight: 700; }}
+        QLabel#audioFocusDot {{ color: #707080; font-size: 13px; }}
+        QLabel#audioFocusDot[owner="music"] {{ color: #FF6B4A; }}
+        QLabel#audioFocusDot[owner="studio"] {{ color: #FFB347; }}
+        QLabel#audioFocusDot[owner="cinema"] {{ color: #A78BFA; }}
+        QLabel#audioFocusDot[owner="idle"] {{ color: #707080; }}
         QScrollArea, QScrollArea > QWidget > QWidget {{
             background: transparent;
             border: none;
@@ -145,10 +182,11 @@ def build_application_stylesheet() -> str:
             font-size: 12px;
         }}
         QLabel#statusValue, QLabel#homeMetricValue,
-        QLabel#analyticsMetricValue, QLabel#volumeValueLabel {{
-            color: {palette.accent};
-            font-size: 20px;
-            font-weight: 700;
+        QLabel#volumeValueLabel {{
+            color: {palette.accent}; font-size: 20px; font-weight: 700;
+        }}
+        QLabel#analyticsMetricValue {{
+            color: {ANALYTICS_PALETTE.accent}; font-size: 20px; font-weight: 700;
         }}
         QLabel#homeSectionHeading {{
             color: #AAB5C3;
@@ -182,16 +220,16 @@ def build_application_stylesheet() -> str:
             border-radius: 7px;
             padding: 8px 11px;
             min-height: 18px;
-            selection-background-color: #314454;
+            selection-background-color: #4A3A55;
         }}
         QPushButton:hover, QComboBox:hover {{
-            background: #222D3B;
+            background: #2B2537;
             border-color: #526173;
         }}
         QPushButton:disabled, QComboBox:disabled {{
             color: #687383;
-            background: #171D26;
-            border-color: #242C37;
+            background: #171421;
+            border-color: #30283D;
         }}
         QLineEdit:focus, QComboBox:focus, QPushButton:focus,
         QSlider:focus {{
@@ -236,7 +274,7 @@ def build_application_stylesheet() -> str:
             font-size: 12px;
         }}
         QPushButton#navigationButton:hover {{
-            background: #202833;
+            background: #2B2537;
             color: #FFFFFF;
         }}
         QPushButton#navigationButton:checked {{
@@ -252,16 +290,16 @@ def build_application_stylesheet() -> str:
             letter-spacing: 0.8px;
         }}
         QTableWidget {{
-            background: #111720;
-            alternate-background-color: #151D27;
+            background: #12101A;
+            alternate-background-color: #1B1725;
             color: {palette.text};
             gridline-color: transparent;
             border: none;
-            selection-background-color: #233B3A;
+            selection-background-color: #342642;
             selection-color: #FFFFFF;
         }}
         QHeaderView::section {{
-            background: #1A222D;
+            background: #211B2A;
             color: #AEB7C4;
             padding: 8px;
             border: none;
@@ -273,7 +311,7 @@ def build_application_stylesheet() -> str:
             border-bottom: 1px solid rgba(255, 255, 255, 0.035);
         }}
         QTableWidget::item:hover {{
-            background: #1B2834;
+            background: #292336;
         }}
         QTabWidget#musicBrowseTabs::pane {{
             background: {palette.surface};
@@ -290,11 +328,11 @@ def build_application_stylesheet() -> str:
             border-top-right-radius: 6px;
         }}
         QTabBar::tab:selected {{
-            background: #1E2A32;
+            background: #29213B;
             color: {MUSIC_PALETTE.accent};
         }}
         QProgressBar {{
-            background: #202833;
+            background: #2B2537;
             border: 1px solid {palette.border};
             border-radius: 5px;
             color: #EAF0F5;
@@ -307,7 +345,7 @@ def build_application_stylesheet() -> str:
         }}
         QSlider::groove:horizontal {{
             height: 4px;
-            background: #35404E;
+            background: #40384E;
             border-radius: 2px;
         }}
         QSlider::sub-page:horizontal {{
@@ -321,11 +359,11 @@ def build_application_stylesheet() -> str:
             border-radius: 5px;
         }}
         QFrame#playbackBar {{
-            background: #111720;
+            background: #14121D;
             border-top: 1px solid {palette.border};
         }}
         QLabel#playerArtwork {{
-            background: #1B2731;
+            background: #242033;
             color: {MUSIC_PALETTE.accent};
             border-radius: 7px;
             font-size: 23px;
@@ -348,7 +386,7 @@ def build_application_stylesheet() -> str:
         }}
         QFrame#playbackBar QPushButton:hover {{
             color: #FFFFFF;
-            background: #28323E;
+            background: #30283D;
             border-radius: 6px;
         }}
         QFrame#playbackBar QPushButton:checked,
@@ -365,7 +403,7 @@ def build_application_stylesheet() -> str:
             background: {MUSIC_PALETTE.accent_hover};
         }}
         QLabel#moviePoster {{
-            background: #202A36;
+            background: #292338;
             color: #718096;
             border-radius: 7px;
             font-size: 32px;
@@ -380,7 +418,7 @@ def build_application_stylesheet() -> str:
             font-size: 11px;
         }}
         QLabel#movieResumeProgressLabel {{
-            color: #E9C58F;
+            color: {CINEMA_PALETTE.accent_hover};
             font-size: 11px;
         }}
         QFrame#cinemaVideoContainer {{
@@ -422,9 +460,9 @@ def build_application_stylesheet() -> str:
             border-top: 1px solid {palette.border};
         }}
         QToolTip {{
-            background: #1A2230;
+            background: #242033;
             color: #F2F4F7;
-            border: 1px solid #394454;
+            border: 1px solid #514660;
             padding: 5px 7px;
         }}
         QScrollBar:vertical {{
@@ -433,7 +471,7 @@ def build_application_stylesheet() -> str:
             margin: 2px;
         }}
         QScrollBar::handle:vertical {{
-            background: #35404E;
+            background: #40384E;
             border-radius: 4px;
             min-height: 24px;
         }}
@@ -476,12 +514,18 @@ def build_application_stylesheet() -> str:
             background: {CINEMA_PALETTE.accent_soft};
             border-left-color: {CINEMA_PALETTE.accent};
         }}
-        QMainWindow[activeWorkspace="music"] QPushButton#navigationButton:checked,
+        QMainWindow[activeWorkspace="music"] QPushButton#navigationButton:checked {{
+            background: {MUSIC_PALETTE.accent_soft}; border-left-color: {MUSIC_PALETTE.accent};
+        }}
+        QMainWindow[activeWorkspace="studio"] QPushButton#navigationButton:checked {{
+            background: {STUDIO_PALETTE.accent_soft}; border-left-color: {STUDIO_PALETTE.accent};
+        }}
+        QMainWindow[activeWorkspace="analytics"] QPushButton#navigationButton:checked {{
+            background: {ANALYTICS_PALETTE.accent_soft}; border-left-color: {ANALYTICS_PALETTE.accent};
+        }}
         QMainWindow[activeWorkspace="home"] QPushButton#navigationButton:checked,
-        QMainWindow[activeWorkspace="analytics"] QPushButton#navigationButton:checked,
         QMainWindow[activeWorkspace="settings"] QPushButton#navigationButton:checked {{
-            background: {MUSIC_PALETTE.accent_soft};
-            border-left-color: {MUSIC_PALETTE.accent};
+            background: {BASE_PALETTE.accent_soft}; border-left-color: {BASE_PALETTE.accent};
         }}
         QFrame#sidebar[collapsed="true"] QPushButton#navigationButton {{
             text-align: center;
@@ -500,7 +544,7 @@ def build_application_stylesheet() -> str:
             min-height: 22px;
         }}
         QPushButton#sidebarToggleButton:hover {{
-            background: #202833;
+            background: #2B2537;
             border-color: {palette.border};
         }}
         QDialog#commandPalette {{
@@ -509,13 +553,13 @@ def build_application_stylesheet() -> str:
             border-radius: 14px;
         }}
         QLabel#commandPaletteHeading {{
-            color: {MUSIC_PALETTE.accent};
+            color: {STUDIO_PALETTE.accent};
             font-size: 9px;
             font-weight: 700;
             letter-spacing: 1.4px;
         }}
         QLineEdit#commandPaletteSearch {{
-            background: #0F151D;
+            background: #0D0B13;
             border: 1px solid #354252;
             border-radius: 9px;
             padding: 13px 14px;
@@ -539,8 +583,8 @@ def build_application_stylesheet() -> str:
             background: #1A2632;
         }}
         QListWidget#commandPaletteResults::item:selected {{
-            background: #1D3433;
-            border-color: {MUSIC_PALETTE.accent};
+            background: #29213B;
+            border-color: {STUDIO_PALETTE.accent};
             color: #FFFFFF;
         }}
         QLabel#commandPaletteHint {{

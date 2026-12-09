@@ -47,6 +47,7 @@ class CinemaLibraryPage(QWidget):
     """Browse and manage a local movie catalogue."""
 
     playback_started = Signal()
+    audio_state_changed = Signal(str)
     status_message = Signal(str)
 
     def __init__(
@@ -1068,6 +1069,7 @@ class CinemaLibraryPage(QWidget):
         dialog = MoviePlayerDialog(self.database, movie, self)
         dialog.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose, True)
         dialog.playback_started.connect(self._pause_music_for_movie)
+        dialog.controller.playback_state_changed.connect(self.audio_state_changed)
         dialog.finished.connect(self._on_player_closed)
         self._player_dialog = dialog
         dialog.show()
@@ -1078,6 +1080,7 @@ class CinemaLibraryPage(QWidget):
 
     def _on_player_closed(self, _result: int = 0) -> None:
         self._player_dialog = None
+        self.audio_state_changed.emit("stopped")
         self._refresh_movies()
 
     def _toggle_watchlist(self) -> None:
