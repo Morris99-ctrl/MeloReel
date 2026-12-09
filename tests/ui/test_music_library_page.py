@@ -2,7 +2,7 @@ from pathlib import Path
 
 import pytest
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QPushButton, QTableWidgetItem
+from PySide6.QtWidgets import QPushButton, QTableWidgetItem, QToolButton
 
 from meloreel.database.connection import Database
 from meloreel.music.library import TrackListItem
@@ -42,6 +42,57 @@ def test_music_library_page_exposes_add_folder_and_scan_controls(qtbot, tmp_path
     assert not page.classify_genres_button.isEnabled()
     database.close()
 
+
+@pytest.mark.ui
+def test_music_workspace_uses_compact_contextual_command_menus(
+    qtbot, tmp_path: Path,
+) -> None:
+    database = Database.from_path(tmp_path / "meloreel.db")
+    database.initialize()
+    page = MusicLibraryPage(database, tmp_path / "artwork")
+    qtbot.addWidget(page)
+    page.show()
+
+    assert isinstance(page.library_tools_button, QToolButton)
+    assert isinstance(page.genre_ai_button, QToolButton)
+    assert [action.text() for action in page.library_tools_menu.actions()] == [
+        "Relocate Folder",
+        "Audit Library",
+        "Refresh Library",
+    ]
+    assert page.install_genre_model_action.text() == page.install_genre_model_button.text()
+    assert page.classify_missing_genres_action.text() == "Classify Missing Genres"
+    assert page.relocate_folder_button.isHidden()
+    assert page.audit_button.isHidden()
+    assert page.refresh_button.isHidden()
+    assert page.install_genre_model_button.isHidden()
+    assert page.classify_genres_button.isHidden()
+    assert page.add_to_queue_button.isVisible()
+    assert page.play_next_button.isVisible()
+    assert page.rename_playlist_button.isHidden()
+
+    page._sync_library_tools_menu()
+    page._sync_genre_ai_menu()
+    assert not page.relocate_folder_action.isEnabled()
+    assert not page.classify_missing_genres_action.isEnabled()
+
+    invoked = []
+    page.refresh_button.clicked.connect(lambda: invoked.append("refresh"))
+    page.refresh_library_action.trigger()
+    page.install_genre_model_button.clicked.connect(
+        lambda: invoked.append("genre-setup")
+    )
+    page.install_genre_model_action.trigger()
+    assert invoked == ["refresh", "genre-setup"]
+
+    page.browse_tabs.setCurrentIndex(page._playlist_tab_index)
+    assert page.rename_playlist_button.isVisible()
+    assert page.import_playlist_button.isVisible()
+    page.browse_tabs.setCurrentIndex(page._tracks_tab_index)
+    assert page.rename_playlist_button.isHidden()
+
+    page.shutdown()
+    database.close()
 
 
 @pytest.mark.ui
