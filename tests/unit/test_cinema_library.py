@@ -322,8 +322,7 @@ def test_relocate_movie_library_preserves_movie_and_watch_history(
     old_file.write_bytes(b"same movie bytes")
     new_root = tmp_path / "MoviesAfter"
     new_file = new_root / "Feature Films" / old_file.name
-    new_file.parent.mkdir(parents=True)
-    new_file.write_bytes(old_file.read_bytes())
+    old_root.rename(new_root)
 
     database, service = make_service(tmp_path)
     try:
@@ -363,7 +362,7 @@ def test_relocate_movie_library_preserves_movie_and_watch_history(
 
         scan = service.scan_location(location_id)
         assert scan.files_unchanged == 1
-        assert old_file.is_file()
+        assert not old_file.exists()
         assert new_file.is_file()
     finally:
         database.close()

@@ -245,8 +245,7 @@ def test_relocate_music_library_preserves_track_identity_and_reuses_metadata(
     old_file.write_bytes(b"same audio bytes")
     new_root = tmp_path / "MusicAfter"
     new_file = new_root / "Albums" / "After Hours" / old_file.name
-    new_file.parent.mkdir(parents=True)
-    new_file.write_bytes(old_file.read_bytes())
+    old_root.rename(new_root)
 
     extractor = FakeMetadataExtractor()
     database, service = _make_service(tmp_path, extractor)
@@ -282,7 +281,7 @@ def test_relocate_music_library_preserves_track_identity_and_reuses_metadata(
         scan = service.scan_location(location_id)
         assert scan.files_unchanged == 1
         assert len(extractor.calls) == 1
-        assert old_file.is_file()
+        assert not old_file.exists()
         assert new_file.is_file()
     finally:
         database.close()
@@ -339,3 +338,46 @@ def test_relocate_music_library_rejects_overlapping_destination(
     finally:
         database.close()
 
+def test_relocate_music_library_defers_changed_file_metadata_to_scan(
+    tmp_path: Path,
+) -> None:
+    old_root = tmp_path / "MusicBefore"
+    old_root.mkdir()
+    old_file = old_root / "track.mp3"
+    old_file.write_bytes(b"small")
+    new_root = tmp_path / "MusicAfter"
+
+    extractor = FakeMetadataExtractor()
+    database, service = _make_service(tmp_path, extractor)
+    try:
+        location_id = service.add_location(old_root)
+        service.scan_location(location_id)
+        with database.session() as session:
+            original = session.scalar(select(Track))
+            assert original is not None
+            original_id = original.id
+            original_size = original.file_size
+
+        old_root.rename(new_root)
+        new_file = new_root / old_file.name
+        new_file.write_bytes(b"larger replacement media")
+
+        result = service.relocate_location(location_id, new_root)
+
+        assert result.files_found == 1
+        assert result.files_size_changed == 1
+        with database.session() as session:
+            relocated = session.get(Track, original_id)
+            assert relocated is not None
+            assert relocated.file_size == original_size
+
+        scan = service.scan_location(location_id)
+        assert scan.files_updated == 1
+        with database.session() as session:
+            refreshed = session.get(Track, original_id)
+            assert refreshed is not None
+            assert refreshed.file_size == new_file.stat().st_size
+            assert refreshed.is_available is True
+        assert len(extractor.calls) == 2
+    finally:
+        database.close()
