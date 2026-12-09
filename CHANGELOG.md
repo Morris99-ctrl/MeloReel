@@ -7,6 +7,7 @@
 - Restyle the bundled navigation, Home dashboard and Music Studio using local CSS and system-font fallbacks; preserve offline operation, reduced-motion support, existing WebChannel boundaries and playback engines.
 - Consolidate Music library management and optional Genre AI commands into compact menus, keep core folder and playback actions visible, and place playlist management within the Playlist tab.
 - Preserve existing Music scanning, Genre AI workers, queue semantics, playlist persistence and browse-state preferences while reorganizing the workspace controls.
+- Delete the main window on accepted close so its navigation, Home and Studio WebEngine views/pages are destroyed before Qt releases the shared WebEngine profile; add a shutdown regression test.
 
 
 - Add safe **Relocate Folder** actions to Music and Cinema for libraries moved to another drive or directory.
