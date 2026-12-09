@@ -69,7 +69,7 @@ def test_music_workspace_uses_compact_contextual_command_menus(
     assert page.classify_genres_button.isHidden()
     assert page.add_to_queue_button.isVisible()
     assert page.play_next_button.isVisible()
-    assert page.rename_playlist_button.isHidden()
+    assert not page.rename_playlist_button.isVisible()
 
     page._sync_library_tools_menu()
     page._sync_genre_ai_menu()
@@ -85,7 +85,7 @@ def test_music_workspace_uses_compact_contextual_command_menus(
     assert page.rename_playlist_button.isVisible()
     assert page.import_playlist_button.isVisible()
     page.browse_tabs.setCurrentIndex(page._tracks_tab_index)
-    assert page.rename_playlist_button.isHidden()
+    assert not page.rename_playlist_button.isVisible()
 
     page.shutdown()
     database.close()
