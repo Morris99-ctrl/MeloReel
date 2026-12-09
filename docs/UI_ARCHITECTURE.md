@@ -26,6 +26,10 @@ The HTML documents use restrictive Content Security Policies. Qt WebEngine is co
 
 Python remains authoritative for application state, navigation, database access, media scanning, library playback, analytics, backups and system dialogs. The Home page reads through `HomeDashboardService`, serializes display values and catalogue IDs, and renders database values as text. Studio does not access the database or library paths. Its built-in synth and selected local file are processed by a separate Web Audio graph in Chromium.
 
+## WebEngine ownership and shutdown
+
+The navigation shell, Home dashboard and Music Studio each own a `QWebEngineView` and its default `QWebEnginePage`. These views are children of the main window. The main window uses `Qt.WA_DeleteOnClose` so an accepted application close destroys the owner and its child views/pages instead of leaving them alive until Python interpreter teardown. The close path first stops application timers and workers and requests Studio audio shutdown; Qt then destroys the owned WebEngine hierarchy. A UI regression test verifies that all three pages emit `destroyed` when the main window closes.
+
 ## Audio ownership
 
 The Music library continues to use the existing Qt Multimedia `PlaybackController`, persistent queue and listening analytics. Studio uses Web Audio for its four built-in synth patches and for temporary local-file audition. The two engines do not share a queue or pretend that Studio's EQ is inserted into Qt Multimedia playback.
