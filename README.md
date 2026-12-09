@@ -2,7 +2,7 @@
 
 **Your entertainment. Your collection. Your universe.**
 
-MeloReel is an offline-first Windows desktop application for managing a personal music and movie collection. The current release (0.6.0) adds a local cinema library and video player alongside the music library, playback engine and optional offline AI genre classification. You can play tracks from the library, control playback from a persistent bottom player, seek, adjust volume, use shuffle and repeat modes, inspect the playback queue, and create, populate, play and delete local playlists. Playlist membership and ordering are stored in SQLite. The application remains offline-first and does not edit, rename, move or delete original media files.
+MeloReel is an offline-first Windows desktop application for managing a personal music and movie collection. The current release (0.6.0) includes a local cinema library and video player, the music library and playback engine, an independent Web Audio Studio for synth and local-file audition, and optional offline AI genre classification. You can play tracks from the library, control playback from a persistent bottom player, seek, adjust volume, use shuffle and repeat modes, inspect the playback queue, and create, populate, play and delete local playlists. Playlist membership and ordering are stored in SQLite. The application remains offline-first and does not edit, rename, move or delete original media files.
 
 The library scanner registers folders, extracts embedded metadata, normalises existing genre tags, caches embedded cover art and builds a searchable local catalogue. It detects the actual media container from file signatures, not only from filename extensions. It reads MPEG-4 `mdhd`/`mvhd` duration values for AAC/MP4 audio (including DASH-style files that may have a misleading `.mp3` extension), counts MPEG audio frames for MP1/MP2/MP3, and uses a conservative `Artist - Title` filename fallback when embedded artist/title tags are absent.
 
@@ -12,6 +12,7 @@ The library scanner registers folders, extracts embedded metadata, normalises ex
 - [x] PySide6 desktop application shell with a locally bundled HTML/CSS navigation interface
 - [x] Persisted startup-section and default music-volume preferences
 - [x] HTML Home dashboard with collection totals, recent additions, listening activity and movie resume actions
+- [x] Local Web Audio Studio with four synth patches, three-band EQ, stereo metering and temporary local-file audition
 - [x] Local SQLite database and application logging
 - [x] Verified manual and automatic database backups with restore safeguards
 - [x] Automated unit and UI tests

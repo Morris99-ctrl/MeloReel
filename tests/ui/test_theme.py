@@ -30,8 +30,9 @@ def test_application_theme_uses_velvet_vault_tokens(qtbot) -> None:
     assert "#E8A849" in stylesheet
 
 
-def test_workspace_palettes_keep_music_and_cinema_accents_distinct() -> None:
+def test_workspace_palettes_keep_music_studio_and_cinema_accents_distinct() -> None:
     assert palette_for_workspace("music") == MUSIC_PALETTE
+    assert palette_for_workspace("studio") == MUSIC_PALETTE
     assert palette_for_workspace("cinema") == CINEMA_PALETTE
     assert MUSIC_PALETTE.accent == "#63D6B0"
     assert CINEMA_PALETTE.accent == "#E8A849"

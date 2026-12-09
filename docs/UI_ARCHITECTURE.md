@@ -1,31 +1,35 @@
 # MeloReel interface architecture
 
-MeloReel uses a hybrid desktop interface. The application shell and navigation are rendered with locally bundled HTML, CSS and JavaScript inside Qt WebEngine. The existing Music, Cinema, Analytics and Settings workspaces remain native PySide6 widgets while they are migrated in later interface phases.
+MeloReel uses a hybrid desktop interface. The application shell, Home dashboard and Music Studio are rendered with locally bundled HTML, CSS and JavaScript inside Qt WebEngine. The Music library, Cinema, Analytics and Settings workspaces remain native PySide6 widgets.
 
-## Local web shell
+## Local web assets
 
-The shell assets live in `src/meloreel/ui/web/`:
+The web assets live in `src/meloreel/ui/web/`:
 
-- `shell.html` provides the semantic navigation structure.
-- `tokens.css` defines the shared visual tokens and workspace accent colours.
-- `shell.css` defines navigation layout, active states, hover feedback, collapsed navigation and reduced-motion handling.
-- `shell.js` handles navigation state and sends workspace requests through Qt WebChannel.
-- `home.html`, `home.css` and `home.js` render the Home dashboard, metrics, Continue Watching, recent media and listening activity.
+- `shell.html`, `shell.css`, `shell.js` and `tokens.css` provide the semantic navigation structure, shared design tokens, workspace accents and sidebar interactions.
+- `home.html`, `home.css` and `home.js` render the Home dashboard, collection metrics, Continue Watching, recent media and listening activity.
+- `studio.html`, `studio.css` and `studio.js` render the independent Web Audio Studio console, built-in synthesizer patches, three-band EQ, local-file audition and stereo output meters.
 
-The web assets are loaded from the application installation. The shell does not use a web server, CDN, remote font, remote image, analytics script or internet connection.
+The assets load directly from the application installation. They do not use a web server, CDN, remote fonts, remote images, analytics scripts or internet connection.
 
 ## Python bridge and navigation safety
 
-`HtmlNavigationBridge` exposes only three operations: navigate to one of the five supported application pages, toggle the sidebar, and open the existing Command Center. The Python bridge validates page names before emitting navigation requests. The Home dashboard uses a separate `HomeDashboardBridge` for validated workspace navigation, refreshing the read-only dashboard snapshot, and requesting resume, play or open actions using positive catalogue IDs. Neither bridge exposes arbitrary Python evaluation, database access, filesystem access or general-purpose method dispatch to JavaScript.
+The navigation shell exposes only validated page navigation, sidebar toggling and the existing Command Center. Its bridge accepts the six known application pages. The Home dashboard uses a separate bridge for validated workspace navigation and catalogue actions using positive local database IDs. Studio has a separate narrow bridge for validated navigation and audio-focus notifications. None of these bridges exposes arbitrary Python evaluation, database access, filesystem access or general-purpose method dispatch to JavaScript.
 
-The HTML document uses a restrictive Content Security Policy. Qt WebEngine is configured to prevent local content from requesting remote resources and to disallow JavaScript-created windows.
+The HTML documents use restrictive Content Security Policies. Qt WebEngine is configured to prevent local content from requesting remote resources and to disallow JavaScript-created windows. Studio additionally permits `blob:` only as a media source so the browser can audition a file the user explicitly selects through its local file picker.
 
-Python remains authoritative for application state, navigation, database access, media scanning, playback, analytics, backups and system dialogs. The Home page reads data through `HomeDashboardService`, serializes only display values and catalogue IDs, and creates DOM nodes using text content rather than interpolating database values as HTML. Resume and media actions still flow through the existing MainWindow and Music or Cinema services.
+Python remains authoritative for application state, navigation, database access, media scanning, library playback, analytics, backups and system dialogs. The Home page reads through `HomeDashboardService`, serializes display values and catalogue IDs, and renders database values as text. Studio does not access the database or library paths. Its built-in synth and selected local file are processed by a separate Web Audio graph in Chromium.
+
+## Audio ownership
+
+The Music library continues to use the existing Qt Multimedia `PlaybackController`, persistent queue and listening analytics. Studio uses Web Audio for its four built-in synth patches and for temporary local-file audition. The two engines do not share a queue or pretend that Studio's EQ is inserted into Qt Multimedia playback.
+
+When Studio starts, MainWindow pauses an actively playing Music track while preserving its playhead, and pauses Cinema playback. When Music or Cinema starts, Studio is paused. Navigating away from Studio also pauses its audio. Studio file selections remain temporary browser object URLs, are released when replaced or when the Studio page shuts down, and are never copied, imported into the library, modified or recorded in listening analytics.
 
 ## Distribution
 
-The Windows package includes the HTML, CSS and JavaScript assets plus the Qt WebEngine helper process and resource files. The package build checks those files before creating the installer and portable archive. The application continues to use the same local SQLite database and user-data directories.
+The Windows package includes every local HTML, CSS and JavaScript asset plus the Qt WebEngine helper process and browser resources. The package build checks the Studio assets as well as the navigation and Home assets before creating the installer and portable archive. Studio uses the browser's bundled Web Audio API and requires no added Python package or database migration.
 
-## Workspace migration strategy
+## Workspace strategy
 
-The navigation shell and Home dashboard are HTML surfaces. Music, Cinema, Analytics and Settings remain native PySide6 widgets at this stage. Later phases can migrate those workspaces individually, keeping Python services and regression coverage behind each workspace.
+The navigation shell, Home dashboard and Music Studio are local HTML surfaces. The Music library, Cinema, Analytics and Settings remain native PySide6 widgets, retaining their existing Python services and regression coverage.

@@ -104,3 +104,91 @@ def test_home_resume_request_uses_existing_cinema_resume_flow(
     window.home_page.resume_movie_requested.emit(42)
 
     assert calls == [(42, True)]
+
+
+
+@pytest.mark.ui
+def test_studio_workspace_is_registered_after_existing_pages(
+    qtbot, tmp_path: Path
+) -> None:
+    window = MainWindow(tmp_path / "meloreel.db")
+    qtbot.addWidget(window)
+
+    assert window.studio_page is not None
+    assert window.page_stack.indexOf(window.studio_page) == 5
+
+    window.navigation_panel.request_navigation("Studio")
+
+    assert window.page_stack.currentWidget() is window.studio_page
+    assert window.navigation_panel.active_page == "Studio"
+    assert window.property("activeWorkspace") == "studio"
+
+
+@pytest.mark.ui
+def test_studio_audio_focus_preserves_unloaded_music_resume_checkpoint(
+    qtbot, tmp_path: Path, monkeypatch
+) -> None:
+    window = MainWindow(tmp_path / "meloreel.db")
+    qtbot.addWidget(window)
+    controller = window.playback_controller
+    controller.set_resume_position_ms(42_000)
+    cinema_pauses: list[bool] = []
+    monkeypatch.setattr(
+        window.cinema_page,
+        "pause_active_movie",
+        lambda: cinema_pauses.append(True),
+    )
+
+    # A restored queue may have a saved position but no loaded QMediaPlayer
+    # source. Starting Studio must not replace that checkpoint with position 0.
+    window.studio_page.playback_started.emit()
+
+    assert controller.resume_position_ms == 42_000
+    assert cinema_pauses == [True]
+
+
+@pytest.mark.ui
+def test_music_playback_takes_audio_focus_from_studio_and_cinema(
+    qtbot, tmp_path: Path, monkeypatch
+) -> None:
+    window = MainWindow(tmp_path / "meloreel.db")
+    qtbot.addWidget(window)
+    studio_pauses: list[bool] = []
+    cinema_pauses: list[bool] = []
+    monkeypatch.setattr(window.studio_page, "pause", lambda: studio_pauses.append(True))
+    monkeypatch.setattr(
+        window.cinema_page,
+        "pause_active_movie",
+        lambda: cinema_pauses.append(True),
+    )
+
+    window._on_music_playback_state_changed("paused")
+    assert studio_pauses == []
+    assert cinema_pauses == []
+
+    window._on_music_playback_state_changed("playing")
+    assert studio_pauses == [True]
+    assert cinema_pauses == [True]
+
+
+@pytest.mark.ui
+def test_navigating_away_from_studio_pauses_its_audio(
+    qtbot, tmp_path: Path, monkeypatch
+) -> None:
+    window = MainWindow(tmp_path / "meloreel.db")
+    qtbot.addWidget(window)
+    calls: list[bool] = []
+    monkeypatch.setattr(window.studio_page, "pause", lambda: calls.append(True))
+
+    focus_requests: list[bool] = []
+    monkeypatch.setattr(
+        window,
+        "_pause_music_for_studio",
+        lambda: focus_requests.append(True),
+    )
+    window.navigation_panel.request_navigation("Studio")
+    assert calls == []
+    assert focus_requests == [True]
+
+    window.navigation_panel.request_navigation("Music")
+    assert calls == [True]

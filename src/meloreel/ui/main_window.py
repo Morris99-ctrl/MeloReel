@@ -7,6 +7,7 @@ from pathlib import Path
 
 from PySide6.QtCore import Qt, QTimer
 from PySide6.QtGui import QKeySequence, QShortcut
+from PySide6.QtMultimedia import QMediaPlayer
 from PySide6.QtWidgets import (
     QHBoxLayout,
     QMainWindow,
@@ -33,6 +34,7 @@ from meloreel.ui.cinema.page import CinemaLibraryPage
 from meloreel.ui.music.library_page import MusicLibraryPage
 from meloreel.ui.music.player_bar import PlaybackBar
 from meloreel.ui.settings.page import SettingsPage
+from meloreel.ui.studio.page import MusicStudioPage
 
 logger = logging.getLogger("meloreel.ui.main_window")
 
@@ -46,6 +48,7 @@ class MainWindow(QMainWindow):
         ("Cinema", "Browse, play and manage your movie collection."),
         ("Analytics", "Explore your listening history and personal favourites."),
         ("Settings", "Configure preferences and database backups."),
+        ("Studio", "Shape sounds with built-in synths and local audio DSP."),
     )
 
     def __init__(
@@ -79,6 +82,7 @@ class MainWindow(QMainWindow):
         self.analytics_page: AnalyticsPage | None = None
         self.cinema_page: CinemaLibraryPage | None = None
         self.settings_page: SettingsPage | None = None
+        self.studio_page: MusicStudioPage | None = None
         self.navigation_panel: HtmlNavigationPanel | None = None
         self.sidebar_collapsed = False
         self._navigation_shortcuts: list[QShortcut] = []
@@ -232,6 +236,7 @@ class MainWindow(QMainWindow):
             ("open_cinema", "Cinema", "Open the Cinema library", "movies films video"),
             ("open_analytics", "Analytics", "Open listening and viewing insights", "stats history"),
             ("open_settings", "Settings", "Open application preferences", "preferences configuration"),
+            ("open_studio", "Studio", "Open the local audio studio", "audio synth equalizer dsp"),
         ):
             commands.append(
                 PaletteEntry(
@@ -360,7 +365,7 @@ class MainWindow(QMainWindow):
 
     def _run_palette_action(self, action: str | None) -> None:
         if action in {
-            "open_home", "open_music", "open_cinema", "open_analytics", "open_settings"
+            "open_home", "open_music", "open_cinema", "open_analytics", "open_settings", "open_studio"
         }:
             page = {
                 "open_home": "Home",
@@ -368,6 +373,7 @@ class MainWindow(QMainWindow):
                 "open_cinema": "Cinema",
                 "open_analytics": "Analytics",
                 "open_settings": "Settings",
+                "open_studio": "Studio",
             }[action]
             self._show_page(page)
             self.show_toast(f"Opened {page}")
@@ -628,12 +634,20 @@ class MainWindow(QMainWindow):
 
             if name == "Cinema":
                 self.cinema_page = CinemaLibraryPage(self.database, self.artwork_directory, self)
-                self.cinema_page.playback_started.connect(self.playback_controller.pause)
+                self.cinema_page.playback_started.connect(self._pause_music_for_cinema)
+                self.cinema_page.playback_started.connect(self._pause_studio_for_cinema)
                 self.cinema_page.status_message.connect(self.show_toast)
                 self.playback_controller.playback_state_changed.connect(
                     self._on_music_playback_state_changed
                 )
                 self.page_stack.addWidget(self.cinema_page)
+                continue
+
+            if name == "Studio":
+                self.studio_page = MusicStudioPage(self)
+                self.studio_page.navigate_requested.connect(self._show_page)
+                self.studio_page.playback_started.connect(self._pause_music_for_studio)
+                self.page_stack.addWidget(self.studio_page)
                 continue
 
             if name == "Analytics":
@@ -674,12 +688,16 @@ class MainWindow(QMainWindow):
                 continue
 
     def _show_page(self, page_name: str) -> None:
+        if page_name == "Studio":
+            self._pause_music_for_studio()
+        elif self.studio_page is not None:
+            self.studio_page.pause()
         page_index = next(
             index for index, (name, _description) in enumerate(self.NAVIGATION_ITEMS)
             if name == page_name
         )
         self.page_stack.setCurrentIndex(page_index)
-        active_workspace = {"Music": "music", "Cinema": "cinema", "Analytics": "analytics", "Settings": "settings"}.get(page_name, "home")
+        active_workspace = {"Music": "music", "Studio": "studio", "Cinema": "cinema", "Analytics": "analytics", "Settings": "settings"}.get(page_name, "home")
         self.setProperty("activeWorkspace", active_workspace)
         self.style().unpolish(self)
         self.style().polish(self)
@@ -764,9 +782,39 @@ class MainWindow(QMainWindow):
             )
         self.close()
 
-    def _on_music_playback_state_changed(self, state: str) -> None:
-        if state == "playing" and self.cinema_page is not None:
+    def _pause_music_for_cinema(self) -> None:
+        """Pause Music only when its media engine is actually playing."""
+
+        if (
+            self.playback_controller.player.playbackState()
+            == QMediaPlayer.PlaybackState.PlayingState
+        ):
+            self.playback_controller.pause()
+
+    def _pause_studio_for_cinema(self) -> None:
+        """Pause the independent Studio engine when Cinema takes audio focus."""
+
+        if self.studio_page is not None:
+            self.studio_page.pause()
+
+    def _pause_music_for_studio(self) -> None:
+        """Give Studio audio focus without losing the Music playhead."""
+
+        if (
+            self.playback_controller.player.playbackState()
+            == QMediaPlayer.PlaybackState.PlayingState
+        ):
+            self.playback_controller.pause()
+        if self.cinema_page is not None:
             self.cinema_page.pause_active_movie()
+
+    def _on_music_playback_state_changed(self, state: str) -> None:
+        if state != "playing":
+            return
+        if self.cinema_page is not None:
+            self.cinema_page.pause_active_movie()
+        if self.studio_page is not None:
+            self.studio_page.pause()
 
     def resizeEvent(self, event) -> None:  # noqa: N802 - Qt virtual method name
         super().resizeEvent(event)
@@ -780,6 +828,8 @@ class MainWindow(QMainWindow):
         self._automatic_backup_timer.stop()
         if not self._database_restore_attempted:
             self._persist_playback_queue_state()
+        if self.studio_page is not None:
+            self.studio_page.shutdown()
         if self.cinema_page is not None:
             if self._database_restore_attempted:
                 self.cinema_page.thread_pool.waitForDone()

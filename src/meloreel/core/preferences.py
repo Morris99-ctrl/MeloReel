@@ -10,7 +10,7 @@ from meloreel.database.connection import Database
 from meloreel.database.models.app_setting import AppSetting
 
 
-START_PAGES = ("Home", "Music", "Cinema", "Analytics")
+START_PAGES = ("Home", "Music", "Cinema", "Analytics", "Studio")
 DEFAULT_START_PAGE = "Home"
 DEFAULT_VOLUME_PERCENT = 70
 

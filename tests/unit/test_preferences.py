@@ -26,6 +26,16 @@ def test_load_returns_defaults_for_new_database(tmp_path: Path) -> None:
         database.close()
 
 
+def test_studio_is_a_supported_startup_page(tmp_path: Path) -> None:
+    database, service = make_service(tmp_path / "meloreel.db")
+    expected = AppPreferences(start_page="Studio", default_volume_percent=64)
+    try:
+        assert service.save(expected) == expected
+        assert service.load() == expected
+    finally:
+        database.close()
+
+
 def test_save_and_load_round_trip(tmp_path: Path) -> None:
     database, service = make_service(tmp_path / "meloreel.db")
     expected = AppPreferences(start_page="Music", default_volume_percent=42)

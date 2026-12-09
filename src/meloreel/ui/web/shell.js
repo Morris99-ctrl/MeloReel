@@ -4,6 +4,7 @@
   const workspaceByPage = {
     Home: "home",
     Music: "music",
+    Studio: "studio",
     Cinema: "cinema",
     Analytics: "analytics",
     Settings: "settings"

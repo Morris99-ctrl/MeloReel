@@ -21,7 +21,7 @@ from meloreel.database.connection import Database
 
 logger = logging.getLogger("meloreel.ui.home.page")
 
-_HOME_NAVIGATION_PAGES = frozenset({"Music", "Cinema", "Analytics", "Settings"})
+_HOME_NAVIGATION_PAGES = frozenset({"Music", "Studio", "Cinema", "Analytics", "Settings"})
 
 
 class HomeDashboardBridge(QObject):
