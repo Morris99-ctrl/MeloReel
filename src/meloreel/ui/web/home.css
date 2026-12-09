@@ -1102,3 +1102,13 @@ button:focus-visible, [role="button"]:focus-visible {
   .continue-card, .hero-primary, .hero-secondary, .refresh-button { transition: none; }
   .continue-card:hover, .hero-primary:hover, .hero-secondary:hover { transform: none; }
 }
+
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    scroll-behavior: auto !important;
+    transition-duration: 0.01ms !important;
+  }
+}
