@@ -37,6 +37,7 @@ The library scanner registers folders, extracts embedded metadata, normalises ex
 - [x] Qt 64-bit playback position/duration signal compatibility
 - [x] Playback-aware listening analytics and monthly reports
 - [x] Optional offline ML genre classification for tracks without embedded genre tags
+- [x] Contextual Music library command menus with playlist actions kept inside the Playlist tab
 - [x] Movie-folder registration and background scanning
 - [x] Filename and local Kodi-style NFO metadata extraction
 - [x] Local poster discovery and content-addressed artwork caching
@@ -117,6 +118,8 @@ Open **Home** for available track, artist, album, movie and playlist counts, reg
 6. Select one or more tracks and choose **Play Selected**, or double-click a track. MeloReel plays forward through the visible library queue. Use **Add to Queue** to append selected tracks without interrupting playback, or **Play Next** to insert them immediately after the current track.
 7. Use the bottom player to pause/resume, skip, seek, adjust volume, shuffle and change repeat mode. Open **Queue** to move tracks up or down, remove individual items, clear the queue or start playback from a selected position. Removing the current track advances to the next queued track when possible.
 8. Create a playlist, select tracks, choose **Add Selected**, then use **Play Playlist**. Deleting a playlist does not delete audio files.
+
+Library maintenance commands are grouped under **Library Tools**. Optional local genre-model setup and classification are under **Genre AI**. Playlist editing and import/export/backup actions are available inside the **Playlist** tab, keeping the main Music browsing controls focused on the selected library and playback.
 
 The scanner and playback engine do not move, rename, rewrite or delete source audio files. It stores a path and extracted metadata in SQLite. Unchanged files are skipped on later scans by comparing file size, modification timestamp and metadata-pipeline version. When extraction logic changes, the next scan automatically re-indexes old records once without requiring deletion of the database. Files that disappear from a successfully scanned folder are marked unavailable rather than deleted from the database.
 

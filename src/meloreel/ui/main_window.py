@@ -61,6 +61,9 @@ class MainWindow(QMainWindow):
         artwork_directory: Path | None = None,
     ) -> None:
         super().__init__()
+        # Release the owned WebEngine views and pages as part of the accepted
+        # close event, before Qt starts tearing down the shared WebEngine profile.
+        self.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose, True)
         self.database_path = database_path
         self.database = database or Database.from_path(database_path)
         self._owns_database = database is None

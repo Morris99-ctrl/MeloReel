@@ -8,13 +8,16 @@ The Velvet Vault interface uses a deep obsidian canvas, restrained elevated surf
 
 | Token | Value | Use |
 | --- | --- | --- |
-| Canvas | `#0C0F14` | Main application and workspace background |
-| Surface | `#141922` | Cards, panels and raised content |
-| Music accent | `#63D6B0` | Music workspace and persistent music player |
-| Cinema accent | `#E8A849` | Cinema workspace and movie actions |
-| Primary text | `#F2F4F7` | Main labels and content |
-| Muted text | `#9AA6B5` | Supporting information |
-| Hairline border | `rgba(255, 255, 255, 0.07)` | Quiet panel separation |
+| Canvas | `#0B0A10` | Main application and workspace background |
+| Surface | `#14121D` | Cards and panels |
+| Raised surface | `#1B1826` | Inputs, raised controls and selected surfaces |
+| Music accent | `#FF6B4A` | Music workspace and persistent music player |
+| Studio accent | `#FFB347` | Web Audio Studio controls |
+| Cinema accent | `#8B5CF6` | Cinema workspace and movie actions |
+| Analytics accent | `#38BDF8` | Analytics metrics and highlights |
+| Primary text | `#F4F3F8` | Main labels and content |
+| Muted text | `#A1A1AA` | Supporting information |
+| Hairline border | `rgba(255, 255, 255, 0.08)` | Quiet panel separation |
 
 ## Implementation
 
@@ -27,6 +30,12 @@ The Velvet Vault interface uses a deep obsidian canvas, restrained elevated surf
 - Ctrl+K opens the global Command Center. Its search uses the local SQLite catalogue for tracks, artists, albums, movies, manual and smart playlists, and Cinema collections. No remote lookup or duplicate search index is created.
 - Command Center actions navigate between workspaces, start scans through the existing page workers, and resume an existing local playback session. The previous direct Music search remains available as the Search Music command.
 - `ToastNotification` provides short-lived shell feedback for queue restoration and media scans while detailed progress remains on the relevant workspace page.
+
+## Music library command hierarchy
+
+The Music workspace keeps its native Qt library and playback services. Its primary row exposes folder registration and the selected-folder scan. Secondary library operations (relocation, read-only audit and refresh) are grouped under **Library Tools**. Optional local Genre AI setup and classification are grouped under **Genre AI**, with menu availability mirroring worker and model state.
+
+Track playback and queue insertion remain together in the main playback row. Playlist editing and playlist-file operations are placed inside the Playlist tab so they are only shown in the context where they apply. These controls continue to call the existing Music page actions and services; the menus do not introduce another playback or persistence path.
 
 ## Rules for subsequent UI work
 
