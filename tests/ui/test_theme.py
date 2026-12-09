@@ -91,6 +91,15 @@ def test_stylesheet_builder_is_stable_and_workspace_aware() -> None:
     assert 'QMainWindow[activeWorkspace="cinema"]' in stylesheet
 
 
+def test_toolbutton_and_menu_controls_use_velvet_vault_styles() -> None:
+    stylesheet = build_application_stylesheet()
+
+    assert "QPushButton, QToolButton, QComboBox, QLineEdit" in stylesheet
+    assert "QToolButton:hover" in stylesheet
+    assert "QMenu::item:selected" in stylesheet
+    assert "background: #1B1826" in stylesheet
+
+
 @pytest.mark.ui
 def test_main_window_switches_workspace_accent_without_retheming_player(qtbot, tmp_path) -> None:
     window = MainWindow(tmp_path / "velvet-vault.db")
