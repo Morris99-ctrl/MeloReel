@@ -462,3 +462,28 @@ def test_relocate_movie_folder_updates_the_registered_root(
         page.shutdown()
         database.close()
 
+@pytest.mark.ui
+def test_cinema_relocate_action_enables_when_a_specific_library_is_selected(
+    qtbot, tmp_path: Path,
+) -> None:
+    database = Database.from_path(tmp_path / "meloreel.db")
+    database.initialize()
+    root = tmp_path / "Movies"
+    root.mkdir()
+    page = CinemaLibraryPage(database, tmp_path / "artwork")
+    qtbot.addWidget(page)
+    location_id = page.service.add_location(root)
+    page._refresh_locations()
+
+    try:
+        assert page.location_combo.currentData() is None
+        assert page.relocate_folder_button.isEnabled() is False
+
+        page.location_combo.setCurrentIndex(page.location_combo.findData(location_id))
+
+        assert page.location_combo.currentData() == location_id
+        assert page.relocate_folder_button.isEnabled() is True
+    finally:
+        page.shutdown()
+        database.close()
+
