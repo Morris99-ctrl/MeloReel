@@ -1,32 +1,56 @@
 :root {
   color-scheme: dark;
-  --shell-canvas: #0C0F14;
-  --shell-surface: #141922;
-  --shell-raised: #1A2230;
-  --shell-border: rgba(255, 255, 255, 0.075);
-  --shell-text: #F2F4F7;
-  --shell-muted: #94A0B0;
-  --shell-subtle: #687587;
-  --shell-accent: #63D6B0;
-  --shell-accent-hover: #83E6C4;
-  --shell-accent-soft: rgba(99, 214, 176, 0.12);
-  --shell-accent-line: rgba(99, 214, 176, 0.8);
-  --shell-glow: rgba(99, 214, 176, 0.16);
-  --shell-font: "Segoe UI", "Arial", sans-serif;
+  --shell-canvas: #0B0A10;
+  --shell-surface: #14121D;
+  --shell-raised: #1B1826;
+  --shell-elevated: #242033;
+  --shell-border: rgba(255, 255, 255, 0.08);
+  --shell-text: #F4F3F8;
+  --shell-muted: #A1A1AA;
+  --shell-subtle: #777486;
+  --shell-accent: #FFB347;
+  --shell-accent-hover: #FFC66E;
+  --shell-accent-soft: rgba(255, 179, 71, 0.13);
+  --shell-accent-line: rgba(255, 179, 71, 0.8);
+  --shell-glow: rgba(255, 179, 71, 0.18);
+  --shell-music: #FF6B4A;
+  --shell-music-soft: rgba(255, 107, 74, 0.14);
+  --shell-cinema: #8B5CF6;
+  --shell-cinema-soft: rgba(139, 92, 246, 0.15);
+  --shell-analytics: #38BDF8;
+  --shell-analytics-soft: rgba(56, 189, 248, 0.14);
+  --shell-font: "Segoe UI Variable", "Segoe UI", Arial, sans-serif;
+  --shell-mono-font: "Cascadia Mono", Consolas, monospace;
+}
+
+:root[data-workspace="music"] {
+  --shell-accent: var(--shell-music);
+  --shell-accent-hover: #FF947D;
+  --shell-accent-soft: var(--shell-music-soft);
+  --shell-accent-line: rgba(255, 107, 74, 0.84);
+  --shell-glow: rgba(255, 107, 74, 0.2);
 }
 
 :root[data-workspace="studio"] {
-  --shell-accent: #FF936F;
-  --shell-accent-hover: #FFB08F;
-  --shell-accent-soft: rgba(255, 104, 72, 0.14);
-  --shell-accent-line: rgba(255, 147, 111, 0.84);
-  --shell-glow: rgba(255, 104, 72, 0.18);
+  --shell-accent: #FFB347;
+  --shell-accent-hover: #FFD080;
+  --shell-accent-soft: rgba(255, 179, 71, 0.15);
+  --shell-accent-line: rgba(255, 179, 71, 0.84);
+  --shell-glow: rgba(255, 179, 71, 0.2);
 }
 
 :root[data-workspace="cinema"] {
-  --shell-accent: #E8A849;
-  --shell-accent-hover: #F2C071;
-  --shell-accent-soft: rgba(232, 168, 73, 0.13);
-  --shell-accent-line: rgba(232, 168, 73, 0.82);
-  --shell-glow: rgba(232, 168, 73, 0.16);
+  --shell-accent: var(--shell-cinema);
+  --shell-accent-hover: #A78BFA;
+  --shell-accent-soft: var(--shell-cinema-soft);
+  --shell-accent-line: rgba(139, 92, 246, 0.84);
+  --shell-glow: rgba(139, 92, 246, 0.2);
+}
+
+:root[data-workspace="analytics"] {
+  --shell-accent: var(--shell-analytics);
+  --shell-accent-hover: #7DD3FC;
+  --shell-accent-soft: var(--shell-analytics-soft);
+  --shell-accent-line: rgba(56, 189, 248, 0.84);
+  --shell-glow: rgba(56, 189, 248, 0.19);
 }

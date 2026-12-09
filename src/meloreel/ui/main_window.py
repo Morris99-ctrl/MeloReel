@@ -9,9 +9,12 @@ from PySide6.QtCore import Qt, QTimer
 from PySide6.QtGui import QKeySequence, QShortcut
 from PySide6.QtMultimedia import QMediaPlayer
 from PySide6.QtWidgets import (
+    QFrame,
     QHBoxLayout,
+    QLabel,
     QMainWindow,
     QMessageBox,
+    QPushButton,
     QStackedWidget,
     QVBoxLayout,
     QWidget,
@@ -88,6 +91,7 @@ class MainWindow(QMainWindow):
         self._navigation_shortcuts: list[QShortcut] = []
         self._last_persisted_track_id: int | None = None
         self._closing = False
+        self._audio_owner = "Idle"
         self._restoring_playback_queue = False
         self._database_restore_attempted = False
         self._playback_checkpoint_timer = QTimer(self)
@@ -142,6 +146,7 @@ class MainWindow(QMainWindow):
         root_layout.setContentsMargins(0, 0, 0, 0)
         root_layout.setSpacing(0)
 
+        top_bar = self._build_top_bar()
         content_row = QWidget(central_widget)
         content_layout = QHBoxLayout(content_row)
         content_layout.setContentsMargins(0, 0, 0, 0)
@@ -153,10 +158,100 @@ class MainWindow(QMainWindow):
         content_layout.addWidget(sidebar)
         content_layout.addWidget(self.page_stack, 1)
 
+        root_layout.addWidget(top_bar, 0)
         root_layout.addWidget(content_row, 1)
-        root_layout.addWidget(self.player_bar)
+        root_layout.addWidget(self.player_bar, 0)
         self.setCentralWidget(central_widget)
         self.toast_notification = ToastNotification(central_widget)
+
+
+    def _build_top_bar(self) -> QFrame:
+        """Build the persistent Velvet Vault header with real application actions."""
+
+        bar = QFrame(self)
+        bar.setObjectName("topBar")
+        bar.setFixedHeight(68)
+        layout = QHBoxLayout(bar)
+        layout.setContentsMargins(20, 9, 22, 9)
+        layout.setSpacing(12)
+
+        brand_mark = QLabel("◉")
+        brand_mark.setObjectName("brandMark")
+        brand_mark.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        brand_mark.setFixedSize(40, 40)
+
+        brand_copy = QWidget(bar)
+        brand_layout = QVBoxLayout(brand_copy)
+        brand_layout.setContentsMargins(0, 0, 0, 0)
+        brand_layout.setSpacing(2)
+        brand_name = QLabel("MeloReel")
+        brand_name.setObjectName("topBarBrandName")
+        brand_tagline = QLabel("VELVET VAULT  ·  YOUR ENTERTAINMENT UNIVERSE")
+        brand_tagline.setObjectName("topBarTagline")
+        brand_layout.addWidget(brand_name)
+        brand_layout.addWidget(brand_tagline)
+        layout.addWidget(brand_mark)
+        layout.addWidget(brand_copy)
+        layout.addStretch(1)
+
+        self.command_center_button = QPushButton(
+            "⌕   Search your vault, tracks, movies…                         Ctrl+K"
+        )
+        self.command_center_button.setObjectName("commandCenterButton")
+        self.command_center_button.setAccessibleName("Open Command Center")
+        self.command_center_button.setToolTip("Search local media and application actions (Ctrl+K)")
+        self.command_center_button.setMinimumWidth(300)
+        self.command_center_button.setMaximumWidth(480)
+        self.command_center_button.clicked.connect(self._open_command_palette)
+        layout.addWidget(self.command_center_button, 1)
+
+        focus_badge = QFrame(bar)
+        focus_badge.setObjectName("audioFocusBadge")
+        focus_layout = QHBoxLayout(focus_badge)
+        focus_layout.setContentsMargins(11, 6, 13, 6)
+        focus_layout.setSpacing(7)
+        self.audio_focus_dot = QLabel("●")
+        self.audio_focus_dot.setObjectName("audioFocusDot")
+        self.audio_focus_dot.setProperty("owner", "idle")
+        focus_caption = QLabel("AUDIO")
+        focus_caption.setObjectName("audioFocusCaption")
+        self.audio_focus_owner_label = QLabel("Idle")
+        self.audio_focus_owner_label.setObjectName("audioFocusOwnerLabel")
+        focus_layout.addWidget(self.audio_focus_dot)
+        focus_layout.addWidget(focus_caption)
+        focus_layout.addWidget(self.audio_focus_owner_label)
+        layout.addWidget(focus_badge)
+
+        self.top_bar = bar
+        return bar
+
+    def _set_audio_owner(self, owner: str) -> None:
+        """Reflect the active playback engine in the persistent application header."""
+
+        if owner not in {"Idle", "Music", "Cinema", "Studio"}:
+            raise ValueError(f"Unsupported MeloReel audio owner: {owner!r}")
+        self._audio_owner = owner
+        if not hasattr(self, "audio_focus_owner_label"):
+            return
+        self.audio_focus_owner_label.setText(owner)
+        self.audio_focus_dot.setProperty("owner", owner.casefold())
+        self.audio_focus_dot.style().unpolish(self.audio_focus_dot)
+        self.audio_focus_dot.style().polish(self.audio_focus_dot)
+        self.audio_focus_dot.update()
+
+    def _on_cinema_audio_state_changed(self, state: str) -> None:
+        if state == "playing":
+            self._set_audio_owner("Cinema")
+        elif self._audio_owner == "Cinema":
+            self._set_audio_owner("Idle")
+
+    def _on_studio_playback_started(self) -> None:
+        self._pause_music_for_studio()
+        self._set_audio_owner("Studio")
+
+    def _on_studio_playback_stopped(self) -> None:
+        if self._audio_owner == "Studio":
+            self._set_audio_owner("Idle")
 
     def _build_sidebar(self) -> HtmlNavigationPanel:
         """Create the locally hosted HTML navigation shell."""
@@ -636,6 +731,9 @@ class MainWindow(QMainWindow):
                 self.cinema_page = CinemaLibraryPage(self.database, self.artwork_directory, self)
                 self.cinema_page.playback_started.connect(self._pause_music_for_cinema)
                 self.cinema_page.playback_started.connect(self._pause_studio_for_cinema)
+                self.cinema_page.audio_state_changed.connect(
+                    self._on_cinema_audio_state_changed
+                )
                 self.cinema_page.status_message.connect(self.show_toast)
                 self.playback_controller.playback_state_changed.connect(
                     self._on_music_playback_state_changed
@@ -646,7 +744,8 @@ class MainWindow(QMainWindow):
             if name == "Studio":
                 self.studio_page = MusicStudioPage(self)
                 self.studio_page.navigate_requested.connect(self._show_page)
-                self.studio_page.playback_started.connect(self._pause_music_for_studio)
+                self.studio_page.playback_started.connect(self._on_studio_playback_started)
+                self.studio_page.playback_stopped.connect(self._on_studio_playback_stopped)
                 self.page_stack.addWidget(self.studio_page)
                 continue
 
@@ -810,7 +909,10 @@ class MainWindow(QMainWindow):
 
     def _on_music_playback_state_changed(self, state: str) -> None:
         if state != "playing":
+            if self._audio_owner == "Music":
+                self._set_audio_owner("Idle")
             return
+        self._set_audio_owner("Music")
         if self.cinema_page is not None:
             self.cinema_page.pause_active_movie()
         if self.studio_page is not None:

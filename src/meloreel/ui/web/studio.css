@@ -1,3 +1,4 @@
+@import url("tokens.css");
 @property --accent-a {
   syntax: "<color>";
   inherits: true;
@@ -11,10 +12,10 @@
 
 :root {
   color-scheme: dark;
-  --bg-chassis: #111318;
-  --bg-panel: #191c22;
-  --bg-well: #0b0d11;
-  --bg-strip: #20242c;
+  --bg-chassis: #14121D;
+  --bg-panel: #1B1826;
+  --bg-well: #0B0A10;
+  --bg-strip: #242033;
   --border-soft: rgba(255, 255, 255, 0.075);
   --border-strong: rgba(255, 255, 255, 0.17);
   --text-primary: #f1f3f5;
@@ -22,12 +23,12 @@
   --led-green: #35dfa1;
   --led-amber: #ffbf47;
   --led-red: #ff536c;
-  --accent-a: #ff6848;
-  --accent-b: #f4b942;
+  --accent-a: #FF6B4A;
+  --accent-b: #FFB347;
   --play-state: paused;
   --progress: 0%;
   font-family: "Segoe UI", Arial, sans-serif;
-  background: #090a0d;
+  background: #0B0A10;
   color: var(--text-primary);
 }
 
@@ -45,7 +46,7 @@ body {
   background:
     radial-gradient(circle at 12% 8%, color-mix(in oklch, var(--accent-a) 16%, transparent), transparent 43%),
     radial-gradient(circle at 92% 88%, color-mix(in oklch, var(--accent-b) 12%, transparent), transparent 48%),
-    #090a0d;
+    #0B0A10;
   transition: background 300ms ease;
 }
 
@@ -63,7 +64,7 @@ button {
   gap: 18px;
   border: 1px solid var(--border-strong);
   border-radius: 22px;
-  background: linear-gradient(180deg, #1b1e25 0%, var(--bg-chassis) 100%);
+  background: linear-gradient(180deg, #211B2A 0%, var(--bg-chassis) 100%);
   box-shadow: 0 24px 65px rgba(0, 0, 0, 0.64), inset 0 1px 0 rgba(255, 255, 255, 0.11);
 }
 
@@ -107,7 +108,7 @@ button {
 .screw-head::after {
   position: absolute;
   inset: 5px 2px;
-  background: #090a0d;
+  background: #0B0A10;
   content: "";
   transform: rotate(-28deg);
 }
@@ -251,7 +252,7 @@ button {
   background:
     repeating-radial-gradient(circle, rgba(255, 255, 255, 0.055) 0 1px, transparent 2px 4px),
     radial-gradient(circle at 30% 25%, rgba(255, 255, 255, 0.13), transparent 45%),
-    #090a0d;
+    #0B0A10;
   animation: platterSpin 10s linear infinite;
   animation-play-state: var(--play-state);
 }
@@ -330,7 +331,7 @@ button {
   padding: 13px 12px;
   border: 1px solid var(--border-soft);
   border-radius: 12px;
-  background: #15181e;
+  background: #171421;
 }
 
 .module-heading {
@@ -911,5 +912,25 @@ button {
 
   .vinyl-record {
     animation: none !important;
+  }
+}
+
+
+/* Locally shared Velvet Vault typography and reduced-motion support. */
+.studio-chassis {
+  border-color: rgba(255,255,255,0.11);
+  background:
+    radial-gradient(ellipse at 86% 0%, rgba(139,92,246,0.09), transparent 36%),
+    linear-gradient(180deg, #211B2A 0%, #14121D 100%);
+}
+.now-playing-card, .patch-bay {
+  border-color: rgba(255,255,255,0.09);
+  box-shadow: inset 0 1px rgba(255,255,255,0.035), 0 10px 28px rgba(0,0,0,0.18);
+}
+.channel-strip.is-active { box-shadow: inset 3px 0 var(--accent-a); }
+@media (prefers-reduced-motion: reduce) {
+  .vinyl-record, .turntable-platter, .tonearm, .knob-cap {
+    animation: none !important;
+    transition: none !important;
   }
 }

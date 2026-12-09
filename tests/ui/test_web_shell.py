@@ -38,6 +38,15 @@ def test_html_navigation_panel_loads_bundled_local_assets(qtbot) -> None:
     assert (panel.html_path.parent / "tokens.css").is_file()
     assert (panel.html_path.parent / "shell.css").is_file()
     assert (panel.html_path.parent / "shell.js").is_file()
+    tokens_source = (panel.html_path.parent / "tokens.css").read_text(encoding="utf-8")
+    shell_css = (panel.html_path.parent / "shell.css").read_text(encoding="utf-8")
+    home_css = (panel.html_path.parent / "home.css").read_text(encoding="utf-8")
+    studio_css = (panel.html_path.parent / "studio.css").read_text(encoding="utf-8")
+    assert "--shell-canvas: #0B0A10" in tokens_source
+    assert "--shell-music: #FF6B4A" in tokens_source
+    assert "--shell-cinema: #8B5CF6" in tokens_source
+    assert "https://" not in tokens_source + shell_css + home_css + studio_css
+    assert 'url("tokens.css")' in studio_css
     assert panel.url().isLocalFile()
 
     qtbot.waitUntil(lambda: panel.is_loaded, timeout=15000)

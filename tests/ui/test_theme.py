@@ -6,8 +6,10 @@ from PySide6.QtWidgets import QApplication, QWidget
 from meloreel.ui.icons import available_icon_names, svg_icon
 from meloreel.ui.main_window import MainWindow
 from meloreel.ui.theme import (
+    ANALYTICS_PALETTE,
     CINEMA_PALETTE,
     MUSIC_PALETTE,
+    STUDIO_PALETTE,
     apply_workspace_theme,
     build_application_stylesheet,
     install_application_theme,
@@ -23,19 +25,24 @@ def test_application_theme_uses_velvet_vault_tokens(qtbot) -> None:
     install_application_theme(app)
 
     stylesheet = app.styleSheet()
-    assert "#0C0F14" in stylesheet
-    assert "#141922" in stylesheet
-    assert "rgba(255, 255, 255, 0.07)" in stylesheet
-    assert "#63D6B0" in stylesheet
-    assert "#E8A849" in stylesheet
+    assert "#0B0A10" in stylesheet
+    assert "#14121D" in stylesheet
+    assert "rgba(255, 255, 255, 0.08)" in stylesheet
+    assert "#FF6B4A" in stylesheet
+    assert "#FFB347" in stylesheet
+    assert "#8B5CF6" in stylesheet
+    assert "#38BDF8" in stylesheet
 
 
 def test_workspace_palettes_keep_music_studio_and_cinema_accents_distinct() -> None:
     assert palette_for_workspace("music") == MUSIC_PALETTE
-    assert palette_for_workspace("studio") == MUSIC_PALETTE
+    assert palette_for_workspace("studio") == STUDIO_PALETTE
     assert palette_for_workspace("cinema") == CINEMA_PALETTE
-    assert MUSIC_PALETTE.accent == "#63D6B0"
-    assert CINEMA_PALETTE.accent == "#E8A849"
+    assert palette_for_workspace("analytics") == ANALYTICS_PALETTE
+    assert MUSIC_PALETTE.accent == "#FF6B4A"
+    assert STUDIO_PALETTE.accent == "#FFB347"
+    assert CINEMA_PALETTE.accent == "#8B5CF6"
+    assert ANALYTICS_PALETTE.accent == "#38BDF8"
 
 
 def test_unknown_workspace_is_rejected() -> None:
@@ -102,3 +109,28 @@ def test_main_window_switches_workspace_accent_without_retheming_player(qtbot, t
     assert window.cinema_page is not None
     assert window.cinema_page.property("workspace") == "cinema"
     assert window.player_bar.property("workspace") == "music"
+
+
+@pytest.mark.ui
+def test_main_window_exposes_velvet_vault_header_and_live_audio_focus(qtbot, tmp_path) -> None:
+    window = MainWindow(tmp_path / "velvet-vault-header.db")
+    qtbot.addWidget(window)
+
+    assert window.top_bar.objectName() == "topBar"
+    assert window.command_center_button.accessibleName() == "Open Command Center"
+    assert window.audio_focus_owner_label.text() == "Idle"
+
+    window._on_music_playback_state_changed("playing")
+    assert window.audio_focus_owner_label.text() == "Music"
+
+    window._on_music_playback_state_changed("paused")
+    assert window.audio_focus_owner_label.text() == "Idle"
+
+    window._on_cinema_audio_state_changed("playing")
+    assert window.audio_focus_owner_label.text() == "Cinema"
+
+    window._on_studio_playback_started()
+    assert window.audio_focus_owner_label.text() == "Studio"
+
+    window._on_studio_playback_stopped()
+    assert window.audio_focus_owner_label.text() == "Idle"
