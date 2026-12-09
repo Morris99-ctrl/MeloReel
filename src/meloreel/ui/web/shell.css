@@ -37,6 +37,22 @@ button {
   transition: padding 180ms ease, background 220ms ease;
 }
 
+.ambient-orb-primary {
+  width: 260px;
+  height: 260px;
+  left: -150px;
+  top: 8%;
+  background: rgba(255, 107, 74, 0.18);
+}
+
+.ambient-orb-secondary {
+  width: 290px;
+  height: 290px;
+  right: -210px;
+  bottom: 2%;
+  background: rgba(139, 92, 246, 0.16);
+}
+
 :root[data-workspace="cinema"] .sidebar {
   background:
     radial-gradient(ellipse at 12% 0%, rgba(139, 92, 246, 0.12), transparent 42%),

@@ -35,6 +35,24 @@ button:focus-visible {
   width: min(100%, 1440px);
   margin: 0 auto;
   padding: 34px 42px 26px;
+  position: relative;
+  z-index: 1;
+}
+
+.ambient-orb-primary {
+  width: 420px;
+  height: 420px;
+  left: -220px;
+  top: 12%;
+  background: rgba(255, 107, 74, 0.11);
+}
+
+.ambient-orb-secondary {
+  width: 460px;
+  height: 460px;
+  right: -260px;
+  bottom: -70px;
+  background: rgba(139, 92, 246, 0.13);
 }
 
 .page-header,

@@ -54,3 +54,84 @@
   --shell-accent-line: rgba(56, 189, 248, 0.84);
   --shell-glow: rgba(56, 189, 248, 0.19);
 }
+
+* {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.14) transparent;
+}
+
+*::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+*::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+*::-webkit-scrollbar-thumb {
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.14);
+}
+
+.ambient-orb {
+  position: fixed;
+  z-index: 0;
+  border-radius: 999px;
+  filter: blur(90px);
+  pointer-events: none;
+  opacity: 0.28;
+  animation: vault-orb-drift 18s ease-in-out infinite alternate;
+}
+
+.ambient-orb-secondary {
+  animation-duration: 24s;
+  animation-delay: -6s;
+}
+
+@keyframes vault-orb-drift {
+  0% { transform: translate3d(0, 0, 0) scale(1); }
+  50% { transform: translate3d(24px, -18px, 0) scale(1.07); }
+  100% { transform: translate3d(-18px, 16px, 0) scale(0.96); }
+}
+
+.vault-card-3d {
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: linear-gradient(155deg, rgba(34, 30, 48, 0.88), rgba(20, 18, 29, 0.96));
+  box-shadow:
+    0 14px 32px -10px rgba(0, 0, 0, 0.62),
+    inset 0 1px 0 rgba(255, 255, 255, 0.11);
+  backdrop-filter: blur(16px);
+  transition:
+    transform 320ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 320ms ease,
+    border-color 220ms ease;
+}
+
+.vault-card-3d:hover {
+  border-color: rgba(255, 255, 255, 0.16);
+  box-shadow:
+    0 22px 44px -12px rgba(0, 0, 0, 0.78),
+    inset 0 1px 0 rgba(255, 255, 255, 0.18);
+  transform: translateY(-3px);
+}
+
+.spring-button,
+button {
+  transition:
+    transform 420ms cubic-bezier(0.34, 1.56, 0.64, 1),
+    background 180ms ease,
+    border-color 180ms ease,
+    color 180ms ease,
+    box-shadow 220ms ease;
+}
+
+.spring-button:hover,
+button:hover:not(:disabled) {
+  transform: translateY(-1.5px);
+}
+
+.spring-button:active,
+button:active:not(:disabled) {
+  transform: translateY(1px) scale(0.96);
+}
