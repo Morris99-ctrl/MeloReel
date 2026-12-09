@@ -74,7 +74,7 @@ try {
         throw "Qt's FFmpeg multimedia plugin was not bundled."
     }
 
-    foreach ($assetName in @("shell.html", "home.html", "studio.html", "shell.css", "home.css", "studio.css", "tokens.css", "shell.js", "home.js", "studio.js")) {
+    foreach ($assetName in @("app.html", "vault.css", "app.js")) {
         $asset = Get-ChildItem -Path $applicationDirectory -Filter $assetName -File -Recurse |
             Select-Object -First 1
         if ($null -eq $asset) {

@@ -1,7 +1,6 @@
 from pathlib import Path
 
 import pytest
-from PySide6.QtCore import Qt
 
 from meloreel.core.preferences import AppPreferences, AppPreferencesService
 from meloreel.database.connection import Database
@@ -9,7 +8,7 @@ from meloreel.ui.main_window import MainWindow
 
 
 @pytest.mark.ui
-def test_main_window_restores_startup_page_and_default_volume(
+def test_main_window_restores_startup_workspace_and_default_volume(
     qtbot, tmp_path: Path
 ) -> None:
     database_path = tmp_path / "meloreel.db"
@@ -22,15 +21,13 @@ def test_main_window_restores_startup_page_and_default_volume(
 
     window = MainWindow(database_path)
     qtbot.addWidget(window)
-    window.show()
 
-    assert window.page_stack.currentWidget() is window.analytics_page
-    assert window.navigation_panel.active_page == "Analytics"
+    assert window._active_workspace == "Analytics"
     assert window.playback_controller.volume_percent == 28
 
 
 @pytest.mark.ui
-def test_main_window_can_restore_studio_as_startup_page(
+def test_main_window_can_restore_studio_as_startup_workspace(
     qtbot, tmp_path: Path
 ) -> None:
     database_path = tmp_path / "meloreel.db"
@@ -42,34 +39,30 @@ def test_main_window_can_restore_studio_as_startup_page(
     window = MainWindow(database_path)
     qtbot.addWidget(window)
 
-    assert window.page_stack.currentWidget() is window.studio_page
-    assert window.navigation_panel.active_page == "Studio"
-    assert window.property("activeWorkspace") == "studio"
+    assert window._active_workspace == "Studio"
 
 
 @pytest.mark.ui
-def test_saving_settings_updates_current_playback_volume(
+def test_saving_preferences_updates_volume_and_persists_values(
     qtbot, tmp_path: Path
 ) -> None:
     database_path = tmp_path / "meloreel.db"
     window = MainWindow(database_path)
     qtbot.addWidget(window)
-    window.show()
-    window.navigation_panel.request_navigation("Settings")
 
-    assert window.settings_page is not None
-    window.settings_page.volume_slider.setValue(46)
-    qtbot.mouseClick(window.settings_page.save_button, Qt.MouseButton.LeftButton)
+    window.vault_view.bridge.savePreferences("Music", 46, True, 5)
 
     assert window.playback_controller.volume_percent == 46
     assert window.preferences.default_volume_percent == 46
+    assert window.preferences.start_page == "Music"
+    assert window.preferences.backup_retention_count == 5
+
 
 @pytest.mark.ui
 def test_main_window_creates_automatic_backup_when_due(
     qtbot, tmp_path: Path
 ) -> None:
-    database_path = tmp_path / "meloreel.db"
-    window = MainWindow(database_path)
+    window = MainWindow(tmp_path / "meloreel.db")
     qtbot.addWidget(window)
 
     window._run_scheduled_backup()

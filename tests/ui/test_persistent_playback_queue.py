@@ -13,6 +13,18 @@ from meloreel.music.queue_state import (
 from meloreel.ui.main_window import MainWindow
 
 
+def _read_javascript(qtbot, window: MainWindow, expression: str):
+    result = {"value": None}
+
+    def read_value() -> None:
+        window.vault_view.page().runJavaScript(
+            expression, lambda value: result.update(value=value)
+        )
+
+    qtbot.waitUntil(lambda: (read_value(), result["value"] is not None)[1], timeout=5000)
+    return result["value"]
+
+
 def _seed_tracks(database: Database, music_path: Path) -> tuple[int, int, int]:
     music_path.mkdir()
     file_paths = [music_path / f"track-{index}.mp3" for index in range(3)]
@@ -65,9 +77,9 @@ def test_main_window_restores_queue_without_starting_audio(
     )
 
     window = MainWindow(database_path, database=database)
-    qtbot.addWidget(window)
     window.show()
     try:
+        qtbot.waitUntil(lambda: window.vault_view.is_loaded, timeout=15000)
         queue = window.playback_controller.queue
         assert [track.id for track in queue.tracks] == [
             first_id,
@@ -79,16 +91,26 @@ def test_main_window_restores_queue_without_starting_audio(
         assert queue.shuffle_enabled is True
         assert queue.repeat_mode is RepeatMode.ALL
         assert window.playback_controller.resume_position_ms == 37_000
-        assert window.player_bar.position_label.text() == "0:37"
-        assert window.player_bar.track_title_label.text() == "Track 0"
-        assert window.player_bar.play_pause_button.text() == "▶"
+        qtbot.waitUntil(
+            lambda: _read_javascript(
+                qtbot,
+                window,
+                'document.getElementById("transport-title").textContent',
+            )
+            == "Track 0",
+            timeout=10000,
+        )
+        assert _read_javascript(
+            qtbot, window, 'document.getElementById("transport-elapsed").textContent'
+        ) == "0:37"
         assert window.playback_controller.player.source().isEmpty()
         assert (
             window.playback_controller.player.playbackState()
             == QMediaPlayer.PlaybackState.StoppedState
         )
-        assert window.toast_notification.isVisible()
-        assert "2 queued track(s)" in window.toast_notification.message_label.text()
+        assert "2 queued track(s)" in _read_javascript(
+            qtbot, window, 'document.getElementById("vault-toast-msg").textContent'
+        )
 
         # Restoring the queue prunes unavailable tracks from the saved snapshot.
         saved = queue_service.load()
@@ -148,9 +170,9 @@ def test_missing_current_queue_track_advances_to_next_available_entry(
     )
 
     window = MainWindow(database_path, database=database)
-    qtbot.addWidget(window)
     window.show()
     try:
+        qtbot.waitUntil(lambda: window.vault_view.is_loaded, timeout=15000)
         queue = window.playback_controller.queue
         assert [track.id for track in queue.tracks] == [first_id, third_id]
         assert queue.order_indices == (1, 0)
@@ -158,7 +180,15 @@ def test_missing_current_queue_track_advances_to_next_available_entry(
         assert queue.current_track.id == third_id
         assert window.playback_controller.resume_position_ms == 0
         assert queue.repeat_mode is RepeatMode.ONE
-        assert window.player_bar.track_title_label.text() == "Track 2"
+        qtbot.waitUntil(
+            lambda: _read_javascript(
+                qtbot,
+                window,
+                'document.getElementById("transport-title").textContent',
+            )
+            == "Track 2",
+            timeout=10000,
+        )
         assert window.playback_controller.player.source().isEmpty()
     finally:
         window.close()

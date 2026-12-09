@@ -100,7 +100,7 @@ python -m pytest -q
 
 ## Interface architecture
 
-MeloReel uses locally bundled HTML, CSS and JavaScript for its desktop navigation shell, embedded through Qt WebEngine and connected to the existing Python application through a restricted Qt WebChannel bridge. The main workspaces remain native PySide6 widgets while they are migrated incrementally. No web server, CDN or remote web asset is required. See [docs/UI_ARCHITECTURE.md](docs/UI_ARCHITECTURE.md) for the bridge, content-security and packaging boundaries.
+MeloReel uses one locally bundled Velvet Vault interface for Home, Music, Cinema, Studio, Analytics and Settings. It is embedded in Qt WebEngine and connected to the Python application through a validated Qt WebChannel bridge; the Python services remain authoritative for media, playback, analytics, preferences and backups. No web server, CDN or remote web asset is required. See [docs/UI_ARCHITECTURE.md](docs/UI_ARCHITECTURE.md) for bridge, content-security and packaging details.
 
 ## Home dashboard
 

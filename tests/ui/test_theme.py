@@ -105,19 +105,15 @@ def test_main_window_switches_workspace_accent_without_retheming_player(qtbot, t
     window = MainWindow(tmp_path / "velvet-vault.db")
     qtbot.addWidget(window)
 
-    assert window.property("activeWorkspace") == "home"
-    assert window.player_bar.property("workspace") == "music"
+    assert "text-amber-vault" in (window.vault_view.html_path.parent / "vault.css").read_text(
+        encoding="utf-8"
+    )
 
     window._show_page("Music")
-    assert window.property("activeWorkspace") == "music"
-    assert window.music_page is not None
-    assert window.music_page.property("workspace") == "music"
+    assert window._active_workspace == "Music"
 
     window._show_page("Cinema")
-    assert window.property("activeWorkspace") == "cinema"
-    assert window.cinema_page is not None
-    assert window.cinema_page.property("workspace") == "cinema"
-    assert window.player_bar.property("workspace") == "music"
+    assert window._active_workspace == "Cinema"
 
 
 @pytest.mark.ui
@@ -125,21 +121,16 @@ def test_main_window_exposes_velvet_vault_header_and_live_audio_focus(qtbot, tmp
     window = MainWindow(tmp_path / "velvet-vault-header.db")
     qtbot.addWidget(window)
 
-    assert window.top_bar.objectName() == "topBar"
-    assert window.command_center_button.accessibleName() == "Open Command Center"
-    assert window.audio_focus_owner_label.text() == "Idle"
+    assert window._audio_owner == "Idle"
 
     window._on_music_playback_state_changed("playing")
-    assert window.audio_focus_owner_label.text() == "Music"
+    assert window._audio_owner == "Music"
 
     window._on_music_playback_state_changed("paused")
-    assert window.audio_focus_owner_label.text() == "Idle"
-
-    window._on_cinema_audio_state_changed("playing")
-    assert window.audio_focus_owner_label.text() == "Cinema"
+    assert window._audio_owner == "Idle"
 
     window._on_studio_playback_started()
-    assert window.audio_focus_owner_label.text() == "Studio"
+    assert window._audio_owner == "Studio"
 
     window._on_studio_playback_stopped()
-    assert window.audio_focus_owner_label.text() == "Idle"
+    assert window._audio_owner == "Idle"
