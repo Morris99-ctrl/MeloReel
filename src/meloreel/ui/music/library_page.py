@@ -19,6 +19,8 @@ from PySide6.QtWidgets import (
     QProgressBar,
     QInputDialog,
     QPushButton,
+    QMenu,
+    QToolButton,
     QTableWidget,
     QTableWidgetItem,
     QTabWidget,
@@ -136,43 +138,56 @@ class MusicLibraryPage(QWidget):
         layout.addWidget(summary_frame)
         layout.addSpacing(2)
 
-        toolbar = QHBoxLayout()
-        toolbar.setSpacing(10)
+        library_toolbar = QHBoxLayout()
+        library_toolbar.setSpacing(9)
         self.location_combo = QComboBox()
         self.location_combo.setObjectName("musicLocationCombo")
         self.location_combo.setMinimumWidth(260)
         self.location_combo.currentIndexChanged.connect(self._refresh_tracks)
         self.location_combo.currentIndexChanged.connect(self._schedule_browse_state_save)
+
         self.add_folder_button = QPushButton("+ Add Music Folder")
         self.add_folder_button.setObjectName("addMusicFolderButton")
         self.add_folder_button.clicked.connect(self._choose_music_folder)
+
         self.relocate_folder_button = QPushButton("Relocate Folder")
         self.relocate_folder_button.setObjectName("relocateMusicFolderButton")
         self.relocate_folder_button.setToolTip(
             "Update this library when its folder has moved. Keep the internal folder structure."
         )
         self.relocate_folder_button.clicked.connect(self._relocate_selected_location)
+
         self.scan_button = QPushButton("Scan Selected")
         self.scan_button.setObjectName("scanMusicButton")
         self.scan_button.clicked.connect(self._scan_selected_location)
+
         self.audit_button = QPushButton("Audit Library")
         self.audit_button.setObjectName("auditMusicLibraryButton")
         self.audit_button.setToolTip(
             "Find exact duplicate files, incomplete metadata, missing artwork and unavailable entries. This is read only."
         )
         self.audit_button.clicked.connect(self._audit_library)
+
         self.refresh_button = QPushButton("Refresh")
         self.refresh_button.clicked.connect(self._refresh_library_views)
-        toolbar.addWidget(self.location_combo, 1)
-        toolbar.addWidget(self.add_folder_button)
-        toolbar.addWidget(self.relocate_folder_button)
-        toolbar.addWidget(self.scan_button)
-        toolbar.addWidget(self.audit_button)
-        toolbar.addWidget(self.refresh_button)
-        layout.addLayout(toolbar)
 
-        genre_toolbar = QHBoxLayout()
-        genre_toolbar.setSpacing(10)
+        self.library_tools_button = QToolButton(self)
+        self.library_tools_button.setObjectName("musicLibraryToolsButton")
+        self.library_tools_button.setText("Library Tools")
+        self.library_tools_button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextOnly)
+        self.library_tools_button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+        self.library_tools_menu = QMenu(self.library_tools_button)
+        self.relocate_folder_action = self.library_tools_menu.addAction("Relocate Folder")
+        self.audit_library_action = self.library_tools_menu.addAction("Audit Library")
+        self.refresh_library_action = self.library_tools_menu.addAction("Refresh Library")
+        self.relocate_folder_action.triggered.connect(
+            lambda: self.relocate_folder_button.click()
+        )
+        self.audit_library_action.triggered.connect(lambda: self.audit_button.click())
+        self.refresh_library_action.triggered.connect(lambda: self.refresh_button.click())
+        self.library_tools_button.setMenu(self.library_tools_menu)
+        self.library_tools_menu.aboutToShow.connect(self._sync_library_tools_menu)
+
         self.install_genre_model_button = QPushButton("Set Up Genre AI")
         self.install_genre_model_button.setObjectName("installGenreModelButton")
         self.install_genre_model_button.clicked.connect(self._install_genre_model)
@@ -180,13 +195,44 @@ class MusicLibraryPage(QWidget):
         self.classify_genres_button.setObjectName("classifyMissingGenresButton")
         self.classify_genres_button.clicked.connect(self._classify_missing_genres)
         self.classify_genres_button.setEnabled(False)
-        genre_note = QLabel("Runs locally after the one-time model download.")
-        genre_note.setObjectName("genreAiNote")
-        genre_note.setWordWrap(True)
-        genre_toolbar.addWidget(self.install_genre_model_button)
-        genre_toolbar.addWidget(self.classify_genres_button)
-        genre_toolbar.addWidget(genre_note, 1)
-        layout.addLayout(genre_toolbar)
+
+        self.genre_ai_button = QToolButton(self)
+        self.genre_ai_button.setObjectName("genreAiToolsButton")
+        self.genre_ai_button.setText("Genre AI")
+        self.genre_ai_button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextOnly)
+        self.genre_ai_button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+        self.genre_ai_menu = QMenu(self.genre_ai_button)
+        self.install_genre_model_action = self.genre_ai_menu.addAction("Set Up Genre AI")
+        self.classify_missing_genres_action = self.genre_ai_menu.addAction(
+            "Classify Missing Genres"
+        )
+        self.install_genre_model_action.triggered.connect(
+            lambda: self.install_genre_model_button.click()
+        )
+        self.classify_missing_genres_action.triggered.connect(
+            lambda: self.classify_genres_button.click()
+        )
+        self.genre_ai_button.setMenu(self.genre_ai_menu)
+        self.genre_ai_menu.aboutToShow.connect(self._sync_genre_ai_menu)
+
+        # Retain the original command buttons as stable programmatic controls.
+        # Their visible entry points are the compact menus above.
+        for command_button in (
+            self.relocate_folder_button,
+            self.audit_button,
+            self.refresh_button,
+            self.install_genre_model_button,
+            self.classify_genres_button,
+        ):
+            command_button.setParent(self)
+            command_button.hide()
+
+        library_toolbar.addWidget(self.location_combo, 1)
+        library_toolbar.addWidget(self.add_folder_button)
+        library_toolbar.addWidget(self.scan_button)
+        library_toolbar.addWidget(self.library_tools_button)
+        library_toolbar.addWidget(self.genre_ai_button)
+        layout.addLayout(library_toolbar)
 
         playback_toolbar = QHBoxLayout()
         playback_toolbar.setSpacing(9)
@@ -207,8 +253,6 @@ class MusicLibraryPage(QWidget):
         playback_toolbar.addWidget(self.create_playlist_button)
         playback_toolbar.addWidget(self.playlist_combo, 1)
         playback_toolbar.addWidget(self.add_to_playlist_button)
-        layout.addLayout(playback_toolbar)
-
         queue_actions = QHBoxLayout()
         queue_actions.setSpacing(9)
         self.add_to_queue_button = QPushButton("Add to Queue")
@@ -225,10 +269,10 @@ class MusicLibraryPage(QWidget):
         )
         self.play_next_button.setEnabled(False)
         self.play_next_button.clicked.connect(self._play_selected_next)
-        queue_actions.addWidget(self.add_to_queue_button)
-        queue_actions.addWidget(self.play_next_button)
-        queue_actions.addStretch(1)
-        layout.addLayout(queue_actions)
+        playback_toolbar.addWidget(self.add_to_queue_button)
+        playback_toolbar.addWidget(self.play_next_button)
+        playback_toolbar.addStretch(1)
+        layout.addLayout(playback_toolbar)
 
         playlist_actions = QHBoxLayout()
         playlist_actions.setSpacing(9)
@@ -270,8 +314,6 @@ class MusicLibraryPage(QWidget):
         playlist_actions.addWidget(self.edit_playlist_description_button)
         playlist_actions.addWidget(self.delete_playlist_button)
         playlist_actions.addStretch(1)
-        layout.addLayout(playlist_actions)
-
         playlist_file_actions = QHBoxLayout()
         playlist_file_actions.setSpacing(9)
         self.import_playlist_button = QPushButton("Import Playlist")
@@ -298,8 +340,6 @@ class MusicLibraryPage(QWidget):
         playlist_file_actions.addWidget(self.restore_playlists_button)
         playlist_file_actions.addWidget(self.manage_smart_playlists_button)
         playlist_file_actions.addStretch(1)
-        layout.addLayout(playlist_file_actions)
-
         self.scan_progress = QProgressBar()
         self.scan_progress.setObjectName("musicScanProgress")
         self.scan_progress.setRange(0, 1)
@@ -549,6 +589,8 @@ class MusicLibraryPage(QWidget):
         playlist_frame.setObjectName("musicTableFrame")
         playlist_layout = QVBoxLayout(playlist_frame)
         playlist_layout.setContentsMargins(12, 12, 12, 12)
+        playlist_layout.addLayout(playlist_actions)
+        playlist_layout.addLayout(playlist_file_actions)
         self.playlist_tracks_hint_label = QLabel(
             "Select a playlist above. Double click a track to play from that position, or use Move Up and Move Down to change its order."
         )
@@ -598,6 +640,30 @@ class MusicLibraryPage(QWidget):
     def _apply_styles(self) -> None:
         apply_workspace_theme(self, "music")
 
+    def _sync_library_tools_menu(self) -> None:
+        """Mirror current worker and location state into the library command menu."""
+
+        self.relocate_folder_action.setEnabled(self.relocate_folder_button.isEnabled())
+        self.audit_library_action.setEnabled(self.audit_button.isEnabled())
+        self.refresh_library_action.setEnabled(self.refresh_button.isEnabled())
+
+    def _sync_genre_ai_menu(self) -> None:
+        """Keep optional Genre AI menu labels and availability aligned with setup state."""
+
+        self.install_genre_model_action.setText(self.install_genre_model_button.text())
+        self.install_genre_model_action.setToolTip(
+            self.install_genre_model_button.toolTip()
+        )
+        self.install_genre_model_action.setEnabled(
+            self.install_genre_model_button.isEnabled()
+        )
+        self.classify_missing_genres_action.setEnabled(
+            self.classify_genres_button.isEnabled()
+        )
+        self.classify_missing_genres_action.setToolTip(
+            self.classify_genres_button.toolTip()
+        )
+
     def _refresh_genre_ai_controls(self) -> None:
         dependencies_ready = self.genre_model_manager.dependencies_available()
         model_ready = dependencies_ready and self.genre_model_manager.is_installed()
@@ -628,6 +694,7 @@ class MusicLibraryPage(QWidget):
         self.classify_genres_button.setEnabled(
             model_ready and self.location_combo.count() > 0 and idle
         )
+        self._sync_genre_ai_menu()
 
     def _install_genre_model(self) -> None:
         if (
