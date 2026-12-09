@@ -20,6 +20,35 @@ def test_main_window_displays_brand_and_navigation(qtbot, tmp_path: Path) -> Non
 
 
 @pytest.mark.ui
+def test_closing_main_window_destroys_owned_webengine_pages(
+    qtbot, tmp_path: Path,
+) -> None:
+    window = MainWindow(tmp_path / "meloreel.db")
+    qtbot.addWidget(window)
+
+    assert window.navigation_panel is not None
+    assert window.home_page is not None
+    assert window.studio_page is not None
+    assert window.testAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
+
+    destroyed_pages: list[str] = []
+    for name, view in (
+        ("navigation", window.navigation_panel),
+        ("home", window.home_page),
+        ("studio", window.studio_page),
+    ):
+        view.page().destroyed.connect(
+            lambda *_args, page_name=name: destroyed_pages.append(page_name)
+        )
+
+    assert window.close()
+    qtbot.waitUntil(
+        lambda: set(destroyed_pages) == {"navigation", "home", "studio"},
+        timeout=5000,
+    )
+
+
+@pytest.mark.ui
 def test_navigation_switches_visible_page(qtbot, tmp_path: Path) -> None:
     window = MainWindow(tmp_path / "meloreel.db")
     qtbot.addWidget(window)
