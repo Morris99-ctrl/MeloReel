@@ -213,7 +213,7 @@ def build_application_stylesheet() -> str:
             border: 1px solid {palette.border};
             border-radius: 8px;
         }}
-        QPushButton, QComboBox, QLineEdit {{
+        QPushButton, QToolButton, QComboBox, QLineEdit {{
             background: {palette.surface_raised};
             color: {palette.text};
             border: 1px solid {palette.border};
@@ -222,17 +222,17 @@ def build_application_stylesheet() -> str:
             min-height: 18px;
             selection-background-color: #4A3A55;
         }}
-        QPushButton:hover, QComboBox:hover {{
+        QPushButton:hover, QToolButton:hover, QComboBox:hover {{
             background: #2B2537;
             border-color: #526173;
         }}
-        QPushButton:disabled, QComboBox:disabled {{
+        QPushButton:disabled, QToolButton:disabled, QComboBox:disabled {{
             color: #687383;
             background: #171421;
             border-color: #30283D;
         }}
         QLineEdit:focus, QComboBox:focus, QPushButton:focus,
-        QSlider:focus {{
+        QToolButton:focus, QSlider:focus {{
             border: 1px solid {MUSIC_PALETTE.accent};
         }}
         QPushButton#playSelectedButton, QPushButton#savePreferencesButton,
@@ -465,6 +465,23 @@ def build_application_stylesheet() -> str:
             border: 1px solid #514660;
             padding: 5px 7px;
         }}
+        QMenu {{
+            background: #1B1826;
+            color: #F4F3F8;
+            border: 1px solid rgba(255, 255, 255, 0.12);
+            padding: 5px;
+        }}
+        QMenu::item {{
+            padding: 7px 24px 7px 12px;
+            border-radius: 5px;
+        }}
+        QMenu::item:selected {{
+            background: #30283D;
+            color: #FFFFFF;
+        }}
+        QMenu::item:disabled {{
+            color: #687383;
+        }}
         QScrollBar:vertical {{
             background: transparent;
             width: 9px;
@@ -480,6 +497,7 @@ def build_application_stylesheet() -> str:
         }}
 
         QWidget#musicLibraryPage[workspace="music"] QPushButton:hover,
+        QWidget#musicLibraryPage[workspace="music"] QToolButton:hover,
         QWidget#musicLibraryPage[workspace="music"] QLineEdit:focus,
         QWidget#musicLibraryPage[workspace="music"] QComboBox:focus,
         QDialog#playbackQueueDialog[workspace="music"] QPushButton:hover {{
