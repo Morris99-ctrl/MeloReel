@@ -195,7 +195,7 @@ class MainWindow(QMainWindow):
         layout.addStretch(1)
 
         self.command_center_button = QPushButton(
-            "⌕   Search your vault, tracks, movies…                         Ctrl+K"
+            "⌕   Search your vault, tracks, movies…   Ctrl+K"
         )
         self.command_center_button.setObjectName("commandCenterButton")
         self.command_center_button.setAccessibleName("Open Command Center")
