@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+from collections.abc import Generator
 
 import pytest
 
@@ -16,7 +17,9 @@ QCoreApplication.setAttribute(Qt.ApplicationAttribute.AA_ShareOpenGLContexts)
 
 
 @pytest.fixture(autouse=True)
-def _flush_deferred_qt_deletions(request: pytest.FixtureRequest) -> None:
+def _flush_deferred_qt_deletions(
+    request: pytest.FixtureRequest,
+) -> Generator[None, None, None]:
     """Drain deferred QObject deletions after pytest-qt closes tracked widgets.
 
     The pytest Qt application is exercised through qtbot event loops rather than
