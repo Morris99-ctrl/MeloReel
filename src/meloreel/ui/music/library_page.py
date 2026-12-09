@@ -13,17 +13,17 @@ from PySide6.QtWidgets import (
     QFrame,
     QHeaderView,
     QHBoxLayout,
+    QInputDialog,
     QLabel,
     QLineEdit,
+    QMenu,
     QMessageBox,
     QProgressBar,
-    QInputDialog,
     QPushButton,
-    QMenu,
-    QToolButton,
     QTableWidget,
     QTableWidgetItem,
     QTabWidget,
+    QToolButton,
     QVBoxLayout,
     QWidget,
 )
@@ -181,10 +181,10 @@ class MusicLibraryPage(QWidget):
         self.audit_library_action = self.library_tools_menu.addAction("Audit Library")
         self.refresh_library_action = self.library_tools_menu.addAction("Refresh Library")
         self.relocate_folder_action.triggered.connect(
-            lambda: self.relocate_folder_button.click()
+            lambda _checked=False: self.relocate_folder_button.click()
         )
-        self.audit_library_action.triggered.connect(lambda: self.audit_button.click())
-        self.refresh_library_action.triggered.connect(lambda: self.refresh_button.click())
+        self.audit_library_action.triggered.connect(lambda _checked=False: self.audit_button.click())
+        self.refresh_library_action.triggered.connect(lambda _checked=False: self.refresh_button.click())
         self.library_tools_button.setMenu(self.library_tools_menu)
         self.library_tools_menu.aboutToShow.connect(self._sync_library_tools_menu)
 
@@ -207,10 +207,10 @@ class MusicLibraryPage(QWidget):
             "Classify Missing Genres"
         )
         self.install_genre_model_action.triggered.connect(
-            lambda: self.install_genre_model_button.click()
+            lambda _checked=False: self.install_genre_model_button.click()
         )
         self.classify_missing_genres_action.triggered.connect(
-            lambda: self.classify_genres_button.click()
+            lambda _checked=False: self.classify_genres_button.click()
         )
         self.genre_ai_button.setMenu(self.genre_ai_menu)
         self.genre_ai_menu.aboutToShow.connect(self._sync_genre_ai_menu)
