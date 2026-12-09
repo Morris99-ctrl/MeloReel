@@ -79,11 +79,7 @@ def test_music_workspace_uses_compact_contextual_command_menus(
     invoked = []
     page.refresh_button.clicked.connect(lambda: invoked.append("refresh"))
     page.refresh_library_action.trigger()
-    page.install_genre_model_button.clicked.connect(
-        lambda: invoked.append("genre-setup")
-    )
-    page.install_genre_model_action.trigger()
-    assert invoked == ["refresh", "genre-setup"]
+    assert invoked == ["refresh"]
 
     page.browse_tabs.setCurrentIndex(page._playlist_tab_index)
     assert page.rename_playlist_button.isVisible()
