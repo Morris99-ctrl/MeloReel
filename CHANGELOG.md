@@ -5,6 +5,8 @@
 - Refresh the shared Velvet Vault visual system with obsidian/plum surfaces and distinct coral Music, amber Studio, violet Cinema and cyan Analytics accents across native Qt and bundled web workspaces.
 - Add a persistent application header with a real Command Center action and live Music, Cinema, Studio or Idle audio-focus status driven by playback state signals.
 - Restyle the bundled navigation, Home dashboard and Music Studio using local CSS and system-font fallbacks; preserve offline operation, reduced-motion support, existing WebChannel boundaries and playback engines.
+- Consolidate Music library management and optional Genre AI commands into compact menus, keep core folder and playback actions visible, and place playlist management within the Playlist tab.
+- Preserve existing Music scanning, Genre AI workers, queue semantics, playlist persistence and browse-state preferences while reorganizing the workspace controls.
 
 
 - Add safe **Relocate Folder** actions to Music and Cinema for libraries moved to another drive or directory.
