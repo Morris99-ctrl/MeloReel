@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- Add safe **Relocate Folder** actions to Music and Cinema for libraries moved to another drive or directory.
+- Remap indexed media paths by their relative location while retaining database IDs and all playlist, rating, collection, watch-history and analytics relationships.
+- Validate destination roots, reject overlapping libraries and path collisions, and mark unmatched media unavailable without moving or modifying source files.
+- Reject relocations when no indexed media files match the selected destination, leaving the existing library registration untouched.
+- Flag file-size changes for the next normal scan; clear the location's last-scan marker after relocation.
+- Document the folder-relocation workflow and correct the Studio navigation shortcut guidance.
+
+
 - Add a local HTML Music Studio workspace with four Web Audio synth patches, three-band EQ, dynamics control, stereo RMS meters and local-file audition.
 - Keep Studio DSP separate from the Qt Multimedia library player; coordinate Music, Studio and Cinema audio focus, and release temporary local-file object URLs on replacement and shutdown.
 - Bundle Studio HTML, CSS and JavaScript assets and verify them during Windows packaging; no new Python dependencies or database migration are required.

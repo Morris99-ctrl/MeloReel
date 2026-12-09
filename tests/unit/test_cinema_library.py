@@ -310,3 +310,146 @@ def test_library_statistics_aggregate_only_available_movies_and_real_sessions(
         assert available_stats.session_count == 0
     finally:
         database.close()
+
+def test_relocate_movie_library_preserves_movie_and_watch_history(
+    tmp_path: Path,
+) -> None:
+    from meloreel.cinema.watch_history import MovieWatchService
+
+    old_root = tmp_path / "MoviesBefore"
+    old_file = old_root / "Feature Films" / "Arrival (2016).mkv"
+    old_file.parent.mkdir(parents=True)
+    old_file.write_bytes(b"same movie bytes")
+    new_root = tmp_path / "MoviesAfter"
+    new_file = new_root / "Feature Films" / old_file.name
+
+    database, service = make_service(tmp_path)
+    try:
+        location_id = service.add_location(old_root)
+        service.scan_location(location_id)
+        movie = service.list_movies(location_id=location_id)[0]
+        service.set_watchlisted(movie.id, True)
+        service.set_rating(movie.id, 8.5)
+
+        watch_service = MovieWatchService(database)
+        session_id = watch_service.begin(movie.id, 600.0)
+        watch_service.finish(
+            session_id, 900.0, completed=False, duration_seconds=3600.0
+        )
+
+        old_root.rename(new_root)
+        result = service.relocate_location(location_id, new_root)
+
+        assert result.records_updated == 1
+        assert result.files_found == 1
+        assert result.files_missing == 0
+        assert result.files_size_changed == 0
+
+        with database.session() as session:
+            saved = session.get(Movie, movie.id)
+            assert saved is not None
+            assert saved.path == str(new_file.resolve())
+            assert saved.library_location_id == location_id
+            assert saved.is_available is True
+            assert saved.is_watchlisted is True
+            assert saved.user_rating == 8.5
+            assert saved.last_position_seconds == 900.0
+            assert session.scalar(
+                select(MovieWatchSession.id).where(
+                    MovieWatchSession.movie_id == movie.id
+                )
+            ) == session_id
+
+        scan = service.scan_location(location_id)
+        assert scan.files_unchanged == 1
+        assert not old_file.exists()
+        assert new_file.is_file()
+    finally:
+        database.close()
+
+
+def test_relocate_movie_library_marks_unmatched_movies_unavailable(
+    tmp_path: Path,
+) -> None:
+    old_root = tmp_path / "MoviesBefore"
+    old_root.mkdir()
+    missing_file = old_root / "Missing Film (2020).mp4"
+    missing_file.write_bytes(b"video")
+    kept_file = old_root / "Available Film (2021).mkv"
+    kept_file.write_bytes(b"other video")
+    new_root = tmp_path / "MoviesAfter"
+
+    database, service = make_service(tmp_path)
+    try:
+        location_id = service.add_location(old_root)
+        service.scan_location(location_id)
+        old_root.rename(new_root)
+        (new_root / missing_file.name).unlink()
+
+        result = service.relocate_location(location_id, new_root)
+
+        assert result.records_updated == 2
+        assert result.files_found == 1
+        assert result.files_missing == 1
+        with database.session() as session:
+            records = {
+                Path(movie.path).name: movie
+                for movie in session.scalars(select(Movie)).all()
+            }
+            assert records[kept_file.name].is_available is True
+            assert records[missing_file.name].is_available is False
+            assert records[missing_file.name].path == str(
+                (new_root / missing_file.name).resolve()
+            )
+    finally:
+        database.close()
+
+
+def test_relocate_movie_library_rejects_destination_with_no_matching_media(
+    tmp_path: Path,
+) -> None:
+    old_root = tmp_path / "MoviesBefore"
+    old_root.mkdir()
+    media_file = old_root / "Example (2021).mkv"
+    media_file.write_bytes(b"video")
+    destination = tmp_path / "WrongFolder"
+    destination.mkdir()
+
+    database, service = make_service(tmp_path)
+    try:
+        location_id = service.add_location(old_root)
+        service.scan_location(location_id)
+
+        with pytest.raises(ValueError, match="No indexed media files"):
+            service.relocate_location(location_id, destination)
+
+        with database.session() as session:
+            location = session.get(LibraryLocation, location_id)
+            movie = session.scalar(select(Movie))
+            assert location is not None
+            assert movie is not None
+            assert location.path == str(old_root.resolve())
+            assert movie.path == str(media_file.resolve())
+            assert movie.is_available is True
+    finally:
+        database.close()
+
+
+def test_relocate_movie_library_rejects_overlapping_destination(
+    tmp_path: Path,
+) -> None:
+    old_root = tmp_path / "MoviesBefore"
+    old_root.mkdir()
+    other_root = tmp_path / "OtherMovies"
+    destination = other_root / "Nested"
+    destination.mkdir(parents=True)
+
+    database, service = make_service(tmp_path)
+    try:
+        location_id = service.add_location(old_root)
+        service.add_location(other_root)
+        with pytest.raises(ValueError, match="overlaps another registered"):
+            service.relocate_location(location_id, destination)
+    finally:
+        database.close()
+

@@ -19,6 +19,8 @@ def test_music_library_page_exposes_add_folder_and_scan_controls(qtbot, tmp_path
 
     assert isinstance(page.add_folder_button, QPushButton)
     assert page.add_folder_button.text() == "+ Add Music Folder"
+    assert page.relocate_folder_button.text() == "Relocate Folder"
+    assert not page.relocate_folder_button.isEnabled()
     assert page.scan_button.text() == "Scan Selected"
     assert page.tracks_table.columnCount() == 6
     assert page.browse_tabs.count() == 4
@@ -183,3 +185,47 @@ def test_album_and_artist_collections_support_queue_insertion(
     finally:
         page.close()
         database.close()
+
+@pytest.mark.ui
+def test_relocate_music_folder_updates_the_registered_root(
+    qtbot, tmp_path: Path, monkeypatch,
+) -> None:
+    from PySide6.QtWidgets import QFileDialog, QMessageBox
+
+    database = Database.from_path(tmp_path / "meloreel.db")
+    database.initialize()
+    old_root = tmp_path / "MusicBefore"
+    old_root.mkdir()
+    new_root = tmp_path / "MusicAfter"
+    new_root.mkdir()
+    page = MusicLibraryPage(database, tmp_path / "artwork")
+    qtbot.addWidget(page)
+    location_id = page.service.add_location(old_root)
+    page._refresh_locations(preferred_id=location_id)
+    page.show()
+
+    monkeypatch.setattr(
+        QFileDialog, "getExistingDirectory", lambda *args: str(new_root)
+    )
+    monkeypatch.setattr(
+        QMessageBox,
+        "question",
+        lambda *args: QMessageBox.StandardButton.Yes,
+    )
+    monkeypatch.setattr(
+        QMessageBox,
+        "information",
+        lambda *args: QMessageBox.StandardButton.Ok,
+    )
+
+    try:
+        assert page.relocate_folder_button.isEnabled()
+        page.relocate_folder_button.click()
+
+        assert page.location_combo.currentData() == location_id
+        assert page.location_combo.currentText() == str(new_root.resolve())
+        assert "0 of 0 indexed track(s)" in page.status_label.text()
+    finally:
+        page.shutdown()
+        database.close()
+

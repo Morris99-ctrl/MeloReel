@@ -101,6 +101,12 @@ class CinemaLibraryPage(QWidget):
         self.add_folder_button = QPushButton("+ Add Movie Folder")
         self.add_folder_button.setObjectName("addMovieFolderButton")
         self.add_folder_button.clicked.connect(self._choose_movie_folder)
+        self.relocate_folder_button = QPushButton("Relocate Folder")
+        self.relocate_folder_button.setObjectName("relocateMovieFolderButton")
+        self.relocate_folder_button.setToolTip(
+            "Update this library when its folder has moved. Keep the internal folder structure."
+        )
+        self.relocate_folder_button.clicked.connect(self._relocate_selected_location)
         self.scan_button = QPushButton("Scan Selected")
         self.scan_button.setObjectName("scanMovieFolderButton")
         self.scan_button.clicked.connect(self._scan_selected_location)
@@ -114,6 +120,7 @@ class CinemaLibraryPage(QWidget):
         self.refresh_button.clicked.connect(self._refresh_movies)
         toolbar.addWidget(self.location_combo, 1)
         toolbar.addWidget(self.add_folder_button)
+        toolbar.addWidget(self.relocate_folder_button)
         toolbar.addWidget(self.scan_button)
         toolbar.addWidget(self.audit_button)
         toolbar.addWidget(self.refresh_button)
@@ -336,6 +343,11 @@ class CinemaLibraryPage(QWidget):
             if index >= 0:
                 self.location_combo.setCurrentIndex(index)
         self.location_combo.blockSignals(False)
+        self.relocate_folder_button.setEnabled(
+            self.location_combo.currentData() is not None
+            and self._active_worker is None
+            and self._active_audit_worker is None
+        )
         self.scan_button.setEnabled(
             self.location_combo.currentData() is not None and self._active_worker is None
         )
@@ -439,9 +451,12 @@ class CinemaLibraryPage(QWidget):
         self.year_combo.blockSignals(False)
 
     def _on_location_changed(self, *_args) -> None:
-        self.scan_button.setEnabled(
-            self.location_combo.currentData() is not None and self._active_worker is None
+        has_selected_location = self.location_combo.currentData() is not None
+        workers_idle = (
+            self._active_worker is None and self._active_audit_worker is None
         )
+        self.scan_button.setEnabled(has_selected_location and workers_idle)
+        self.relocate_folder_button.setEnabled(has_selected_location and workers_idle)
         self._refresh_filter_options()
         self._refresh_movies()
 
@@ -850,6 +865,64 @@ class CinemaLibraryPage(QWidget):
                     Qt.TransformationMode.SmoothTransformation,
                 ))
 
+
+    def _relocate_selected_location(self) -> None:
+        """Remap a moved library root without changing its source media."""
+        location_id = self.location_combo.currentData()
+        active_workers = (
+            self._active_worker,
+            self._active_audit_worker,
+            
+        )
+        if location_id is None or any(worker is not None for worker in active_workers):
+            return
+
+        current_path = Path(self.location_combo.currentText())
+        initial_directory = str(current_path.parent if current_path.parent.is_dir() else Path.home())
+        title = "Select the relocated Movie Folder"
+        directory = QFileDialog.getExistingDirectory(self, title, initial_directory)
+        if not directory:
+            return
+
+        answer = QMessageBox.question(
+            self,
+            "Relocate library folder",
+            "This updates the registered folder and remaps indexed media using its relative path. "
+            "Keep the folder's internal structure unchanged. Media files will not be moved, "
+            "renamed, or modified. Files not found at their expected paths remain in the "
+            "catalogue as unavailable.\n\nContinue?",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+            QMessageBox.StandardButton.No,
+        )
+        if answer != QMessageBox.StandardButton.Yes:
+            return
+
+        try:
+            result = self.service.relocate_location(int(location_id), Path(directory))
+        except ValueError as exc:
+            QMessageBox.warning(self, "Could not relocate library folder", str(exc))
+            return
+
+        self._refresh_locations(preferred_id=int(location_id))
+        self._refresh_filter_options()
+        self._refresh_movies()
+        self._refresh_collections()
+        summary = (
+            f"Updated folder path. {result.files_found:,} of {result.records_updated:,} "
+            f"indexed movie(s) found; {result.files_missing:,} remain unavailable."
+        )
+        if result.files_size_changed:
+            summary += (
+                f" {result.files_size_changed:,} file(s) changed size and should be refreshed "
+                "with Scan Selected."
+            )
+        self.status_label.setText(summary)
+        QMessageBox.information(
+            self,
+            "Library folder relocated",
+            summary + "\n\nUse Scan Selected to discover new media and refresh changed metadata.",
+        )
+
     def _choose_movie_folder(self) -> None:
         directory = QFileDialog.getExistingDirectory(self, "Select a Movie Folder", str(Path.home()))
         if not directory:
@@ -979,6 +1052,9 @@ class CinemaLibraryPage(QWidget):
         self.audit_button.setEnabled(enabled)
         self.add_folder_button.setEnabled(enabled)
         self.refresh_button.setEnabled(enabled)
+        self.relocate_folder_button.setEnabled(
+            enabled and self.location_combo.currentData() is not None
+        )
 
     def _play_selected(self) -> None:
         movie_id = self._selected_movie_id()
