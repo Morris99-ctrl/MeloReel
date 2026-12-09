@@ -14,6 +14,10 @@ from sqlalchemy import select
 from sqlalchemy.orm import joinedload, selectinload
 
 from meloreel.database.connection import Database
+from meloreel.core.library_relocation import (
+    LibraryRelocationResult,
+    relocate_library_location,
+)
 from meloreel.database.models import Album, Artist, Genre, LibraryLocation, Track, TrackGenre
 from meloreel.music.artwork import ArtworkStore
 from meloreel.music.genres.resolver import GenreResolver
@@ -120,6 +124,20 @@ class MusicLibraryService:
             session.add(location)
             session.flush()
             return location.id
+
+    def relocate_location(
+        self, location_id: int, directory: Path
+    ) -> LibraryRelocationResult:
+        """Update a moved music root while preserving indexed track IDs."""
+
+        return relocate_library_location(
+            self.database,
+            location_id=location_id,
+            new_directory=directory,
+            media_type="music",
+            record_model=Track,
+            supported_extensions=self.metadata_extractor.supported_extensions,
+        )
 
     def list_locations(self) -> list[tuple[int, str]]:
         with self.database.session() as session:

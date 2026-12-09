@@ -17,6 +17,8 @@ def test_cinema_page_exposes_library_and_watch_controls(qtbot, tmp_path: Path) -
     try:
         assert page.location_combo is not None
         assert page.add_folder_button.text() == "+ Add Movie Folder"
+        assert page.relocate_folder_button.text() == "Relocate Folder"
+        assert not page.relocate_folder_button.isEnabled()
         assert page.scan_button.text() == "Scan Selected"
         assert page.movies_table.columnCount() == 8
         assert page.history_button.isEnabled()
@@ -416,3 +418,47 @@ def test_collection_progress_summary_and_collection_sorting(
     finally:
         page.shutdown()
         database.close()
+
+@pytest.mark.ui
+def test_relocate_movie_folder_updates_the_registered_root(
+    qtbot, tmp_path: Path, monkeypatch,
+) -> None:
+    from PySide6.QtWidgets import QFileDialog, QMessageBox
+
+    database = Database.from_path(tmp_path / "meloreel.db")
+    database.initialize()
+    old_root = tmp_path / "MoviesBefore"
+    old_root.mkdir()
+    new_root = tmp_path / "MoviesAfter"
+    new_root.mkdir()
+    page = CinemaLibraryPage(database, tmp_path / "artwork")
+    qtbot.addWidget(page)
+    location_id = page.service.add_location(old_root)
+    page._refresh_locations(preferred_id=location_id)
+    page.show()
+
+    monkeypatch.setattr(
+        QFileDialog, "getExistingDirectory", lambda *args: str(new_root)
+    )
+    monkeypatch.setattr(
+        QMessageBox,
+        "question",
+        lambda *args: QMessageBox.StandardButton.Yes,
+    )
+    monkeypatch.setattr(
+        QMessageBox,
+        "information",
+        lambda *args: QMessageBox.StandardButton.Ok,
+    )
+
+    try:
+        assert page.relocate_folder_button.isEnabled()
+        page.relocate_folder_button.click()
+
+        assert page.location_combo.currentData() == location_id
+        assert page.location_combo.currentText() == str(new_root.resolve())
+        assert "0 of 0 indexed movie(s)" in page.status_label.text()
+    finally:
+        page.shutdown()
+        database.close()
+

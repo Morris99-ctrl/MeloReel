@@ -125,6 +125,16 @@ MeloReel remembers the last selected music folder, search text, genre filter and
 Folder roots may not overlap. Register one parent folder or its subfolders, not both, to avoid duplicate library ownership.
 
 
+## Relocating a library folder
+
+When a registered music or movie folder has moved to another drive or directory, select it in the library folder selector and choose **Relocate Folder**. Select the destination root that contains the same relative folder and file structure, then confirm. MeloReel updates its registered root and indexed paths while preserving the existing track or movie IDs, playlists, ratings, watch history, collections and analytics.
+
+Relocation changes only MeloReel's database paths. It never moves, renames, edits or deletes source media. Files found at their expected relative paths are marked available. Files that are not found remain in the catalogue as unavailable. A file whose size changed is left for the next scan to re-index.
+
+After relocating, choose **Scan Selected** to discover newly added media and refresh changed metadata. The destination must be a separate folder that does not overlap another registered library of the same type. Keep the internal subfolder and filename structure unchanged. Relocation matches by relative path and supported extension; it does not hash or verify the contents of large media files. If the internal structure or filenames changed, use a normal scan and review the resulting unavailable entries rather than assuming they were matched.
+
+See [docs/LIBRARY_RELOCATION.md](docs/LIBRARY_RELOCATION.md) for the full workflow and safeguards.
+
 ## Cinema library workflow
 
 1. Open **Cinema** and choose **Add Movie Folder**.
@@ -189,7 +199,7 @@ Open **Settings** to choose the section MeloReel opens on launch, set the defaul
 
 ## Keyboard navigation
 
-Use **Ctrl+1** through **Ctrl+5** to open Home, Music, Cinema, Analytics and Settings in sidebar order. Press **Ctrl+K** from anywhere in the main window to open the global Command Center, where you can search your local libraries and run application actions. Choose **Search Music** in the Command Center to focus the Music search field. Playback shortcuts are **Ctrl+Alt+Space** for play/pause, **Ctrl+Alt+Left** for previous track and **Ctrl+Alt+Right** for next track. These controls do not modify media files.
+Use **Ctrl+1** through **Ctrl+6** to open Home, Music, Cinema, Analytics, Settings and Studio in sidebar order. Press **Ctrl+K** from anywhere in the main window to open the global Command Center, where you can search your local libraries and run application actions. Choose **Search Music** in the Command Center to focus the Music search field. Playback shortcuts are **Ctrl+Alt+Space** for play/pause, **Ctrl+Alt+Left** for previous track and **Ctrl+Alt+Right** for next track. These controls do not modify media files.
 
 ## Architecture
 

@@ -310,3 +310,113 @@ def test_library_statistics_aggregate_only_available_movies_and_real_sessions(
         assert available_stats.session_count == 0
     finally:
         database.close()
+
+def test_relocate_movie_library_preserves_movie_and_watch_history(
+    tmp_path: Path,
+) -> None:
+    from meloreel.cinema.watch_history import MovieWatchService
+
+    old_root = tmp_path / "MoviesBefore"
+    old_file = old_root / "Feature Films" / "Arrival (2016).mkv"
+    old_file.parent.mkdir(parents=True)
+    old_file.write_bytes(b"same movie bytes")
+    new_root = tmp_path / "MoviesAfter"
+    new_file = new_root / "Feature Films" / old_file.name
+    new_file.parent.mkdir(parents=True)
+    new_file.write_bytes(old_file.read_bytes())
+
+    database, service = make_service(tmp_path)
+    try:
+        location_id = service.add_location(old_root)
+        service.scan_location(location_id)
+        movie = service.list_movies(location_id=location_id)[0]
+        service.set_watchlisted(movie.id, True)
+        service.set_rating(movie.id, 8.5)
+
+        watch_service = MovieWatchService(database)
+        session_id = watch_service.begin(movie.id, 600.0)
+        watch_service.finish(
+            session_id, 900.0, completed=False, duration_seconds=3600.0
+        )
+
+        result = service.relocate_location(location_id, new_root)
+
+        assert result.records_updated == 1
+        assert result.files_found == 1
+        assert result.files_missing == 0
+        assert result.files_size_changed == 0
+
+        with database.session() as session:
+            saved = session.get(Movie, movie.id)
+            assert saved is not None
+            assert saved.path == str(new_file.resolve())
+            assert saved.library_location_id == location_id
+            assert saved.is_available is True
+            assert saved.is_watchlisted is True
+            assert saved.user_rating == 8.5
+            assert saved.last_position_seconds == 900.0
+            assert session.scalar(
+                select(MovieWatchSession.id).where(
+                    MovieWatchSession.movie_id == movie.id
+                )
+            ) == session_id
+
+        scan = service.scan_location(location_id)
+        assert scan.files_unchanged == 1
+        assert old_file.is_file()
+        assert new_file.is_file()
+    finally:
+        database.close()
+
+
+def test_relocate_movie_library_marks_unmatched_movies_unavailable(
+    tmp_path: Path,
+) -> None:
+    old_root = tmp_path / "MoviesBefore"
+    old_root.mkdir()
+    old_file = old_root / "Missing Film (2020).mp4"
+    old_file.write_bytes(b"video")
+    new_root = tmp_path / "MoviesAfter"
+    new_root.mkdir()
+
+    database, service = make_service(tmp_path)
+    try:
+        location_id = service.add_location(old_root)
+        service.scan_location(location_id)
+        with database.session() as session:
+            original = session.scalar(select(Movie))
+            assert original is not None
+            original_id = original.id
+
+        result = service.relocate_location(location_id, new_root)
+
+        assert result.records_updated == 1
+        assert result.files_found == 0
+        assert result.files_missing == 1
+        with database.session() as session:
+            relocated = session.get(Movie, original_id)
+            assert relocated is not None
+            assert relocated.path == str((new_root / old_file.name).resolve())
+            assert relocated.is_available is False
+    finally:
+        database.close()
+
+
+def test_relocate_movie_library_rejects_overlapping_destination(
+    tmp_path: Path,
+) -> None:
+    old_root = tmp_path / "MoviesBefore"
+    old_root.mkdir()
+    other_root = tmp_path / "OtherMovies"
+    destination = other_root / "Nested"
+    destination.mkdir(parents=True)
+
+    database, service = make_service(tmp_path)
+    try:
+        location_id = service.add_location(old_root)
+        service.add_location(other_root)
+        with pytest.raises(ValueError, match="overlaps another registered"):
+            service.relocate_location(location_id, destination)
+    finally:
+        database.close()
+

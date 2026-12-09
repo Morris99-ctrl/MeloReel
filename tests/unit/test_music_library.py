@@ -6,7 +6,7 @@ import pytest
 from sqlalchemy import func, select
 
 from meloreel.database.connection import Database
-from meloreel.database.models import Album, Artist, Genre, Track, TrackGenre
+from meloreel.database.models import Album, Artist, Genre, LibraryLocation, Track, TrackGenre
 from meloreel.music.library import MusicLibraryService
 from meloreel.music.metadata import AudioMetadata
 
@@ -235,3 +235,107 @@ def test_metadata_pipeline_upgrade_rescans_unchanged_source_file(tmp_path: Path)
             assert track.metadata_version == 3
     finally:
         database.close()
+
+def test_relocate_music_library_preserves_track_identity_and_reuses_metadata(
+    tmp_path: Path,
+) -> None:
+    old_root = tmp_path / "MusicBefore"
+    old_file = old_root / "Albums" / "After Hours" / "01-night-drive.mp3"
+    old_file.parent.mkdir(parents=True)
+    old_file.write_bytes(b"same audio bytes")
+    new_root = tmp_path / "MusicAfter"
+    new_file = new_root / "Albums" / "After Hours" / old_file.name
+    new_file.parent.mkdir(parents=True)
+    new_file.write_bytes(old_file.read_bytes())
+
+    extractor = FakeMetadataExtractor()
+    database, service = _make_service(tmp_path, extractor)
+    try:
+        location_id = service.add_location(old_root)
+        service.scan_location(location_id)
+        with database.session() as session:
+            original = session.scalar(select(Track))
+            assert original is not None
+            original_id = original.id
+
+        result = service.relocate_location(location_id, new_root)
+
+        assert result.location_id == location_id
+        assert result.previous_path == str(old_root.resolve())
+        assert result.current_path == str(new_root.resolve())
+        assert result.records_updated == 1
+        assert result.files_found == 1
+        assert result.files_missing == 0
+        assert result.files_size_changed == 0
+
+        with database.session() as session:
+            relocated = session.get(Track, original_id)
+            location = session.get(LibraryLocation, location_id)
+            assert relocated is not None
+            assert location is not None
+            assert relocated.path == str(new_file.resolve())
+            assert relocated.library_location_id == location_id
+            assert relocated.is_available is True
+            assert location.path == str(new_root.resolve())
+            assert location.last_scanned_at is None
+
+        scan = service.scan_location(location_id)
+        assert scan.files_unchanged == 1
+        assert len(extractor.calls) == 1
+        assert old_file.is_file()
+        assert new_file.is_file()
+    finally:
+        database.close()
+
+
+def test_relocate_music_library_marks_unmatched_tracks_unavailable(
+    tmp_path: Path,
+) -> None:
+    old_root = tmp_path / "MusicBefore"
+    old_root.mkdir()
+    old_file = old_root / "missing-track.mp3"
+    old_file.write_bytes(b"audio")
+    new_root = tmp_path / "MusicAfter"
+    new_root.mkdir()
+
+    database, service = _make_service(tmp_path, FakeMetadataExtractor())
+    try:
+        location_id = service.add_location(old_root)
+        service.scan_location(location_id)
+        with database.session() as session:
+            original = session.scalar(select(Track))
+            assert original is not None
+            original_id = original.id
+
+        result = service.relocate_location(location_id, new_root)
+
+        assert result.records_updated == 1
+        assert result.files_found == 0
+        assert result.files_missing == 1
+        with database.session() as session:
+            relocated = session.get(Track, original_id)
+            assert relocated is not None
+            assert relocated.path == str((new_root / old_file.name).resolve())
+            assert relocated.is_available is False
+    finally:
+        database.close()
+
+
+def test_relocate_music_library_rejects_overlapping_destination(
+    tmp_path: Path,
+) -> None:
+    old_root = tmp_path / "MusicBefore"
+    old_root.mkdir()
+    other_root = tmp_path / "OtherMusic"
+    destination = other_root / "Nested"
+    destination.mkdir(parents=True)
+
+    database, service = _make_service(tmp_path, FakeMetadataExtractor())
+    try:
+        location_id = service.add_location(old_root)
+        service.add_location(other_root)
+        with pytest.raises(ValueError, match="overlaps another registered"):
+            service.relocate_location(location_id, destination)
+    finally:
+        database.close()
+

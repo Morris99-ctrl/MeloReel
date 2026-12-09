@@ -18,6 +18,10 @@ from meloreel.cinema.metadata import (
     MovieMetadataExtractor,
 )
 from meloreel.database.connection import Database
+from meloreel.core.library_relocation import (
+    LibraryRelocationResult,
+    relocate_library_location,
+)
 from meloreel.database.models import LibraryLocation, Movie, MovieCollectionItem, MovieWatchSession
 
 logger = logging.getLogger("meloreel.cinema.library")
@@ -103,6 +107,20 @@ class MovieLibraryService:
             session.add(location)
             session.flush()
             return location.id
+
+    def relocate_location(
+        self, location_id: int, directory: Path
+    ) -> LibraryRelocationResult:
+        """Update a moved movie root while preserving catalogue and viewing state."""
+
+        return relocate_library_location(
+            self.database,
+            location_id=location_id,
+            new_directory=directory,
+            media_type="movie",
+            record_model=Movie,
+            supported_extensions=self.metadata_extractor.supported_extensions,
+        )
 
     def list_locations(self) -> list[tuple[int, str]]:
         with self.database.session() as session:
