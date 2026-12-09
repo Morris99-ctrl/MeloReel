@@ -451,9 +451,12 @@ class CinemaLibraryPage(QWidget):
         self.year_combo.blockSignals(False)
 
     def _on_location_changed(self, *_args) -> None:
-        self.scan_button.setEnabled(
-            self.location_combo.currentData() is not None and self._active_worker is None
+        has_selected_location = self.location_combo.currentData() is not None
+        workers_idle = (
+            self._active_worker is None and self._active_audit_worker is None
         )
+        self.scan_button.setEnabled(has_selected_location and workers_idle)
+        self.relocate_folder_button.setEnabled(has_selected_location and workers_idle)
         self._refresh_filter_options()
         self._refresh_movies()
 
