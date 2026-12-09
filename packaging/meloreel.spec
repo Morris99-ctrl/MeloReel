@@ -20,10 +20,10 @@ if not VERSION_RESOURCE.is_file():
 # placing their bytecode in PyInstaller's PYZ archive.
 migration_package = "meloreel.database.migrations"
 datas = collect_data_files(migration_package, include_py_files=True)
-web_shell_package = "meloreel.ui.web"
+vault_app_package = "meloreel.ui.web"
 datas += collect_data_files(
-    web_shell_package,
-    includes=["*.html", "*.css", "*.js"],
+    vault_app_package,
+    includes=["app.html", "vault.css", "app.js"],
 )
 
 # Alembic imports migration modules dynamically, and SQLAlchemy resolves its
