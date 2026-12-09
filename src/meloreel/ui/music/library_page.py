@@ -174,6 +174,9 @@ class MusicLibraryPage(QWidget):
         self.library_tools_button = QToolButton(self)
         self.library_tools_button.setObjectName("musicLibraryToolsButton")
         self.library_tools_button.setText("Library Tools")
+        self.library_tools_button.setToolTip(
+            "Relocate a registered folder, audit the library or refresh its catalogue."
+        )
         self.library_tools_button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextOnly)
         self.library_tools_button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
         self.library_tools_menu = QMenu(self.library_tools_button)
@@ -199,6 +202,9 @@ class MusicLibraryPage(QWidget):
         self.genre_ai_button = QToolButton(self)
         self.genre_ai_button.setObjectName("genreAiToolsButton")
         self.genre_ai_button.setText("Genre AI")
+        self.genre_ai_button.setToolTip(
+            "Set up the optional local model or classify tracks without embedded genre tags."
+        )
         self.genre_ai_button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextOnly)
         self.genre_ai_button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
         self.genre_ai_menu = QMenu(self.genre_ai_button)
