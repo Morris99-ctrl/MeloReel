@@ -322,7 +322,6 @@ def test_relocate_movie_library_preserves_movie_and_watch_history(
     old_file.write_bytes(b"same movie bytes")
     new_root = tmp_path / "MoviesAfter"
     new_file = new_root / "Feature Films" / old_file.name
-    old_root.rename(new_root)
 
     database, service = make_service(tmp_path)
     try:
@@ -338,6 +337,7 @@ def test_relocate_movie_library_preserves_movie_and_watch_history(
             session_id, 900.0, completed=False, duration_seconds=3600.0
         )
 
+        old_root.rename(new_root)
         result = service.relocate_location(location_id, new_root)
 
         assert result.records_updated == 1
@@ -373,30 +373,64 @@ def test_relocate_movie_library_marks_unmatched_movies_unavailable(
 ) -> None:
     old_root = tmp_path / "MoviesBefore"
     old_root.mkdir()
-    old_file = old_root / "Missing Film (2020).mp4"
-    old_file.write_bytes(b"video")
+    missing_file = old_root / "Missing Film (2020).mp4"
+    missing_file.write_bytes(b"video")
+    kept_file = old_root / "Available Film (2021).mkv"
+    kept_file.write_bytes(b"other video")
     new_root = tmp_path / "MoviesAfter"
-    new_root.mkdir()
 
     database, service = make_service(tmp_path)
     try:
         location_id = service.add_location(old_root)
         service.scan_location(location_id)
-        with database.session() as session:
-            original = session.scalar(select(Movie))
-            assert original is not None
-            original_id = original.id
+        old_root.rename(new_root)
+        (new_root / missing_file.name).unlink()
 
         result = service.relocate_location(location_id, new_root)
 
-        assert result.records_updated == 1
-        assert result.files_found == 0
+        assert result.records_updated == 2
+        assert result.files_found == 1
         assert result.files_missing == 1
         with database.session() as session:
-            relocated = session.get(Movie, original_id)
-            assert relocated is not None
-            assert relocated.path == str((new_root / old_file.name).resolve())
-            assert relocated.is_available is False
+            records = {
+                Path(movie.path).name: movie
+                for movie in session.scalars(select(Movie)).all()
+            }
+            assert records[kept_file.name].is_available is True
+            assert records[missing_file.name].is_available is False
+            assert records[missing_file.name].path == str(
+                (new_root / missing_file.name).resolve()
+            )
+    finally:
+        database.close()
+
+
+def test_relocate_movie_library_rejects_destination_with_no_matching_media(
+    tmp_path: Path,
+) -> None:
+    old_root = tmp_path / "MoviesBefore"
+    old_root.mkdir()
+    media_file = old_root / "Example (2021).mkv"
+    media_file.write_bytes(b"video")
+    destination = tmp_path / "WrongFolder"
+    destination.mkdir()
+
+    database, service = make_service(tmp_path)
+    try:
+        location_id = service.add_location(old_root)
+        service.scan_location(location_id)
+
+        with pytest.raises(ValueError, match="No indexed media files"):
+            service.relocate_location(location_id, destination)
+
+        with database.session() as session:
+            location = session.get(LibraryLocation, location_id)
+            movie = session.scalar(select(Movie))
+            assert location is not None
+            assert movie is not None
+            assert location.path == str(old_root.resolve())
+            assert movie.path == str(media_file.resolve())
+            assert movie.is_available is True
     finally:
         database.close()
 

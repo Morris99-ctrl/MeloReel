@@ -245,7 +245,6 @@ def test_relocate_music_library_preserves_track_identity_and_reuses_metadata(
     old_file.write_bytes(b"same audio bytes")
     new_root = tmp_path / "MusicAfter"
     new_file = new_root / "Albums" / "After Hours" / old_file.name
-    old_root.rename(new_root)
 
     extractor = FakeMetadataExtractor()
     database, service = _make_service(tmp_path, extractor)
@@ -257,6 +256,7 @@ def test_relocate_music_library_preserves_track_identity_and_reuses_metadata(
             assert original is not None
             original_id = original.id
 
+        old_root.rename(new_root)
         result = service.relocate_location(location_id, new_root)
 
         assert result.location_id == location_id
@@ -292,30 +292,66 @@ def test_relocate_music_library_marks_unmatched_tracks_unavailable(
 ) -> None:
     old_root = tmp_path / "MusicBefore"
     old_root.mkdir()
-    old_file = old_root / "missing-track.mp3"
-    old_file.write_bytes(b"audio")
+    missing_file = old_root / "missing-track.mp3"
+    missing_file.write_bytes(b"audio")
+    kept_file = old_root / "kept-track.flac"
+    kept_file.write_bytes(b"other audio")
     new_root = tmp_path / "MusicAfter"
-    new_root.mkdir()
 
     database, service = _make_service(tmp_path, FakeMetadataExtractor())
     try:
         location_id = service.add_location(old_root)
         service.scan_location(location_id)
-        with database.session() as session:
-            original = session.scalar(select(Track))
-            assert original is not None
-            original_id = original.id
+        old_root.rename(new_root)
+        (new_root / missing_file.name).unlink()
 
         result = service.relocate_location(location_id, new_root)
 
-        assert result.records_updated == 1
-        assert result.files_found == 0
+        assert result.records_updated == 2
+        assert result.files_found == 1
         assert result.files_missing == 1
         with database.session() as session:
-            relocated = session.get(Track, original_id)
-            assert relocated is not None
-            assert relocated.path == str((new_root / old_file.name).resolve())
-            assert relocated.is_available is False
+            records = {
+                Path(track.path).name: track
+                for track in session.scalars(select(Track)).all()
+            }
+            assert records[kept_file.name].is_available is True
+            assert records[missing_file.name].is_available is False
+            assert records[missing_file.name].path == str(
+                (new_root / missing_file.name).resolve()
+            )
+    finally:
+        database.close()
+
+
+def test_relocate_music_library_rejects_destination_with_no_matching_media(
+    tmp_path: Path,
+) -> None:
+    old_root = tmp_path / "MusicBefore"
+    old_root.mkdir()
+    media_file = old_root / "track.mp3"
+    media_file.write_bytes(b"audio")
+    destination = tmp_path / "WrongFolder"
+    destination.mkdir()
+
+    database, service = _make_service(tmp_path, FakeMetadataExtractor())
+    try:
+        location_id = service.add_location(old_root)
+        service.scan_location(location_id)
+
+        with pytest.raises(ValueError, match="No indexed media files"):
+            service.relocate_location(location_id, destination)
+
+        with database.session() as session:
+            from meloreel.database.models import LibraryLocation
+
+            location = session.get(LibraryLocation, location_id)
+            track = session.scalar(select(Track))
+            assert location is not None
+            assert track is not None
+            assert location.path == str(old_root.resolve())
+            assert track.path == str(media_file.resolve())
+            assert track.is_available is True
     finally:
         database.close()
 

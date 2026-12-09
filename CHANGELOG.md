@@ -5,6 +5,7 @@
 - Add safe **Relocate Folder** actions to Music and Cinema for libraries moved to another drive or directory.
 - Remap indexed media paths by their relative location while retaining database IDs and all playlist, rating, collection, watch-history and analytics relationships.
 - Validate destination roots, reject overlapping libraries and path collisions, and mark unmatched media unavailable without moving or modifying source files.
+- Reject relocations when no indexed media files match the selected destination, leaving the existing library registration untouched.
 - Flag file-size changes for the next normal scan; clear the location's last-scan marker after relocation.
 - Document the folder-relocation workflow and correct the Studio navigation shortcut guidance.
 

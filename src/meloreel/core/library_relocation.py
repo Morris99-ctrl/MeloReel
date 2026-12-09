@@ -73,7 +73,10 @@ def relocate_library_location(
         if location is None or location.media_type != media_type:
             raise ValueError(f"The {media_type} library location {location_id} does not exist.")
 
-        old_root = Path(location.path).expanduser().resolve(strict=False)
+        try:
+            old_root = Path(location.path).expanduser().resolve(strict=False)
+        except (OSError, RuntimeError) as exc:
+            raise ValueError("The registered library path cannot be resolved safely.") from exc
         if _normalised_path(old_root) == _normalised_path(new_root):
             raise ValueError("The selected folder is already registered for this library.")
         if _paths_overlap(old_root, new_root):
@@ -85,7 +88,12 @@ def relocate_library_location(
             select(LibraryLocation).where(LibraryLocation.id != location_id)
         ).all()
         for other in other_locations:
-            other_root = Path(other.path).expanduser().resolve(strict=False)
+            try:
+                other_root = Path(other.path).expanduser().resolve(strict=False)
+            except (OSError, RuntimeError) as exc:
+                raise ValueError(
+                    f"Another registered library path cannot be resolved safely: {other.path}"
+                ) from exc
             same_path = _normalised_path(other_root) == _normalised_path(new_root)
             same_type_overlap = other.media_type == media_type and _paths_overlap(
                 other_root, new_root
@@ -117,9 +125,13 @@ def relocate_library_location(
         files_size_changed = 0
 
         for record in records:
-            indexed_path = Path(record.path).expanduser().resolve(strict=False)
             try:
+                indexed_path = Path(record.path).expanduser().resolve(strict=False)
                 relative_path = indexed_path.relative_to(old_root)
+            except (OSError, RuntimeError) as exc:
+                raise ValueError(
+                    f"Indexed media path cannot be resolved safely: {record.path}"
+                ) from exc
             except ValueError as exc:
                 raise ValueError(
                     f"Indexed media path is outside its registered folder: {record.path}"
@@ -161,6 +173,13 @@ def relocate_library_location(
                 files_missing += 1
 
             remapped.append((record, destination, is_available, stat_result))
+
+        if records and files_found == 0:
+            raise ValueError(
+                "No indexed media files were found at their expected relative paths in "
+                "the selected destination. The registered library was not changed. "
+                "Check that you selected the correct folder and preserved its internal structure."
+            )
 
         # Apply the complete mapping only after every path has passed validation.
         for record, destination, is_available, stat_result in remapped:
@@ -222,12 +241,22 @@ def _safe_media_stat(
     current = library_root
     for part in candidate.relative_to(library_root).parts[:-1]:
         current = current / part
-        if current.is_symlink():
+        if _is_link_or_junction(current):
             return None
 
     try:
-        if candidate.is_symlink() or not candidate.is_file():
+        if _is_link_or_junction(candidate) or not candidate.is_file():
             return None
-        return candidate.stat()
-    except OSError:
+        resolved_candidate = candidate.resolve(strict=True)
+        if not resolved_candidate.is_relative_to(library_root):
+            return None
+        return resolved_candidate.stat()
+    except (OSError, RuntimeError):
         return None
+
+
+def _is_link_or_junction(path: Path) -> bool:
+    """Reject filesystem links that could escape the selected library root."""
+
+    is_junction = getattr(path, "is_junction", None)
+    return path.is_symlink() or bool(is_junction and is_junction())

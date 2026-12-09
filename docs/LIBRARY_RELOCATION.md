@@ -36,6 +36,8 @@ The location's last-scanned timestamp is cleared. New files in the destination a
 - A destination overlapping another registered library of the same type is rejected.
 - Destination path collisions with records from another location are rejected.
 - A record whose indexed path is outside its registered root causes the relocation to fail rather than silently remapping an inconsistent record.
+- If a library contains indexed media but none of the expected relative paths exist in the selected destination, relocation is rejected and the original registration remains unchanged.
+- File symlinks and directory symlinks or junctions are not accepted as relocated media paths.
 - Missing media records remain in the database and are marked unavailable.
 
 The relocation runs in a database transaction. It does not introduce a schema migration.

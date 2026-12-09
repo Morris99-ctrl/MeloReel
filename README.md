@@ -131,7 +131,7 @@ When a registered music or movie folder has moved to another drive or directory,
 
 Relocation changes only MeloReel's database paths. It never moves, renames, edits or deletes source media. Files found at their expected relative paths are marked available. Files that are not found remain in the catalogue as unavailable. A file whose size changed is left for the next scan to re-index.
 
-After relocating, choose **Scan Selected** to discover newly added media and refresh changed metadata. The destination must be a separate folder that does not overlap another registered library of the same type. Keep the internal subfolder and filename structure unchanged. Relocation matches by relative path and supported extension; it does not hash or verify the contents of large media files. If the internal structure or filenames changed, use a normal scan and review the resulting unavailable entries rather than assuming they were matched.
+After relocating, choose **Scan Selected** to discover newly added media and refresh changed metadata. The destination must be a separate folder that does not overlap another registered library of the same type. Keep the internal subfolder and filename structure unchanged. If no indexed media files are found at the expected relative paths, MeloReel rejects the relocation and leaves the original registration unchanged. Relocation matches by relative path and supported extension; it does not hash or verify the contents of large media files. If the internal structure or filenames changed, use a normal scan and review the resulting unavailable entries rather than assuming they were matched.
 
 See [docs/LIBRARY_RELOCATION.md](docs/LIBRARY_RELOCATION.md) for the full workflow and safeguards.
 
