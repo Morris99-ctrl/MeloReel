@@ -280,7 +280,7 @@ h1 {
   border: 1px solid rgba(255, 255, 255, 0.12);
   border-radius: 50%;
   background:
-    radial-gradient(circle at center, #273A3F 0 10%, transparent 10.5%),
+    radial-gradient(circle at center, #3B2029 0 10%, transparent 10.5%),
     repeating-radial-gradient(circle at center, #11191E 0 2px, #26363B 2.5px 3.5px, #131B20 4px 6px);
   box-shadow: 0 14px 42px rgba(0, 0, 0, 0.4), 0 0 55px rgba(255,107,74,0.1);
   transform: translate(-50%, -50%) rotate(-17deg);
@@ -304,8 +304,8 @@ h1 {
   place-items: center;
   border: 1px solid rgba(255,255,255,0.2);
   border-radius: 50%;
-  background: linear-gradient(145deg, #83D9BD, #347E73);
-  color: #102321;
+  background: linear-gradient(145deg, #FF8A6E, #9A4439);
+  color: #1A0F12;
   text-align: center;
   box-shadow: 0 0 22px rgba(255,107,74,0.2);
 }
@@ -323,9 +323,9 @@ h1 {
   left: 50%;
   width: 5px;
   height: 5px;
-  border: 1px solid #132825;
+  border: 1px solid #2A1418;
   border-radius: 50%;
-  background: #A5E9D4;
+  background: #FFD080;
   transform: translate(-50%, -50%);
 }
 
@@ -374,7 +374,7 @@ h1 {
   padding: 0 18px;
   border-top: 1px solid rgba(255,255,255,0.075);
   background: rgba(4, 10, 13, 0.17);
-  color: #7F9A97;
+  color: #9A82C9;
   font-size: 7px;
   font-weight: 800;
   letter-spacing: 1.1px;
@@ -491,7 +491,7 @@ h1 {
 }
 
 .metric-music .metric-value { color: #FF8A6E; }
-.metric-cinema .metric-value { color: #F0B96C; }
+.metric-cinema .metric-value { color: #B9A0FF; }
 
 .metric-caption {
   margin-top: 6px;
@@ -788,14 +788,14 @@ h1 {
   border: 1px solid rgba(255,107,74,0.14);
   border-radius: 7px;
   background: rgba(255,107,74,0.055);
-  color: #75D6B7;
+  color: #FF8A6E;
   font-size: 13px;
 }
 
 .cinema-link {
   border-color: rgba(139,92,246,0.17);
   background: rgba(139,92,246,0.055);
-  color: #E5B36C;
+  color: #B9A0FF;
 }
 
 .activity-list {
@@ -823,8 +823,8 @@ h1 {
   place-items: center;
   border: 1px solid rgba(255,255,255,0.1);
   border-radius: 7px;
-  background: linear-gradient(145deg, #326B60, #1D3034);
-  color: #9FE0C8;
+  background: linear-gradient(145deg, #4A2A31, #1F1726);
+  color: #FFB08F;
   font-size: 20px;
 }
 
@@ -833,8 +833,8 @@ h1 {
 .music-tone-3 { background: linear-gradient(145deg, #506D7B, #25343F); color: #B5D5E0; }
 
 .movie-art {
-  background: linear-gradient(145deg, #85613C, #3F3030);
-  color: #EBC48B;
+  background: linear-gradient(145deg, #47305F, #211A30);
+  color: #C4B5FD;
   font-size: 18px;
 }
 
@@ -882,7 +882,7 @@ h1 {
   border: 1px solid rgba(255,107,74,0.17);
   border-radius: 7px;
   background: rgba(255,107,74,0.06);
-  color: #81DCC0;
+  color: #FF8A6E;
   font-size: 8px;
   font-weight: 700;
   cursor: pointer;
@@ -902,7 +902,7 @@ h1 {
 .cinema-action {
   border-color: rgba(139,92,246,0.2);
   background: rgba(139,92,246,0.06);
-  color: #E6B774;
+  color: #B9A0FF;
 }
 
 .empty-inline {
@@ -949,7 +949,7 @@ h1 {
   border: 1px solid rgba(255,107,74,0.12);
   border-radius: 50%;
   background: rgba(255,107,74,0.07);
-  color: #7BD9BC;
+  color: #FF8A6E;
   font-size: 12px;
 }
 
@@ -984,7 +984,7 @@ h1 {
   border: 1px solid rgba(255,107,74,0.15);
   border-radius: 7px;
   background: transparent;
-  color: #86DCC1;
+  color: #FF8A6E;
   font-size: 12px;
   cursor: pointer;
 }
@@ -1014,7 +1014,7 @@ h1 {
 }
 
 .home-footer b {
-  color: #8EDBBF;
+  color: #FFB347;
 }
 
 .loading-card,
@@ -1028,7 +1028,7 @@ h1 {
   padding: 24px;
   border: 1px solid rgba(255,255,255,0.06);
   border-radius: 11px;
-  background: #151C25;
+  background: #171421;
 }
 
 .loading-row {
