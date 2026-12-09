@@ -66,13 +66,13 @@ def test_bundled_svg_icons_render_and_are_tintable(qtbot) -> None:
     names = available_icon_names()
     assert {"home", "music", "cinema", "analytics", "settings", "search"} <= set(names)
 
-    mint_icon = svg_icon("music", color="#63D6B0", size=24)
-    amber_icon = svg_icon("cinema", color="#E8A849", size=32)
+    music_icon = svg_icon("music", color="#FF6B4A", size=24)
+    cinema_icon = svg_icon("cinema", color="#8B5CF6", size=32)
 
-    assert not mint_icon.isNull()
-    assert not amber_icon.isNull()
-    assert not mint_icon.pixmap(24, 24).isNull()
-    assert not amber_icon.pixmap(32, 32).isNull()
+    assert not music_icon.isNull()
+    assert not cinema_icon.isNull()
+    assert not music_icon.pixmap(24, 24).isNull()
+    assert not cinema_icon.pixmap(32, 32).isNull()
 
 
 def test_svg_icon_rejects_unknown_names_and_invalid_sizes() -> None:

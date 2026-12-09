@@ -220,16 +220,16 @@ def build_application_stylesheet() -> str:
             border-radius: 7px;
             padding: 8px 11px;
             min-height: 18px;
-            selection-background-color: #314454;
+            selection-background-color: #4A3A55;
         }}
         QPushButton:hover, QComboBox:hover {{
-            background: #222D3B;
+            background: #2B2537;
             border-color: #526173;
         }}
         QPushButton:disabled, QComboBox:disabled {{
             color: #687383;
-            background: #171D26;
-            border-color: #242C37;
+            background: #171421;
+            border-color: #30283D;
         }}
         QLineEdit:focus, QComboBox:focus, QPushButton:focus,
         QSlider:focus {{
@@ -274,7 +274,7 @@ def build_application_stylesheet() -> str:
             font-size: 12px;
         }}
         QPushButton#navigationButton:hover {{
-            background: #202833;
+            background: #2B2537;
             color: #FFFFFF;
         }}
         QPushButton#navigationButton:checked {{
@@ -290,16 +290,16 @@ def build_application_stylesheet() -> str:
             letter-spacing: 0.8px;
         }}
         QTableWidget {{
-            background: #111720;
-            alternate-background-color: #151D27;
+            background: #12101A;
+            alternate-background-color: #1B1725;
             color: {palette.text};
             gridline-color: transparent;
             border: none;
-            selection-background-color: #233B3A;
+            selection-background-color: #342642;
             selection-color: #FFFFFF;
         }}
         QHeaderView::section {{
-            background: #1A222D;
+            background: #211B2A;
             color: #AEB7C4;
             padding: 8px;
             border: none;
@@ -311,7 +311,7 @@ def build_application_stylesheet() -> str:
             border-bottom: 1px solid rgba(255, 255, 255, 0.035);
         }}
         QTableWidget::item:hover {{
-            background: #1B2834;
+            background: #292336;
         }}
         QTabWidget#musicBrowseTabs::pane {{
             background: {palette.surface};
@@ -328,11 +328,11 @@ def build_application_stylesheet() -> str:
             border-top-right-radius: 6px;
         }}
         QTabBar::tab:selected {{
-            background: #1E2A32;
+            background: #29213B;
             color: {MUSIC_PALETTE.accent};
         }}
         QProgressBar {{
-            background: #202833;
+            background: #2B2537;
             border: 1px solid {palette.border};
             border-radius: 5px;
             color: #EAF0F5;
@@ -345,7 +345,7 @@ def build_application_stylesheet() -> str:
         }}
         QSlider::groove:horizontal {{
             height: 4px;
-            background: #35404E;
+            background: #40384E;
             border-radius: 2px;
         }}
         QSlider::sub-page:horizontal {{
@@ -363,7 +363,7 @@ def build_application_stylesheet() -> str:
             border-top: 1px solid {palette.border};
         }}
         QLabel#playerArtwork {{
-            background: #1B2731;
+            background: #242033;
             color: {MUSIC_PALETTE.accent};
             border-radius: 7px;
             font-size: 23px;
@@ -386,7 +386,7 @@ def build_application_stylesheet() -> str:
         }}
         QFrame#playbackBar QPushButton:hover {{
             color: #FFFFFF;
-            background: #28323E;
+            background: #30283D;
             border-radius: 6px;
         }}
         QFrame#playbackBar QPushButton:checked,
@@ -403,7 +403,7 @@ def build_application_stylesheet() -> str:
             background: {MUSIC_PALETTE.accent_hover};
         }}
         QLabel#moviePoster {{
-            background: #202A36;
+            background: #292338;
             color: #718096;
             border-radius: 7px;
             font-size: 32px;
@@ -460,9 +460,9 @@ def build_application_stylesheet() -> str:
             border-top: 1px solid {palette.border};
         }}
         QToolTip {{
-            background: #1A2230;
+            background: #242033;
             color: #F2F4F7;
-            border: 1px solid #394454;
+            border: 1px solid #514660;
             padding: 5px 7px;
         }}
         QScrollBar:vertical {{
@@ -471,7 +471,7 @@ def build_application_stylesheet() -> str:
             margin: 2px;
         }}
         QScrollBar::handle:vertical {{
-            background: #35404E;
+            background: #40384E;
             border-radius: 4px;
             min-height: 24px;
         }}
@@ -544,7 +544,7 @@ def build_application_stylesheet() -> str:
             min-height: 22px;
         }}
         QPushButton#sidebarToggleButton:hover {{
-            background: #202833;
+            background: #2B2537;
             border-color: {palette.border};
         }}
         QDialog#commandPalette {{
@@ -559,7 +559,7 @@ def build_application_stylesheet() -> str:
             letter-spacing: 1.4px;
         }}
         QLineEdit#commandPaletteSearch {{
-            background: #0F151D;
+            background: #0D0B13;
             border: 1px solid #354252;
             border-radius: 9px;
             padding: 13px 14px;
