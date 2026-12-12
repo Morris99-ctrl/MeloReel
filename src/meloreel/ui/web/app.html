@@ -1,861 +1,655 @@
 <!DOCTYPE html>
-<html lang="en" class="dark">
+<html lang="en">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta http-equiv="Content-Security-Policy"
-        content="default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self' qrc: 'unsafe-inline'; connect-src qrc:; media-src 'self' blob:; object-src 'none'; base-uri 'none';" />
-  <meta name="color-scheme" content="dark" />
-  <title>MeloReel — Velvet Vault 3D Personal Entertainment Studio</title>
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self' 'unsafe-inline' data: blob: qrc:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline' qrc:; img-src 'self' data: blob:;" />
+  <title>MeloReel — Velvet Vault</title>
   <link rel="stylesheet" href="vault.css" />
   <script src="qrc:///qtwebchannel/qwebchannel.js"></script>
-  <script src="app.js" defer></script>
 </head>
 <body>
-  <!-- Ambient Breathing Velvet Vault Aura Orbs -->
-  <div class="ambient-orb" style="width: 24rem; height: 24rem; background: rgba(255, 107, 74, 0.2); top: -6rem; left: -5rem;"></div>
-  <div class="ambient-orb ambient-orb-2" style="width: 28rem; height: 28rem; background: rgba(139, 92, 246, 0.2); bottom: 3rem; right: 2rem;"></div>
+  <div class="vault-ambient-bg" aria-hidden="true">
+    <div class="ambient-orb orb-1"></div>
+    <div class="ambient-orb orb-2"></div>
+    <div class="ambient-orb orb-3"></div>
+    <div class="ambient-grid"></div>
+  </div>
 
-  <!-- Top Hybrid Window Chrome / Status Header -->
-  <header class="vault-header">
-    <div class="flex items-center gap-3">
-      <!-- 3D Isometric Brand Emblem -->
-      <div class="w-9 h-9 rounded-xl float-cute" style="background: linear-gradient(135deg, #FF6B4A, #FFB347, #8B5CF6); padding: 1.5px; box-shadow: 0 8px 20px rgba(255, 107, 74, 0.22);">
-        <div class="w-full h-full flex items-center justify-center" style="border-radius: 10px; background: #12101A;">
-          <svg class="w-5 h-5 text-amber-vault" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
-            <circle cx="12" cy="12" r="8" />
-            <circle cx="12" cy="12" r="2.5" fill="#FF6B4A" stroke="none" />
-            <path d="M12 4a8 8 0 0 1 6.9 4" stroke="#38BDF8" stroke-linecap="round" />
-          </svg>
+  <div id="vault-shell" class="vault-shell">
+    <!-- Translucent Floating Glass Sidebar -->
+    <aside class="vault-sidebar glass-panel" aria-label="Primary Navigation">
+      <div class="brand-header">
+        <div class="brand-mark">
+          <div class="brand-cube" aria-hidden="true">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M9 18V5l12-2v13"></path>
+              <circle cx="6" cy="18" r="3"></circle>
+              <circle cx="18" cy="16" r="3"></circle>
+            </svg>
+          </div>
+          <div class="brand-text">
+            <span class="brand-title">MeloReel</span>
+            <span class="brand-sub">Velvet Vault</span>
+          </div>
         </div>
-      </div>
-      <div>
-        <div class="flex items-center gap-2">
-          <span class="font-display font-bold text-base tracking-tight text-white">MeloReel</span>
-          <span class="font-mono text-[10px] px-2 py-0.5 rounded-full bg-white/[0.06] text-amber-300 border border-white/10">v0.6.0 · Velvet Vault</span>
-        </div>
-        <p class="text-[11px] text-zinc-400 hidden sm:block">Velvet Vault · Offline-First Personal Entertainment Universe</p>
-      </div>
-    </div>
-
-    <!-- Global Command Center Trigger (Ctrl+K) -->
-    <button id="header-cmd-btn" onclick="openCommandCenter()" class="spring-btn flex items-center gap-3 px-3.5 py-1.5 rounded-xl bg-white/[0.05] hover:bg-white/[0.09] border border-white/[0.09] text-xs text-zinc-300 sm:w-72 justify-between">
-      <span class="flex items-center gap-2 truncate">
-        <svg class="w-3.5 h-3.5 text-zinc-400 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-4.35-4.35M17 11A6 6 0 115 11a6 6 0 0112 0z"/></svg>
-        <span class="truncate">Search vault, tracks, movies...</span>
-      </span>
-      <kbd class="font-mono text-[10px] px-1.5 py-0.5 rounded bg-black/50 text-zinc-400 border border-white/10">Ctrl+K</kbd>
-    </button>
-
-    <!-- Audio Ownership Switcher Badge -->
-    <div class="flex items-center gap-2.5">
-      <div id="audio-lock-badge" class="flex items-center gap-2 px-3 py-1.5 rounded-full border border-white/10 shadow-inner" style="background: #191624;">
-        <span id="audio-lock-dot" class="w-2.5 h-2.5 rounded-full bg-emerald-400" style="box-shadow: 0 0 8px #34d399;"></span>
-        <span class="font-mono text-[11px] text-zinc-300 hidden md:inline">Audio Lock:</span>
-        <span id="audio-lock-owner" class="font-mono text-[11px] font-semibold text-emerald-300">Idle</span>
-      </div>
-    </div>
-  </header>
-
-  <!-- Main Workspace Layout -->
-  <div class="flex flex-1 min-h-0 pb-28">
-    <!-- Collapsible 3D Navigation Rail (68px <-> 220px) -->
-    <aside id="nav-rail" class="nav-rail">
-      <div class="space-y-1.5 relative">
-        <!-- Sliding Spring Indicator Pill -->
-        <div id="nav-active-pill" style="transform: translateY(48px);"></div>
-
-        <!-- Collapse Toggle -->
-        <button onclick="toggleNavRail()" title="Toggle Navigation Rail (68px / 220px)" class="spring-btn relative z-10 w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-zinc-400 hover:text-white hover:bg-white/[0.06] mb-3">
-          <span class="nav-label font-mono text-[10px] uppercase tracking-widest text-zinc-500">Workspaces</span>
-          <svg id="rail-chevron" class="w-4 h-4 shrink-0" style="transition: transform 0.3s ease;" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 19l-7-7 7-7m8 14l-7-7 7-7" />
+        <button id="btn-toggle-sidebar" class="icon-btn" type="button" title="Toggle Sidebar" aria-label="Toggle Sidebar">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="3" y="3" width="18" height="18" rx="2"></rect>
+            <line x1="9" y1="3" x2="9" y2="21"></line>
           </svg>
         </button>
+      </div>
 
-        <!-- Nav Items -->
-        <button data-tab="home" onclick="switchTab('home')" class="nav-item spring-btn relative z-10 w-full flex items-center gap-3.5 px-3 py-2.5 rounded-xl text-left font-medium text-sm text-white">
-          <svg class="w-5 h-5 shrink-0 text-amber-vault" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 12l9-9 9 9M5 10v10a1 1 0 001 1h3a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1h3a1 1 0 001-1V10"/></svg>
-          <span class="nav-label">Home Dashboard</span>
+      <nav class="nav-list">
+        <button class="nav-item active" data-tab="home" data-workspace="Home" type="button">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path><polyline points="9 22 9 12 15 12 15 22"></polyline></svg>
+          <span class="nav-label">Home</span>
         </button>
-
-        <button data-tab="music" onclick="switchTab('music')" class="nav-item spring-btn relative z-10 w-full flex items-center gap-3.5 px-3 py-2.5 rounded-xl text-left font-medium text-sm text-zinc-400 hover:text-white">
-          <svg class="w-5 h-5 shrink-0 text-coral" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 19V6l12-3v13M9 19c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2zm12-3c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2z"/></svg>
-          <span class="nav-label">Music Library</span>
+        <button class="nav-item" data-tab="music" data-workspace="Music" type="button">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l12-2v13"></path><circle cx="6" cy="18" r="3"></circle><circle cx="18" cy="16" r="3"></circle></svg>
+          <span class="nav-label">Music</span>
         </button>
-
-        <button data-tab="cinema" onclick="switchTab('cinema')" class="nav-item spring-btn relative z-10 w-full flex items-center gap-3.5 px-3 py-2.5 rounded-xl text-left font-medium text-sm text-zinc-400 hover:text-white">
-          <svg class="w-5 h-5 shrink-0 text-violet-vault" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="3"/><path d="M7 4v16M17 4v16M2 9h5M2 15h5M17 9h5M17 15h5"/></svg>
-          <span class="nav-label">Cinema Vault</span>
+        <button class="nav-item" data-tab="cinema" data-workspace="Cinema" type="button">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="2" width="20" height="20" rx="2.18" ry="2.18"></rect><line x1="7" y1="2" x2="7" y2="22"></line><line x1="17" y1="2" x2="17" y2="22"></line><line x1="2" y1="12" x2="22" y2="12"></line></svg>
+          <span class="nav-label">Cinema</span>
         </button>
-
-        <button data-tab="studio" onclick="switchTab('studio')" class="nav-item spring-btn relative z-10 w-full flex items-center gap-3.5 px-3 py-2.5 rounded-xl text-left font-medium text-sm text-zinc-400 hover:text-white">
-          <svg class="w-5 h-5 shrink-0 text-amber-vault" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4"/></svg>
-          <span class="nav-label flex items-center gap-2">Music Studio <span class="font-mono text-[9px] px-1.5 rounded bg-amber-500/20 text-amber-300">P38</span></span>
+        <button class="nav-item" data-tab="studio" data-workspace="Studio" type="button">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v20M17 5v14M7 5v14M2 9v6M22 9v6"></path></svg>
+          <span class="nav-label">Studio</span>
         </button>
-
-        <button data-tab="analytics" onclick="switchTab('analytics')" class="nav-item spring-btn relative z-10 w-full flex items-center gap-3.5 px-3 py-2.5 rounded-xl text-left font-medium text-sm text-zinc-400 hover:text-white">
-          <svg class="w-5 h-5 shrink-0 text-cyan-vault" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"/></svg>
-          <span class="nav-label">Analytics &amp; Vault</span>
+        <button class="nav-item" data-tab="analytics" data-workspace="Analytics" type="button">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="20" x2="18" y2="10"></line><line x1="12" y1="20" x2="12" y2="4"></line><line x1="6" y1="20" x2="6" y2="14"></line></svg>
+          <span class="nav-label">Analytics</span>
         </button>
-
-        <button data-tab="settings" onclick="switchTab('settings')" class="nav-item spring-btn relative z-10 w-full flex items-center gap-3.5 px-3 py-2.5 rounded-xl text-left font-medium text-sm text-zinc-400 hover:text-white">
-          <svg class="w-5 h-5 shrink-0 text-zinc-300" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path stroke-linecap="round" stroke-linejoin="round" d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+        <button class="nav-item" data-tab="settings" data-workspace="Settings" type="button">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09c-.66 0-1.25.4-1.51 1z"></path></svg>
           <span class="nav-label">Settings</span>
         </button>
-      </div>
+      </nav>
 
-      <!-- Offline Guarantee Cute Status Card -->
-      <div class="rail-hide-collapsed mx-1 p-3 rounded-2xl border border-white/[0.08]" style="background: linear-gradient(135deg, rgba(255,255,255,0.05), transparent);">
-        <div class="flex items-center gap-2 mb-1.5">
-          <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
-          <span class="font-mono text-[10px] font-semibold text-emerald-300 uppercase tracking-wider">100% Offline Vault</span>
+      <div class="sidebar-footer-card">
+        <span class="text-muted">Audio Engine</span>
+        <div class="audio-owner-pill">
+          <span class="pulse-dot" id="audio-owner-dot"></span>
+          <span id="audio-owner-label">Idle</span>
         </div>
-        <p class="text-[11px] text-zinc-400 leading-relaxed">Zero cloud sync. Original media files stay untouched.</p>
       </div>
     </aside>
 
-    <!-- Main Dynamic View Container -->
-    <main class="flex-1 overflow-y-auto px-4 sm:px-8 py-6">
-      <div class="max-w-7xl mx-auto">
+    <!-- Main Content Column -->
+    <main class="vault-main">
+      <!-- Floating Translucent Topbar -->
+      <header class="vault-topbar">
+        <div class="topbar-left">
+          <h1 id="workspace-heading" class="workspace-heading">Home</h1>
+          <span id="workspace-badge" class="workspace-badge">Offline Vault</span>
+        </div>
+        <div class="topbar-actions">
+          <button id="btn-open-command" class="cmd-trigger" type="button">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+            <span>Command Center</span>
+            <span class="kbd-chip">Ctrl+K</span>
+          </button>
+          <button id="btn-refresh-vault" class="btn-glass" type="button" title="Refresh Vault">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23 4 23 10 17 10"></polyline><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path></svg>
+            <span>Sync</span>
+          </button>
+        </div>
+      </header>
 
-        <!-- =========================================================
-             VIEW 1: HOME DASHBOARD
-             ========================================================= -->
-        <section id="view-home" class="workspace-view space-y-8">
-          <!-- Hero Welcome Banner -->
-          <div class="tilt-stage">
-            <div class="tilt-element vault-card-3d rounded-3xl p-6 sm:p-8 relative overflow-hidden">
-              <div class="tilt-glare"></div>
-              <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-6 relative z-10">
-                <div class="space-y-2 max-w-2xl">
-                  <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/[0.06] border border-white/10 text-xs font-mono text-amber-300">
-                    <span>✦ Your entertainment. Your collection. Your universe.</span>
+      <!-- Workspace Stage -->
+      <div class="workspace-stage">
+        <!-- HOME WORKSPACE -->
+        <section id="view-home" class="workspace-view active" aria-label="Home Workspace">
+          <div class="card-3d hero-3d-stage" data-tilt="true">
+            <div class="card-glare"></div>
+            <div class="hero-copy">
+              <span class="hero-eyebrow text-emerald">Velvet Vault · Spatial Edition</span>
+              <h2 class="hero-title">Your private media sanctuary, rendered in glass &amp; depth.</h2>
+              <p class="hero-subtitle">Stream lossless audio, launch cinema with synced subtitles, or sculpt polyphonic patches in the offline Studio.</p>
+              <div class="hero-actions">
+                <button id="btn-home-play-mix" class="btn-glass btn-primary-3d" type="button">Play Vault Mix</button>
+                <button id="btn-home-open-cinema" class="btn-glass btn-violet-3d" type="button">Open Cinema</button>
+                <button id="btn-home-open-studio" class="btn-glass btn-amber-3d" type="button">Launch Studio</button>
+              </div>
+            </div>
+            <div class="turntable-stage">
+              <div class="turntable-plinth">
+                <div id="home-vinyl-disc" class="vinyl-disc">
+                  <div class="vinyl-label">
+                    <div class="vinyl-spindle"></div>
                   </div>
-                  <h1 class="font-display text-2xl sm:text-4xl font-bold tracking-tight text-white">
-                    Welcome back to your <span class="grad-brand-text">Velvet Vault</span>
-                  </h1>
-                  <p id="home-vault-subtitle" class="text-sm text-zinc-300 leading-relaxed">
-                    Local SQLite index verified · PySide6 + Qt WebEngine hybrid shell active · Zero external servers or cloud dependencies.
-                  </p>
-                </div>
-                <div class="flex flex-wrap gap-3">
-                  <button onclick="switchTab('studio')" class="spring-btn grad-coral-amber px-4 py-2.5 rounded-xl text-black font-semibold text-xs sm:text-sm shadow-lg flex items-center gap-2">
-                    <span>Open Music Studio</span>
-                    <span class="font-mono text-[10px] px-1.5 py-0.5 rounded bg-black/20">Web Audio</span>
-                  </button>
-                  <button onclick="refreshAllFromBackend()" class="spring-btn px-4 py-2.5 rounded-xl bg-white/[0.07] hover:bg-white/[0.12] border border-white/10 text-white font-medium text-xs sm:text-sm flex items-center gap-2">
-                    <svg class="w-4 h-4 text-emerald-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"/></svg>
-                    <span>Refresh &amp; Verify Vault</span>
-                  </button>
                 </div>
               </div>
             </div>
           </div>
 
-          <!-- 6 Collection Overview 3D Stat Cards -->
-          <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3.5">
-            <div class="tilt-stage">
-              <div onclick="switchTab('music')" class="tilt-element vault-card-3d rounded-2xl p-4 cursor-pointer">
-                <div class="tilt-glare"></div>
-                <span class="font-mono text-[10px] uppercase tracking-wider text-coral">Tracks</span>
-                <div id="stat-tracks" class="font-display text-2xl font-bold text-white mt-1">0</div>
-                <div class="text-[11px] text-zinc-400 mt-1">FLAC · MP3 · M4A</div>
-              </div>
+          <div class="stat-grid">
+            <div class="card-3d stat-card" data-tilt="true">
+              <div class="card-glare"></div>
+              <span class="stat-label">Tracks</span>
+              <span id="stat-tracks" class="stat-value text-coral">0</span>
             </div>
-            <div class="tilt-stage">
-              <div onclick="switchTab('music')" class="tilt-element vault-card-3d rounded-2xl p-4 cursor-pointer">
-                <div class="tilt-glare"></div>
-                <span class="font-mono text-[10px] uppercase tracking-wider text-amber-vault">Artists</span>
-                <div id="stat-artists" class="font-display text-2xl font-bold text-white mt-1">0</div>
-                <div class="text-[11px] text-zinc-400 mt-1">TinyTag Indexed</div>
-              </div>
+            <div class="card-3d stat-card" data-tilt="true">
+              <div class="card-glare"></div>
+              <span class="stat-label">Artists</span>
+              <span id="stat-artists" class="stat-value">0</span>
             </div>
-            <div class="tilt-stage">
-              <div onclick="switchTab('music')" class="tilt-element vault-card-3d rounded-2xl p-4 cursor-pointer">
-                <div class="tilt-glare"></div>
-                <span class="font-mono text-[10px] uppercase tracking-wider text-amber-300">Albums</span>
-                <div id="stat-albums" class="font-display text-2xl font-bold text-white mt-1">0</div>
-                <div class="text-[11px] text-zinc-400 mt-1">Cached Artwork</div>
-              </div>
+            <div class="card-3d stat-card" data-tilt="true">
+              <div class="card-glare"></div>
+              <span class="stat-label">Albums</span>
+              <span id="stat-albums" class="stat-value">0</span>
             </div>
-            <div class="tilt-stage">
-              <div onclick="switchTab('cinema')" class="tilt-element vault-card-3d rounded-2xl p-4 cursor-pointer">
-                <div class="tilt-glare"></div>
-                <span class="font-mono text-[10px] uppercase tracking-wider text-violet-vault">Movies</span>
-                <div id="stat-movies" class="font-display text-2xl font-bold text-white mt-1">0</div>
-                <div class="text-[11px] text-zinc-400 mt-1">MKV · MP4 · NFO</div>
-              </div>
+            <div class="card-3d stat-card" data-tilt="true">
+              <div class="card-glare"></div>
+              <span class="stat-label">Movies</span>
+              <span id="stat-movies" class="stat-value text-violet">0</span>
             </div>
-            <div class="tilt-stage">
-              <div onclick="switchTab('music')" class="tilt-element vault-card-3d rounded-2xl p-4 cursor-pointer">
-                <div class="tilt-glare"></div>
-                <span class="font-mono text-[10px] uppercase tracking-wider text-cyan-vault">Playlists</span>
-                <div id="stat-playlists" class="font-display text-2xl font-bold text-white mt-1">0</div>
-                <div class="text-[11px] text-zinc-400 mt-1">Smart + M3U8</div>
-              </div>
-            </div>
-            <div class="tilt-stage">
-              <div onclick="switchTab('analytics')" class="tilt-element vault-card-3d rounded-2xl p-4 cursor-pointer">
-                <div class="tilt-glare"></div>
-                <span class="font-mono text-[10px] uppercase tracking-wider text-emerald-400">SQLite Vault</span>
-                <div id="stat-vault-health" class="font-display text-2xl font-bold text-white mt-1">Healthy</div>
-                <div id="stat-vault-roots" class="text-[11px] text-zinc-400 mt-1">0 Library Roots</div>
-              </div>
+            <div class="card-3d stat-card" data-tilt="true">
+              <div class="card-glare"></div>
+              <span class="stat-label">Playlists</span>
+              <span id="stat-playlists" class="stat-value text-cyan">0</span>
             </div>
           </div>
 
-          <!-- Continue Watching (Cinema Engine) -->
-          <div class="space-y-4">
-            <div class="flex items-center justify-between">
-              <div class="flex items-center gap-2.5">
-                <span class="w-2.5 h-2.5 rounded-full bg-violet-vault" style="box-shadow: 0 0 10px #8B5CF6;"></span>
-                <h2 class="font-display text-lg font-bold text-white">Continue Watching</h2>
-                <span class="font-mono text-[11px] text-zinc-400">Cinema Engine · Resume Checkpoint</span>
+          <div class="split-grid-2">
+            <div class="card-3d panel-pad" data-tilt="true">
+              <div class="card-glare"></div>
+              <div class="section-header">
+                <h3 class="section-title">Continue Watching</h3>
+                <span class="text-muted mono" style="font-size:12px;">Cinema</span>
               </div>
-              <button onclick="switchTab('cinema')" class="text-xs text-cyan-vault hover:underline font-medium">Open Cinema →</button>
+              <div id="home-continue-list" class="glass-list"></div>
             </div>
-            <div id="home-continue-watching" class="grid grid-cols-1 md:grid-cols-2 gap-5"></div>
+
+            <div class="card-3d panel-pad" data-tilt="true">
+              <div class="card-glare"></div>
+              <div class="section-header">
+                <h3 class="section-title">Recent Listening</h3>
+                <span class="text-muted mono" style="font-size:12px;">Music</span>
+              </div>
+              <div id="home-recent-listening" class="glass-list"></div>
+            </div>
           </div>
 
-          <!-- Recently Added Music (With Slide-out Spinning 3D Vinyl + Turntable) -->
-          <div class="space-y-4">
-            <div class="flex items-center justify-between">
-              <div class="flex items-center gap-2.5">
-                <span class="w-2.5 h-2.5 rounded-full" style="background: #FF6B4A; box-shadow: 0 0 10px #FF6B4A;"></span>
-                <h2 class="font-display text-lg font-bold text-white">Recently Added Music</h2>
-                <span class="font-mono text-[11px] text-zinc-400">Hover or Play to spin 3D vinyl</span>
+          <div class="split-grid-2">
+            <div class="card-3d panel-pad">
+              <div class="section-header">
+                <h3 class="section-title">Recently Added Tracks</h3>
               </div>
-              <button onclick="switchTab('music')" class="text-xs text-amber-vault hover:underline font-medium">Browse All Tracks →</button>
+              <div id="home-recent-tracks" class="glass-list"></div>
             </div>
-
-            <!-- Interactive 3D Now Playing Turntable Deck -->
-            <div id="home-turntable-card" class="vault-card-3d rounded-3xl p-5 flex flex-col sm:flex-row items-center justify-between gap-5" style="border-color: rgba(255, 107, 74, 0.22);">
-              <div class="flex items-center gap-5">
-                <div class="relative w-24 h-24 shrink-0 flex items-center justify-center">
-                  <div class="turntable-platter rounded-full border border-white/15 shadow-2xl flex items-center justify-center relative" style="width: 80px; height: 80px; background: #121118; background-image: repeating-radial-gradient(circle at center, #14131B 0px, #14131B 3px, #242230 4px, #14131B 5px);">
-                    <div id="turntable-label-grad" class="w-8 h-8 rounded-full cover-tone-0 flex items-center justify-center shadow-inner">
-                      <div class="w-2 h-2 rounded-full" style="background: #0B0A10;"></div>
-                    </div>
-                  </div>
-                  <svg class="turntable-tonearm absolute inset-0 w-full h-full pointer-events-none" viewBox="0 0 100 100" fill="none">
-                    <circle cx="82" cy="18" r="7" fill="#2A2638" stroke="#FFB347" stroke-width="2" />
-                    <path d="M82 18 L66 56 L55 68" stroke="#E4E4E7" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" />
-                    <rect x="50" y="65" width="7" height="10" rx="2" transform="rotate(38 50 65)" fill="#FF6B4A" />
-                  </svg>
-                </div>
-                <div class="space-y-1">
-                  <div class="flex items-center gap-2">
-                    <span id="turntable-status-pill" class="font-mono text-[10px] px-2 py-0.5 rounded-full bg-white/10 text-zinc-300">STANDBY · NEEDLE LIFTED</span>
-                    <span id="turntable-codec-pill" class="font-mono text-[10px] text-amber-vault">Ready</span>
-                  </div>
-                  <h3 id="turntable-track-title" class="font-display font-bold text-base sm:text-lg text-white">No track loaded</h3>
-                  <p id="turntable-track-artist" class="text-xs text-zinc-400">Select any track from your library to play</p>
-                </div>
+            <div class="card-3d panel-pad">
+              <div class="section-header">
+                <h3 class="section-title">Recently Added Movies</h3>
               </div>
-              <button onclick="toggleMusicPlay(event)" id="turntable-play-btn" class="spring-btn grad-coral-amber px-5 py-2.5 rounded-2xl text-black font-bold text-xs shadow-lg flex items-center gap-2 shrink-0">
-                <span id="turntable-btn-text">Drop Needle &amp; Play</span>
-              </button>
-            </div>
-
-            <div id="home-recent-music" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5"></div>
-          </div>
-
-          <!-- Deterministic Local Discovery & Recent Listening -->
-          <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
-            <div class="lg:col-span-2 vault-card-3d rounded-2xl p-5 space-y-4">
-              <div class="flex items-center justify-between">
-                <h3 class="font-display font-bold text-base text-white">Recent Listening Activity</h3>
-                <span class="font-mono text-[11px] text-zinc-400">UTC Logged · Local Display</span>
-              </div>
-              <div id="home-recent-history" class="space-y-2.5"></div>
-            </div>
-            <div class="vault-card-3d rounded-2xl p-5 space-y-4 border-t-2" style="border-top-color: #8B5CF6;">
-              <div class="flex items-center justify-between">
-                <h3 class="font-display font-bold text-base text-white">Deterministic Discovery</h3>
-                <span class="font-mono text-[10px] px-2 py-0.5 rounded bg-violet-soft text-cyan-vault">Local Rules</span>
-              </div>
-              <p class="text-xs text-zinc-400 leading-relaxed">
-                Unwatched titles matched from your local ratings and genre affinity without external lookups:
-              </p>
-              <div id="home-recommendations" class="space-y-3"></div>
+              <div id="home-recent-movies" class="glass-list"></div>
             </div>
           </div>
         </section>
 
-        <!-- =========================================================
-             VIEW 2: MUSIC LIBRARY
-             ========================================================= -->
-        <section id="view-music" class="workspace-view hidden space-y-6">
-          <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
-            <div>
-              <h1 class="font-display text-2xl font-bold text-white">Music Library</h1>
-              <p class="text-xs text-zinc-400">Qt Multimedia Controller · Read-only file indexing · Optional LAION CLAP genre tags</p>
-            </div>
-            <div class="flex flex-wrap items-center gap-2">
-              <button onclick="triggerAddMusicFolder()" class="spring-btn grad-coral-amber px-3.5 py-2 rounded-xl text-black font-semibold text-xs">+ Add Folder</button>
-              <button onclick="triggerScanMusic()" class="spring-btn px-3 py-2 rounded-xl bg-white/[0.07] hover:bg-white/[0.12] border border-white/10 text-xs font-medium text-white">Scan</button>
-              <button onclick="triggerAuditMusic()" class="spring-btn px-3 py-2 rounded-xl bg-white/[0.07] hover:bg-white/[0.12] border border-white/10 text-xs font-medium text-zinc-300">Audit</button>
-              <div class="flex items-center bg-white/[0.05] p-1 rounded-xl border border-white/10 text-xs">
-                <button onclick="setMusicViewMode('table')" id="music-mode-table" class="spring-btn px-3 py-1 rounded-lg bg-white/15 text-white font-semibold">Track Table</button>
-                <button onclick="setMusicViewMode('vinyl')" id="music-mode-vinyl" class="spring-btn px-3 py-1 rounded-lg text-zinc-400 hover:text-white font-medium">3D Vinyl Rack</button>
+        <!-- MUSIC WORKSPACE -->
+        <section id="view-music" class="workspace-view" aria-label="Music Workspace">
+          <div class="card-3d panel-pad">
+            <div class="toolbar-row">
+              <div class="toolbar-group">
+                <input id="music-search-input" class="glass-input" type="search" placeholder="Filter tracks, artists, albums..." />
+                <select id="music-genre-filter" class="glass-select">
+                  <option value="">All Genres</option>
+                </select>
               </div>
-              <input id="music-search-input" oninput="renderMusicTracks()" type="text" placeholder="Filter by title, artist, album, codec..." class="vault-input w-60" />
+              <div class="toolbar-group">
+                <button id="btn-music-play-all" class="btn-glass btn-primary-3d" type="button">Play Queue</button>
+                <button id="btn-music-export-m3u8" class="btn-glass" type="button">Export M3U8</button>
+                <button id="btn-music-add-folder" class="btn-glass" type="button">+ Folder</button>
+                <button id="btn-music-scan" class="btn-glass" type="button">Scan</button>
+                <button id="btn-music-audit" class="btn-glass" type="button">Audit</button>
+              </div>
             </div>
           </div>
 
-          <div id="music-genre-pills" class="flex flex-wrap gap-2"></div>
-
-          <div class="grid grid-cols-1 lg:grid-cols-4 gap-6">
-            <!-- Smart Playlists Sidebar -->
-            <div class="vault-card-3d rounded-2xl p-4 space-y-4 h-fit">
-              <div class="flex items-center justify-between">
-                <span class="font-mono text-[11px] uppercase tracking-wider text-amber-vault">Smart Playlists</span>
-                <span class="font-mono text-[10px] text-zinc-500">Live Engine</span>
-              </div>
-              <div class="space-y-1.5 text-xs">
-                <button onclick="applySmartPreset('all')" id="preset-btn-all" class="smart-pl-btn spring-btn w-full text-left px-3 py-2.5 rounded-xl bg-white/[0.08] text-white font-medium flex justify-between items-center border border-white/10">
-                  <span>All Library Tracks</span>
-                  <span id="preset-all-count" class="font-mono text-[10px] text-zinc-400">0</span>
-                </button>
-                <button onclick="applySmartPreset('midnight')" id="preset-btn-midnight" class="smart-pl-btn spring-btn w-full text-left px-3 py-2.5 rounded-xl hover:bg-white/[0.05] text-zinc-300 flex justify-between items-center border border-transparent">
-                  <span>Midnight Ambient Drift</span>
-                  <span class="font-mono text-[10px] text-purple-300">Preset</span>
-                </button>
-                <button onclick="applySmartPreset('favorites')" id="preset-btn-favorites" class="smart-pl-btn spring-btn w-full text-left px-3 py-2.5 rounded-xl hover:bg-white/[0.05] text-zinc-300 flex justify-between items-center border border-transparent">
-                  <span>High-Rotation Favorites</span>
-                  <span class="font-mono text-[10px] text-amber-300">Preset</span>
-                </button>
-                <button onclick="applySmartPreset('short')" id="preset-btn-short" class="smart-pl-btn spring-btn w-full text-left px-3 py-2.5 rounded-xl hover:bg-white/[0.05] text-zinc-300 flex justify-between items-center border border-transparent">
-                  <span>Short &amp; Punchy (&lt; 4m)</span>
-                  <span class="font-mono text-[10px] text-sky-300">Preset</span>
-                </button>
-              </div>
-              <div class="pt-2 border-t border-white/[0.07] space-y-2">
-                <button onclick="playFilteredQueue()" class="spring-btn grad-coral-amber w-full py-2 px-3 rounded-xl text-black font-semibold text-[11px]">
-                  Play Matching Queue
-                </button>
-                <button onclick="exportM3U8Playlist()" class="spring-btn w-full py-2 px-3 rounded-xl bg-coral-soft border text-amber-vault font-mono text-[11px] font-semibold flex items-center justify-center gap-2" style="border-color: rgba(255, 179, 71, 0.3);">
-                  <span>Export .M3U8 Snapshot</span>
-                </button>
-              </div>
-            </div>
-
-            <!-- Right Column: Rule Builder + Track Table / Vinyl Rack -->
-            <div class="lg:col-span-3 space-y-4">
-              <div class="vault-card-3d rounded-2xl p-4 sm:p-5 space-y-3.5" style="border-color: rgba(255, 179, 71, 0.2);">
-                <div class="flex flex-wrap items-center justify-between gap-3">
-                  <div class="flex items-center gap-2.5">
-                    <span class="w-2 h-2 rounded-full bg-amber-vault" style="box-shadow: 0 0 8px #FFB347;"></span>
-                    <h3 class="font-display font-bold text-sm text-white">Rule-Based Smart Playlist Builder</h3>
-                    <div class="flex items-center bg-black/40 p-0.5 rounded-lg border border-white/10 font-mono text-[10px]">
-                      <button id="logic-and-btn" onclick="setSmartRuleLogic('AND')" class="px-2 py-0.5 rounded-md bg-amber-vault text-black font-bold">Match ALL (AND)</button>
-                      <button id="logic-or-btn" onclick="setSmartRuleLogic('OR')" class="px-2 py-0.5 rounded-md text-zinc-400 hover:text-white">Match ANY (OR)</button>
-                    </div>
-                  </div>
-                  <div class="flex items-center gap-2">
-                    <span id="smart-match-badge" class="font-mono text-[11px] px-2.5 py-1 rounded-lg bg-emerald-500/15 text-emerald-300 border border-white/10">0 tracks · 0m 0s</span>
-                    <button onclick="addSmartRule()" class="spring-btn font-mono text-[11px] px-2.5 py-1 rounded-lg bg-white/[0.08] hover:bg-white/[0.15] text-white border border-white/10">+ Add Rule</button>
-                  </div>
-                </div>
-                <div id="smart-rules-container" class="flex flex-wrap gap-2"></div>
-              </div>
-
-              <div id="music-vinyl-rack" class="hidden grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5"></div>
-
-              <div id="music-table-wrapper" class="vault-card-3d rounded-2xl overflow-hidden">
-                <div class="overflow-x-auto">
-                  <table class="vault-table">
-                    <thead>
-                      <tr class="font-mono text-[10px] uppercase tracking-wider text-zinc-400">
-                        <th>#</th>
-                        <th>Track / Artist</th>
-                        <th class="hidden sm:table-cell">Album</th>
-                        <th>Genre / AI</th>
-                        <th>Plays</th>
-                        <th>Codec</th>
-                        <th class="text-right">Duration</th>
-                      </tr>
-                    </thead>
-                    <tbody id="music-tracks-tbody" class="text-xs"></tbody>
-                  </table>
-                </div>
-              </div>
+          <div class="card-3d panel-pad">
+            <div class="track-table-wrap">
+              <table class="track-table">
+                <thead>
+                  <tr>
+                    <th>#</th>
+                    <th>Title</th>
+                    <th>Artist</th>
+                    <th>Album</th>
+                    <th>Genre</th>
+                    <th>Codec</th>
+                    <th>Time</th>
+                    <th>Plays</th>
+                    <th>Action</th>
+                  </tr>
+                </thead>
+                <tbody id="music-track-tbody"></tbody>
+              </table>
             </div>
           </div>
         </section>
 
-        <!-- =========================================================
-             VIEW 3: CINEMA VAULT & LIVE SRT SUBTITLE CUSTOMIZER
-             ========================================================= -->
-        <section id="view-cinema" class="workspace-view hidden space-y-6">
-          <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
-            <div>
-              <h1 class="font-display text-2xl font-bold text-white">Cinema Vault</h1>
-              <p class="text-xs text-zinc-400">Local NFO catalogue · 180° Flippable Metadata Cards · Curated Collections &amp; SRT Studio</p>
-            </div>
-            <div class="flex flex-wrap items-center gap-2">
-              <button onclick="triggerAddMovieFolder()" class="spring-btn grad-violet-cyan px-3.5 py-1.5 rounded-xl text-black font-semibold text-xs">+ Add Folder</button>
-              <button onclick="triggerScanMovies()" class="spring-btn px-3 py-1.5 rounded-xl bg-white/[0.07] hover:bg-white/[0.12] border border-white/10 text-xs font-medium text-white">Scan</button>
-              <button onclick="triggerAuditMovies()" class="spring-btn px-3 py-1.5 rounded-xl bg-white/[0.07] hover:bg-white/[0.12] border border-white/10 text-xs font-medium text-zinc-300">Audit</button>
-              <button onclick="toggleCinemaFilter('all')" id="cin-filter-all" class="spring-btn px-3 py-1.5 rounded-xl bg-violet-vault text-white text-xs font-medium">All Movies (0)</button>
-              <button onclick="toggleCinemaFilter('watchlist')" id="cin-filter-watchlist" class="spring-btn px-3 py-1.5 rounded-xl bg-white/[0.06] text-zinc-300 text-xs font-medium">Watchlist (0)</button>
-              <button onclick="toggleCinemaFilter('collections')" id="cin-filter-collections" class="spring-btn px-3 py-1.5 rounded-xl bg-white/[0.06] text-zinc-300 text-xs font-medium">Curated Collections (0)</button>
+        <!-- CINEMA WORKSPACE -->
+        <section id="view-cinema" class="workspace-view" aria-label="Cinema Workspace">
+          <div class="card-3d panel-pad">
+            <div class="toolbar-row">
+              <div class="toolbar-group">
+                <input id="cinema-search-input" class="glass-input" type="search" placeholder="Search films or genres..." />
+                <select id="cinema-filter-select" class="glass-select">
+                  <option value="all">All Movies</option>
+                  <option value="watchlist">Watchlist</option>
+                  <option value="in-progress">In Progress</option>
+                  <option value="watched">Watched</option>
+                </select>
+              </div>
+              <div class="toolbar-group">
+                <button id="btn-cinema-add-folder" class="btn-glass btn-violet-3d" type="button">+ Movie Folder</button>
+                <button id="btn-cinema-scan" class="btn-glass" type="button">Scan</button>
+                <button id="btn-cinema-audit" class="btn-glass" type="button">Audit</button>
+              </div>
             </div>
           </div>
 
-          <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
-            <div class="lg:col-span-2 space-y-5">
-              <div id="cinema-movies-grid" class="grid grid-cols-1 sm:grid-cols-2 gap-5"></div>
-              <div id="cinema-collections-view" class="hidden space-y-4"></div>
+          <div id="cinema-collections-row" class="toolbar-group"></div>
+          <div id="cinema-grid" class="cinema-grid"></div>
+        </section>
+
+        <!-- STUDIO WORKSPACE -->
+        <section id="view-studio" class="workspace-view" aria-label="Studio Workspace">
+          <div class="studio-console">
+            <div class="studio-top-grid">
+              <div class="card-3d panel-pad">
+                <div class="section-header">
+                  <div>
+                    <h3 class="section-title text-amber-vault">Polyphonic Glass Synth</h3>
+                    <span class="text-muted" style="font-size:12px;">Click keys or press A–K on your keyboard</span>
+                  </div>
+                  <div class="toolbar-group">
+                    <select id="studio-preset-select" class="glass-select">
+                      <option value="sawtooth">Analog Brass</option>
+                      <option value="triangle">Velvet Pad</option>
+                      <option value="sine">Glass Sine</option>
+                      <option value="square">Retro Pluck</option>
+                    </select>
+                    <button id="btn-studio-panic" class="btn-glass btn-amber-3d" type="button">All Notes Off</button>
+                  </div>
+                </div>
+                <div class="studio-canvas-wrap">
+                  <canvas id="studio-scope"></canvas>
+                </div>
+              </div>
+
+              <div class="card-3d panel-pad">
+                <div class="section-header">
+                  <h3 class="section-title">3-Band Glass EQ &amp; Gain</h3>
+                  <span id="studio-freq-readout" class="mono text-amber-vault" style="font-size:12px;">440 Hz</span>
+                </div>
+                <div class="eq-rack">
+                  <div class="eq-band">
+                    <span class="text-muted" style="font-size:11px;">LOW</span>
+                    <input id="eq-low" class="glass-slider" type="range" min="-12" max="12" value="2" />
+                    <span id="eq-low-val" class="mono" style="font-size:11px;">+2 dB</span>
+                  </div>
+                  <div class="eq-band">
+                    <span class="text-muted" style="font-size:11px;">MID</span>
+                    <input id="eq-mid" class="glass-slider" type="range" min="-12" max="12" value="0" />
+                    <span id="eq-mid-val" class="mono" style="font-size:11px;">0 dB</span>
+                  </div>
+                  <div class="eq-band">
+                    <span class="text-muted" style="font-size:11px;">HIGH</span>
+                    <input id="eq-high" class="glass-slider" type="range" min="-12" max="12" value="3" />
+                    <span id="eq-high-val" class="mono" style="font-size:11px;">+3 dB</span>
+                  </div>
+                </div>
+                <div style="margin-top:14px; display:flex; align-items:center; gap:12px;">
+                  <span class="text-muted" style="font-size:12px;">Master Gain</span>
+                  <input id="studio-gain" class="glass-slider" type="range" min="0" max="100" value="45" />
+                </div>
+              </div>
             </div>
 
-            <!-- Live SRT Subtitle Appearance & Sync Studio -->
-            <div class="vault-card-3d rounded-3xl p-5 space-y-4 h-fit" style="border-color: rgba(139, 92, 246, 0.25);">
-              <div class="flex items-center justify-between">
-                <h3 class="font-display font-bold text-base text-white">SRT Subtitle Customizer</h3>
-                <span class="font-mono text-[10px] px-2 py-0.5 rounded bg-violet-soft text-cyan-vault">Phases 29–35</span>
-              </div>
-
-              <div id="cinema-preview-stage" class="relative w-full aspect-video rounded-2xl overflow-hidden poster-tone-0 border border-white/15 shadow-inner flex flex-col justify-between p-3">
-                <div class="flex justify-between items-center text-[10px] font-mono text-zinc-300">
-                  <span id="preview-movie-title" class="bg-black/45 px-2 py-0.5 rounded">Select a movie</span>
-                  <span id="preview-sync-badge" class="bg-black/45 px-2 py-0.5 rounded text-sky-300">Sync: 0 ms</span>
-                </div>
-                <div id="srt-overlay-wrapper" class="w-full flex justify-center" style="align-self: flex-end; margin-bottom: 4px;">
-                  <span id="srt-preview-text" class="px-3 py-1 rounded-lg text-center" style="font-size: 14px; color: #FFFFFF; background-color: rgba(0,0,0,0.72); text-shadow: 0 2px 4px rgba(0,0,0,0.9);">
-                    "Every frequency carries a memory across the rift."
-                  </span>
-                </div>
-              </div>
-
-              <div class="space-y-3 text-xs">
-                <div class="flex items-center justify-between bg-white/[0.04] p-2.5 rounded-xl">
-                  <span class="text-zinc-300">Sync Offset (±10s)</span>
-                  <div class="flex items-center gap-1.5">
-                    <button onclick="adjustSubSync(-250)" class="spring-btn font-mono px-2 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-white">-250ms</button>
-                    <span id="sub-sync-val" class="font-mono text-sky-300 w-16 text-center">0 ms</span>
-                    <button onclick="adjustSubSync(250)" class="spring-btn font-mono px-2 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-white">+250ms</button>
-                  </div>
-                </div>
-
-                <div class="space-y-1">
-                  <div class="flex justify-between text-zinc-400">
-                    <span>Text Size</span>
-                    <span id="sub-size-label" class="font-mono text-white">14px</span>
-                  </div>
-                  <input id="sub-size-slider" type="range" min="11" max="22" value="14" oninput="updateSubtitleStyle()" class="vault-slider cinema-slider w-full" />
-                </div>
-
-                <div class="space-y-1">
-                  <div class="flex justify-between text-zinc-400">
-                    <span>Backdrop Opacity</span>
-                    <span id="sub-opacity-label" class="font-mono text-white">72%</span>
-                  </div>
-                  <input id="sub-opacity-slider" type="range" min="0" max="100" value="72" oninput="updateSubtitleStyle()" class="vault-slider cinema-slider w-full" />
-                </div>
-
-                <div class="flex items-center justify-between gap-2 pt-1">
-                  <div class="flex gap-1">
-                    <button onclick="setSubPosition('flex-end')" class="spring-btn px-2.5 py-1 rounded-lg bg-white/10 text-[11px] text-white">Bottom</button>
-                    <button onclick="setSubPosition('center')" class="spring-btn px-2.5 py-1 rounded-lg bg-white/5 hover:bg-white/10 text-[11px] text-zinc-300">Middle</button>
-                    <button onclick="setSubPosition('flex-start')" class="spring-btn px-2.5 py-1 rounded-lg bg-white/5 hover:bg-white/10 text-[11px] text-zinc-300">Top</button>
-                  </div>
-                  <div class="flex items-center gap-1.5">
-                    <button onclick="setSubColor('#FFFFFF')" class="w-5 h-5 rounded-full bg-white border border-white/40"></button>
-                    <button onclick="setSubColor('#FDE047')" class="w-5 h-5 rounded-full bg-yellow-300 border border-white/40"></button>
-                    <button onclick="setSubColor('#38BDF8')" class="w-5 h-5 rounded-full bg-sky-400 border border-white/40"></button>
-                  </div>
-                </div>
-
-                <button onclick="resetSubtitlePrefs()" class="spring-btn w-full py-2 rounded-xl bg-white/[0.06] hover:bg-white/[0.12] text-zinc-300 font-medium text-xs">
-                  Reset Subtitle Preferences
-                </button>
-                <button onclick="launchCinemaPlayer()" class="spring-btn grad-violet-cyan w-full py-2.5 rounded-xl text-black font-bold text-xs shadow-lg flex items-center justify-center gap-2">
-                  <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
-                  <span>Launch Theatre Player</span>
-                </button>
-              </div>
+            <div class="card-3d panel-pad">
+              <div id="studio-piano-deck" class="piano-deck"></div>
             </div>
           </div>
         </section>
 
-        <!-- =========================================================
-             VIEW 4: MUSIC STUDIO (REAL WEB AUDIO API ENGINE)
-             ========================================================= -->
-        <section id="view-studio" class="workspace-view hidden space-y-6">
-          <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
-            <div>
-              <div class="flex items-center gap-2.5">
-                <h1 class="font-display text-2xl font-bold text-white">Music Studio</h1>
-                <span class="font-mono text-[11px] px-2.5 py-0.5 rounded-full bg-coral-soft text-amber-vault border border-white/10">Phase 38 · Live Web Audio API</span>
+        <!-- ANALYTICS WORKSPACE -->
+        <section id="view-analytics" class="workspace-view" aria-label="Analytics Workspace">
+          <div class="card-3d panel-pad">
+            <div class="toolbar-row">
+              <h3 class="section-title">Monthly Listening &amp; Cinema Telemetry</h3>
+              <div class="toolbar-group">
+                <select id="analytics-month" class="glass-select"></select>
+                <select id="analytics-year" class="glass-select"></select>
+                <button id="btn-analytics-load" class="btn-glass" type="button">Load Period</button>
               </div>
-              <p class="text-xs text-zinc-400 mt-1">Independent workstation with 4 generative synth patches, temporary local file auditioning, 3-band EQ &amp; live spectrum analyzer.</p>
-            </div>
-            <div class="flex flex-wrap items-center gap-2.5">
-              <label class="spring-btn cursor-pointer px-4 py-2.5 rounded-2xl bg-white/[0.07] hover:bg-white/[0.12] border border-white/15 text-xs font-semibold text-white flex items-center gap-2">
-                <svg class="w-4 h-4 text-cyan-vault" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12"/></svg>
-                <span id="studio-audition-label">Audition Local Audio</span>
-                <input type="file" accept="audio/*" onchange="handleStudioLocalAudition(event)" class="hidden" />
-              </label>
-              <button id="studio-power-btn" onclick="toggleStudioPlayback()" class="spring-btn grad-coral-amber px-5 py-2.5 rounded-2xl text-black font-bold text-xs sm:text-sm shadow-lg flex items-center gap-2">
-                <svg id="studio-play-icon" class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
-                <span id="studio-power-label">Start Synth Engine</span>
-              </button>
             </div>
           </div>
 
-          <div id="studio-local-banner" class="hidden vault-card-3d rounded-2xl px-4 py-3 bg-cyan-soft flex flex-wrap items-center justify-between gap-3">
-            <div class="flex items-center gap-2.5 text-xs">
-              <span class="w-2 h-2 rounded-full bg-sky-400"></span>
-              <span class="font-mono text-sky-300 font-semibold">Temporary Audition:</span>
-              <span id="studio-local-filename" class="text-white font-medium">track.wav</span>
-              <span class="text-[11px] text-zinc-400">(Not imported to SQLite or Analytics)</span>
+          <div class="stat-grid" style="grid-template-columns: repeat(4, minmax(0, 1fr));">
+            <div class="card-3d stat-card" data-tilt="true">
+              <div class="card-glare"></div>
+              <span class="stat-label">Music Hours</span>
+              <span id="an-music-hours" class="stat-value text-coral">0h</span>
             </div>
-            <button onclick="clearStudioLocalAudition()" class="font-mono text-[11px] px-2.5 py-1 rounded-lg bg-black/40 hover:bg-black/60 text-zinc-300">Return to Synth Patches</button>
+            <div class="card-3d stat-card" data-tilt="true">
+              <div class="card-glare"></div>
+              <span class="stat-label">Qualified Plays</span>
+              <span id="an-qualified-plays" class="stat-value">0</span>
+            </div>
+            <div class="card-3d stat-card" data-tilt="true">
+              <div class="card-glare"></div>
+              <span class="stat-label">Cinema Hours</span>
+              <span id="an-cinema-hours" class="stat-value text-violet">0h</span>
+            </div>
+            <div class="card-3d stat-card" data-tilt="true">
+              <div class="card-glare"></div>
+              <span class="stat-label">Watch Sessions</span>
+              <span id="an-watch-sessions" class="stat-value text-cyan">0</span>
+            </div>
           </div>
 
-          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4" id="studio-patches-grid"></div>
-
-          <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
-            <div class="lg:col-span-2 vault-card-3d rounded-3xl p-6 space-y-5">
-              <div class="flex items-center justify-between">
-                <div>
-                  <h3 class="font-display font-bold text-base text-white">3-Band Parametric &amp; Shelf EQ</h3>
-                  <p class="text-[11px] text-zinc-400">−12.0 dB to +12.0 dB · 0.5 dB precision increments · Isolated from Music Library</p>
-                </div>
-                <button onclick="resetStudioEQ()" class="spring-btn font-mono text-[11px] px-3 py-1.5 rounded-xl bg-white/[0.06] hover:bg-white/[0.12] text-zinc-300">Flatten EQ</button>
-              </div>
-
-              <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                <div class="p-4 rounded-2xl bg-black/30 border border-white/[0.07] space-y-3">
-                  <div class="flex justify-between items-center">
-                    <span class="font-mono text-xs text-coral font-semibold">LOW SHELF</span>
-                    <span class="font-mono text-[11px] text-zinc-400">100 Hz</span>
-                  </div>
-                  <div id="eq-low-val" class="font-mono text-2xl font-bold text-white text-center py-1">+0.0 dB</div>
-                  <input id="eq-low-slider" type="range" min="-12" max="12" step="0.5" value="0" oninput="updateStudioEQ()" class="vault-slider w-full" />
-                  <div class="flex justify-between font-mono text-[10px] text-zinc-500"><span>-12dB</span><span>0dB</span><span>+12dB</span></div>
-                </div>
-
-                <div class="p-4 rounded-2xl bg-black/30 border border-white/[0.07] space-y-3">
-                  <div class="flex justify-between items-center">
-                    <span class="font-mono text-xs text-amber-vault font-semibold">MID PEAK</span>
-                    <span class="font-mono text-[11px] text-zinc-400">1.0 kHz</span>
-                  </div>
-                  <div id="eq-mid-val" class="font-mono text-2xl font-bold text-white text-center py-1">+0.0 dB</div>
-                  <input id="eq-mid-slider" type="range" min="-12" max="12" step="0.5" value="0" oninput="updateStudioEQ()" class="vault-slider w-full" />
-                  <div class="flex justify-between font-mono text-[10px] text-zinc-500"><span>-12dB</span><span>0dB</span><span>+12dB</span></div>
-                </div>
-
-                <div class="p-4 rounded-2xl bg-black/30 border border-white/[0.07] space-y-3">
-                  <div class="flex justify-between items-center">
-                    <span class="font-mono text-xs text-cyan-vault font-semibold">HIGH SHELF</span>
-                    <span class="font-mono text-[11px] text-zinc-400">10.0 kHz</span>
-                  </div>
-                  <div id="eq-high-val" class="font-mono text-2xl font-bold text-white text-center py-1">+0.0 dB</div>
-                  <input id="eq-high-slider" type="range" min="-12" max="12" step="0.5" value="0" oninput="updateStudioEQ()" class="vault-slider w-full" />
-                  <div class="flex justify-between font-mono text-[10px] text-zinc-500"><span>-12dB</span><span>0dB</span><span>+12dB</span></div>
-                </div>
-              </div>
-
-              <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pt-2 border-t border-white/[0.07]">
-                <div class="flex items-center gap-3 flex-1">
-                  <span class="font-mono text-xs text-zinc-300 shrink-0">Master Output Gain</span>
-                  <input id="studio-gain-slider" type="range" min="0" max="1" step="0.01" value="0.65" oninput="updateStudioGain()" class="vault-slider w-full max-w-xs" />
-                  <span id="studio-gain-val" class="font-mono text-xs text-amber-300 w-12">65%</span>
-                </div>
-                <span class="font-mono text-[10px] text-zinc-400">DynamicsCompressor: Active (-18dB / 4:1)</span>
-              </div>
+          <div class="card-3d panel-pad">
+            <div class="section-header">
+              <h3 class="section-title">Daily Activity (Music vs. Cinema Minutes)</h3>
+              <span class="text-muted" style="font-size:12px;">Top Artist: <strong id="an-top-artist" class="text-coral">—</strong></span>
             </div>
+            <div class="analytics-chart-wrap">
+              <canvas id="analytics-canvas"></canvas>
+            </div>
+          </div>
 
-            <div class="vault-card-3d rounded-3xl p-6 flex flex-col justify-between space-y-4">
-              <div>
-                <h3 class="font-display font-bold text-base text-white">Stereo RMS &amp; Spectrum</h3>
-                <p class="text-[11px] text-zinc-400">Real-time AnalyserNode FFT &amp; dBFS telemetry</p>
-              </div>
-              <div class="w-full h-24 rounded-2xl bg-black/55 border border-white/10 overflow-hidden p-1.5">
-                <canvas id="studio-spectrum-canvas" class="w-full h-full block"></canvas>
-              </div>
-              <div class="space-y-3">
-                <div class="space-y-1">
-                  <div class="flex justify-between font-mono text-xs"><span class="text-zinc-300">CH L</span><span id="rms-left-db" class="text-amber-vault">-60.0 dBFS</span></div>
-                  <div class="w-full h-3.5 rounded-full bg-black/50 p-0.5 border border-white/10 overflow-hidden">
-                    <div id="rms-left-bar" class="h-full rounded-full grad-coral-amber" style="width: 4%"></div>
-                  </div>
-                </div>
-                <div class="space-y-1">
-                  <div class="flex justify-between font-mono text-xs"><span class="text-zinc-300">CH R</span><span id="rms-right-db" class="text-amber-vault">-60.0 dBFS</span></div>
-                  <div class="w-full h-3.5 rounded-full bg-black/50 p-0.5 border border-white/10 overflow-hidden">
-                    <div id="rms-right-bar" class="h-full rounded-full grad-coral-amber" style="width: 4%"></div>
-                  </div>
-                </div>
-              </div>
-              <div class="p-2.5 rounded-xl bg-white/[0.03] border border-white/[0.06] font-mono text-[10px] text-zinc-400 leading-relaxed">
-                Audio Ownership Rule: Engaging Studio pauses Music Library playback to prevent output collision.
-              </div>
+          <div class="split-grid-2">
+            <div class="card-3d panel-pad">
+              <div class="section-header"><h3 class="section-title">Music Leaders</h3></div>
+              <div id="an-music-leaders" class="glass-list"></div>
+            </div>
+            <div class="card-3d panel-pad">
+              <div class="section-header"><h3 class="section-title">Cinema Leaders</h3></div>
+              <div id="an-cinema-leaders" class="glass-list"></div>
             </div>
           </div>
         </section>
 
-        <!-- =========================================================
-             VIEW 5: MONTHLY ANALYTICS & SQLITE VAULT
-             ========================================================= -->
-        <section id="view-analytics" class="workspace-view hidden space-y-6">
-          <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
-            <div>
-              <div class="flex items-center gap-2.5">
-                <h1 class="font-display text-2xl font-bold text-white">Monthly Analytics &amp; Vault</h1>
-                <span class="font-mono text-[10px] px-2.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-white/10">UTC Logged → Local Calendar</span>
+        <!-- SETTINGS WORKSPACE -->
+        <section id="view-settings" class="workspace-view" aria-label="Settings Workspace">
+          <div class="split-grid-2">
+            <div class="card-3d panel-pad">
+              <div class="section-header">
+                <h3 class="section-title">General &amp; Playback Preferences</h3>
+                <button id="btn-save-prefs" class="btn-glass btn-primary-3d" type="button">Save Preferences</button>
               </div>
-              <p class="text-xs text-zinc-400 mt-1">Separate local SQLite telemetry for Music listening progress and Cinema watch sessions.</p>
-            </div>
-            <div class="flex flex-wrap items-center gap-2.5">
-              <div class="flex items-center bg-white/[0.05] p-1 rounded-xl border border-white/10 text-xs">
-                <button onclick="stepAnalyticsMonth(-1)" class="spring-btn px-2.5 py-1.5 rounded-lg text-zinc-300 hover:text-white font-mono">◀</button>
-                <span id="analytics-month-label" class="px-3 py-1.5 font-mono text-white font-semibold">Dec 2026</span>
-                <button onclick="stepAnalyticsMonth(1)" class="spring-btn px-2.5 py-1.5 rounded-lg text-zinc-300 hover:text-white font-mono">▶</button>
-              </div>
-              <div class="flex items-center bg-white/[0.05] p-1 rounded-xl border border-white/10 text-xs">
-                <button onclick="setAnalyticsTab('both')" id="an-tab-both" class="spring-btn px-3 py-1.5 rounded-lg bg-white/15 text-white font-semibold border border-white/15">Split View</button>
-                <button onclick="setAnalyticsTab('music')" id="an-tab-music" class="spring-btn px-3 py-1.5 rounded-lg text-purple-300 hover:text-white font-medium">Music</button>
-                <button onclick="setAnalyticsTab('cinema')" id="an-tab-cinema" class="spring-btn px-3 py-1.5 rounded-lg text-rose-300 hover:text-white font-medium">Cinema</button>
-              </div>
-            </div>
-          </div>
-
-          <div id="analytics-kpi-grid" class="grid grid-cols-2 sm:grid-cols-4 gap-3.5"></div>
-
-          <div class="vault-card-3d rounded-3xl p-6 space-y-4">
-            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-              <div>
-                <h3 class="font-display font-bold text-base text-white">Daily Listening &amp; Viewing Activity</h3>
-                <p class="text-[11px] text-zinc-400">Hover any day bar to inspect exact minutes and completed sessions</p>
-              </div>
-              <div class="flex items-center gap-4 font-mono text-[11px]">
-                <span class="flex items-center gap-1.5 text-purple-300"><span class="w-2.5 h-2.5 rounded" style="background: #A855F7;"></span> Music Listening</span>
-                <span class="flex items-center gap-1.5 text-rose-300"><span class="w-2.5 h-2.5 rounded" style="background: #F43F5E;"></span> Cinema Viewing</span>
-              </div>
-            </div>
-            <div id="analytics-hover-readout" class="px-3.5 py-2 rounded-xl bg-black/40 border border-white/[0.07] font-mono text-xs text-zinc-300 flex flex-wrap items-center justify-between gap-2">
-              <span id="hover-day-label" class="text-white font-semibold">Monthly Activity</span>
-              <span id="hover-day-metrics" class="text-zinc-300">Hover a bar to inspect daily telemetry</span>
-            </div>
-            <div id="analytics-30day-chart" class="flex items-end gap-1 pt-4 px-1 border-b border-white/10" style="height: 176px;"></div>
-          </div>
-
-          <div id="analytics-details-grid" class="grid grid-cols-1 lg:grid-cols-2 gap-6">
-            <div id="analytics-music-panel" class="space-y-5">
-              <div class="vault-card-3d rounded-3xl p-5 space-y-4 border-t-2" style="border-top-color: #A855F7;">
-                <div class="flex items-center justify-between">
-                  <h3 class="font-display font-bold text-base text-white">Top Tracks, Artists &amp; Albums</h3>
-                  <span class="font-mono text-[10px] px-2 py-0.5 rounded bg-purple-soft text-purple-300">Music Telemetry</span>
-                </div>
-                <div id="analytics-music-leaders" class="space-y-3"></div>
-              </div>
-              <div class="vault-card-3d rounded-3xl p-5 space-y-3.5">
-                <h4 class="font-display font-bold text-sm text-white">Music Genre Listening Distribution</h4>
-                <div id="analytics-music-genres" class="space-y-2.5"></div>
-              </div>
-            </div>
-
-            <div id="analytics-cinema-panel" class="space-y-5">
-              <div class="vault-card-3d rounded-3xl p-5 space-y-4 border-t-2" style="border-top-color: #F43F5E;">
-                <div class="flex items-center justify-between">
-                  <h3 class="font-display font-bold text-base text-white">Most-Watched Movies &amp; Sessions</h3>
-                  <span class="font-mono text-[10px] px-2 py-0.5 rounded bg-rose-soft text-rose-300">Cinema Telemetry</span>
-                </div>
-                <div id="analytics-cinema-leaders" class="space-y-3"></div>
-              </div>
-              <div class="vault-card-3d rounded-3xl p-5 space-y-3.5">
-                <h4 class="font-display font-bold text-sm text-white">Cinema Genre Viewing Distribution</h4>
-                <div id="analytics-cinema-genres" class="space-y-2.5"></div>
-              </div>
-            </div>
-          </div>
-
-          <!-- SQLite Integrity & Backup Vault -->
-          <div class="vault-card-3d rounded-3xl p-6 space-y-5">
-            <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
-              <div class="space-y-1">
-                <div class="flex items-center gap-2">
-                  <span class="w-2.5 h-2.5 rounded-full bg-emerald-400"></span>
-                  <h3 class="font-display font-bold text-base text-white">SQLite Integrity &amp; Backup Vault</h3>
-                  <span class="font-mono text-[10px] px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-white/10">Phase 23 Safeguards</span>
-                </div>
-                <p id="vault-db-path-label" class="font-mono text-xs text-zinc-400">SQLite Vault · Foreign Keys: ENFORCED</p>
-              </div>
-              <div class="flex flex-wrap items-center gap-2">
-                <button onclick="runSqliteIntegrityCheck()" class="spring-btn px-3.5 py-2 rounded-xl bg-cyan-soft border border-white/10 text-sky-300 text-xs font-semibold">Run Integrity Check</button>
-                <button onclick="createNewVaultSnapshot()" class="spring-btn px-4 py-2 rounded-xl bg-emerald-500/20 border border-white/10 text-emerald-300 text-xs font-semibold">+ Create Snapshot</button>
-              </div>
-            </div>
-            <div id="sqlite-check-banner" class="hidden p-3.5 rounded-2xl bg-emerald-500/10 border border-white/10 font-mono text-xs text-emerald-200 flex items-center justify-between">
-              <span id="sqlite-check-status">PRAGMA integrity_check: ok</span>
-              <span class="text-[10px] text-emerald-400">VERIFIED</span>
-            </div>
-            <div id="vault-snapshots-list" class="grid grid-cols-1 md:grid-cols-3 gap-3.5"></div>
-          </div>
-        </section>
-
-        <!-- =========================================================
-             VIEW 6: SETTINGS & LIBRARY FOLDERS
-             ========================================================= -->
-        <section id="view-settings" class="workspace-view hidden space-y-6">
-          <div>
-            <h1 class="font-display text-2xl font-bold text-white">Settings &amp; Library Roots</h1>
-            <p class="text-xs text-zinc-400 mt-1">Configure startup workspace, playback defaults, automatic database backups, and local media folders.</p>
-          </div>
-
-          <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
-            <div class="vault-card-3d rounded-3xl p-6 space-y-4">
-              <h3 class="font-display font-bold text-base text-white">Application Preferences</h3>
-              <div class="space-y-3 text-xs">
-                <div class="flex items-center justify-between gap-4">
-                  <span class="text-zinc-300">Start Page</span>
-                  <select id="pref-start-page" class="vault-input">
+              <div class="glass-list">
+                <label class="glass-row" style="cursor:default;">
+                  <span>Startup Workspace</span>
+                  <select id="pref-start-page" class="glass-select">
                     <option value="Home">Home</option>
                     <option value="Music">Music</option>
                     <option value="Cinema">Cinema</option>
                     <option value="Studio">Studio</option>
                     <option value="Analytics">Analytics</option>
                   </select>
-                </div>
-                <div class="flex items-center justify-between gap-4">
-                  <span class="text-zinc-300">Default Volume (<span id="pref-volume-label">80%</span>)</span>
-                  <input id="pref-volume" type="range" min="0" max="100" value="80" oninput="document.getElementById('pref-volume-label').textContent = this.value + '%'" class="vault-slider w-48" />
-                </div>
-                <div class="flex items-center justify-between gap-4">
-                  <span class="text-zinc-300">Automatic Daily Backups</span>
+                </label>
+                <label class="glass-row" style="cursor:default;">
+                  <span>Default Volume (%)</span>
+                  <input id="pref-volume" class="glass-input mono" type="number" min="0" max="100" value="80" style="width:90px;" />
+                </label>
+                <label class="glass-row">
+                  <span>Automatic Backups</span>
                   <input id="pref-auto-backups" type="checkbox" checked />
-                </div>
-                <div class="flex items-center justify-between gap-4">
-                  <span class="text-zinc-300">Backup Retention Count</span>
-                  <input id="pref-retention" type="number" min="1" max="30" value="5" class="vault-input w-24" />
-                </div>
-                <button onclick="savePreferences()" class="spring-btn grad-coral-amber px-4 py-2 rounded-xl text-black font-semibold text-xs">Save Preferences</button>
+                </label>
+                <label class="glass-row" style="cursor:default;">
+                  <span>Snapshot Retention Count</span>
+                  <input id="pref-retention" class="glass-input mono" type="number" min="1" max="50" value="10" style="width:90px;" />
+                </label>
               </div>
             </div>
 
-            <div class="vault-card-3d rounded-3xl p-6 space-y-4">
-              <div class="flex items-center justify-between">
-                <h3 class="font-display font-bold text-base text-white">Indexed Media Folders</h3>
-                <div class="flex gap-2">
-                  <button onclick="triggerAddMusicFolder()" class="spring-btn px-3 py-1.5 rounded-xl bg-coral-soft text-amber-vault text-xs font-semibold">+ Music Folder</button>
-                  <button onclick="triggerAddMovieFolder()" class="spring-btn px-3 py-1.5 rounded-xl bg-violet-soft text-sky-300 text-xs font-semibold">+ Movie Folder</button>
+            <div class="card-3d panel-pad">
+              <div class="section-header">
+                <h3 class="section-title">Subtitle Appearance</h3>
+                <button id="btn-save-subs" class="btn-glass btn-violet-3d" type="button">Save Subtitles</button>
+              </div>
+              <div class="glass-list">
+                <label class="glass-row" style="cursor:default;">
+                  <span>Font Size (px)</span>
+                  <input id="sub-size" class="glass-input mono" type="number" min="12" max="64" value="28" style="width:90px;" />
+                </label>
+                <label class="glass-row" style="cursor:default;">
+                  <span>Background Opacity (%)</span>
+                  <input id="sub-opacity" class="glass-input mono" type="number" min="0" max="100" value="65" style="width:90px;" />
+                </label>
+                <label class="glass-row" style="cursor:default;">
+                  <span>Alignment</span>
+                  <select id="sub-align" class="glass-select">
+                    <option value="bottom">Bottom</option>
+                    <option value="center">Center</option>
+                    <option value="top">Top</option>
+                  </select>
+                </label>
+                <label class="glass-row" style="cursor:default;">
+                  <span>Text Color</span>
+                  <input id="sub-color" class="glass-input mono" type="text" value="#FFFFFF" style="width:110px;" />
+                </label>
+              </div>
+            </div>
+          </div>
+
+          <div class="split-grid-2">
+            <div class="card-3d panel-pad">
+              <div class="section-header">
+                <h3 class="section-title">Vault Database &amp; Snapshots</h3>
+                <div class="toolbar-group">
+                  <button id="btn-verify-db" class="btn-glass" type="button">Verify Integrity</button>
+                  <button id="btn-create-backup" class="btn-glass" type="button">Create Backup</button>
                 </div>
               </div>
-              <div id="settings-locations-list" class="space-y-2 text-xs text-zinc-300"></div>
+              <p id="vault-db-path" class="mono text-muted" style="font-size:12px; margin-bottom:10px;">—</p>
+              <p id="vault-integrity-status" style="font-size:12.5px; margin-bottom:12px;"></p>
+              <div id="vault-snapshots-list" class="glass-list"></div>
+            </div>
+
+            <div class="card-3d panel-pad">
+              <div class="section-header">
+                <h3 class="section-title">Library Locations</h3>
+                <div class="toolbar-group">
+                  <button id="btn-settings-add-music" class="btn-glass" type="button">+ Music</button>
+                  <button id="btn-settings-add-cinema" class="btn-glass" type="button">+ Cinema</button>
+                </div>
+              </div>
+              <div id="settings-locations-list" class="glass-list"></div>
             </div>
           </div>
         </section>
-
       </div>
     </main>
   </div>
 
-  <!-- =========================================================
-       PERSISTENT FLOATING 3D TRANSPORT BAR (AUDIO COORDINATOR)
-       ========================================================= -->
-  <footer id="transport-footer" class="fixed bottom-3 left-3 right-3 z-40 pointer-events-none">
-    <div class="max-w-5xl mx-auto pointer-events-auto vault-card-3d rounded-2xl px-4 py-3 border border-white/15 shadow-2xl flex flex-col sm:flex-row items-center justify-between gap-3">
-      <div class="flex items-center gap-3.5 w-full sm:w-1/3 min-w-0">
-        <div class="relative shrink-0">
-          <div class="sonic-pulse-ring"></div>
-          <div class="sonic-pulse-ring sonic-pulse-ring-2"></div>
-          <div id="transport-art" class="transport-art-box w-11 h-11 rounded-xl cover-tone-0 flex items-center justify-center shrink-0 shadow-md relative overflow-hidden">
-            <div id="transport-eq" class="hidden items-end gap-1 h-4">
-              <span class="eq-bar"></span><span class="eq-bar"></span><span class="eq-bar"></span><span class="eq-bar"></span>
-            </div>
-            <svg id="transport-note-icon" class="w-5 h-5 text-white" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 19V6l12-3v13"/></svg>
-          </div>
-        </div>
-        <div class="min-w-0">
-          <div id="transport-title" class="font-display font-bold text-xs sm:text-sm text-white truncate">No track selected</div>
-          <div id="transport-subtitle" class="text-[11px] text-zinc-400 truncate">Ready for playback</div>
+  <!-- Persistent Floating Translucent Bottom Transport Dock -->
+  <footer class="transport-dock" aria-label="Playback Controls">
+    <div class="transport-now">
+      <div id="transport-disc" class="transport-disc" aria-hidden="true">
+        <div class="transport-disc-core"></div>
+      </div>
+      <div style="min-width:0;">
+        <div id="transport-title" class="row-title">Ready to Play</div>
+        <div style="display:flex; align-items:center; gap:8px;">
+          <span id="transport-subtitle" class="row-sub">Select a track from Music or Home</span>
+          <span id="transport-codec" class="codec-pill hidden">FLAC</span>
         </div>
       </div>
+    </div>
 
-      <div class="flex flex-col items-center gap-1.5 w-full sm:w-1/3">
-        <div class="flex items-center gap-4">
-          <button id="btn-shuffle" onclick="toggleShuffle()" title="Shuffle" class="spring-btn text-zinc-400 hover:text-white">
-            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M16 3h5v5M4 20L21 3M21 16v5h-5M15 15l6 6M4 4l5 5"/></svg>
-          </button>
-          <button onclick="prevTrack()" title="Previous" class="spring-btn text-zinc-300 hover:text-white">
-            <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24"><path d="M6 6h2v12H6zm3.5 6l8.5 6V6z"/></svg>
-          </button>
-          <button id="transport-main-play-btn" onclick="toggleMusicPlay(event)" class="spring-btn w-9 h-9 rounded-full bg-white text-black flex items-center justify-center shadow-lg">
-            <svg id="transport-play-svg" class="w-4 h-4 ml-0.5" fill="currentColor" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
-          </button>
-          <button onclick="nextTrack()" title="Next" class="spring-btn text-zinc-300 hover:text-white">
-            <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24"><path d="M6 18l8.5-6L6 6v12zM16 6v12h2V6h-2z"/></svg>
-          </button>
-          <button id="btn-repeat" onclick="cycleRepeat()" title="Repeat Mode" class="spring-btn font-mono text-[10px] px-1.5 py-0.5 rounded bg-white/[0.06] text-zinc-400 hover:text-white">OFF</button>
-        </div>
-        <div class="flex items-center gap-2 w-full">
-          <span id="transport-elapsed" class="font-mono text-[10px] text-zinc-400 w-9 text-right">0:00</span>
-          <input id="transport-seek" type="range" min="0" max="100" value="0" oninput="seekTransport(this.value)" class="vault-slider w-full" />
-          <span id="transport-duration" class="font-mono text-[10px] text-zinc-400 w-9">0:00</span>
-        </div>
+    <div class="transport-center">
+      <div class="transport-buttons">
+        <button id="btn-shuffle" class="icon-btn" type="button" title="Shuffle">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="16 3 21 3 21 8"></polyline><line x1="4" y1="20" x2="21" y2="3"></line><polyline points="21 16 21 21 16 21"></polyline><line x1="15" y1="15" x2="21" y2="21"></line><line x1="4" y1="4" x2="9" y2="9"></line></svg>
+        </button>
+        <button id="btn-prev" class="icon-btn" type="button" title="Previous">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="19 20 9 12 19 4 19 20"></polygon><line x1="5" y1="19" x2="5" y2="5"></line></svg>
+        </button>
+        <button id="btn-play-pause" class="play-orb" type="button" title="Play / Pause">
+          <svg id="icon-play" width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><polygon points="6 3 20 12 6 21 6 3"></polygon></svg>
+          <svg id="icon-pause" class="hidden" width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4" width="4" height="16"></rect><rect x="14" y="4" width="4" height="16"></rect></svg>
+        </button>
+        <button id="btn-next" class="icon-btn" type="button" title="Next">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="5 4 15 12 5 20 5 4"></polygon><line x1="19" y1="5" x2="19" y2="19"></line></svg>
+        </button>
+        <button id="btn-repeat" class="icon-btn" type="button" title="Repeat">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="17 1 21 5 17 9"></polyline><path d="M3 11V9a4 4 0 0 1 4-4h14"></path><polyline points="7 23 3 19 7 15"></polyline><path d="M21 13v2a4 4 0 0 1-4 4H3"></path></svg>
+        </button>
       </div>
+      <div class="seek-row">
+        <span id="transport-elapsed" class="mono">0:00</span>
+        <input id="transport-seek" class="glass-slider" type="range" min="0" max="1000" value="0" />
+        <span id="transport-duration" class="mono">0:00</span>
+      </div>
+    </div>
 
-      <div class="hidden sm:flex items-center justify-end gap-3 w-1/3">
-        <div class="flex items-center gap-1 h-6 px-2 py-1 rounded-xl bg-black/35 border border-white/[0.07]" title="Live Audio Harmonic Visualizer">
-          <span class="transport-wave-bar" style="animation-delay: 0.05s"></span>
-          <span class="transport-wave-bar" style="animation-delay: 0.22s"></span>
-          <span class="transport-wave-bar" style="animation-delay: 0.38s"></span>
-          <span class="transport-wave-bar" style="animation-delay: 0.12s"></span>
-          <span class="transport-wave-bar" style="animation-delay: 0.45s"></span>
-          <span class="transport-wave-bar" style="animation-delay: 0.18s"></span>
-          <span class="transport-wave-bar" style="animation-delay: 0.31s"></span>
-          <span class="transport-wave-bar" style="animation-delay: 0.08s"></span>
-          <span class="transport-wave-bar" style="animation-delay: 0.27s"></span>
-        </div>
-        <span class="font-mono text-[10px] text-zinc-400">Queue: <strong id="transport-queue-count" class="text-white">0</strong></span>
-        <button onclick="switchTab('studio')" class="spring-btn font-mono text-[10px] px-2.5 py-1.5 rounded-xl bg-coral-soft text-amber-vault border border-white/10">Studio Synth</button>
-      </div>
+    <div class="transport-right">
+      <span id="transport-queue-pill" class="workspace-badge mono">Queue: 0</span>
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="text-muted"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon><path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path></svg>
+      <input id="transport-volume" class="glass-slider" type="range" min="0" max="100" value="80" style="max-width:96px;" />
     </div>
   </footer>
 
-  <!-- GLOBAL COMMAND CENTER MODAL (Ctrl+K) -->
-  <div id="command-modal" class="fixed inset-0 z-50 hidden items-start justify-center pt-20 px-4 bg-black/70">
-    <div class="vault-card-3d w-full max-w-xl rounded-3xl overflow-hidden border border-white/15 shadow-2xl workspace-view">
-      <div class="flex items-center gap-3 px-4 py-3.5 border-b border-white/10">
-        <svg class="w-5 h-5 text-amber-vault" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-4.35-4.35M17 11A6 6 0 115 11a6 6 0 0112 0z"/></svg>
-        <input id="command-input" oninput="filterCommands()" type="text" placeholder="Type a command, track, movie, or synth patch..." class="w-full bg-transparent text-sm text-white placeholder-zinc-500" style="outline: none; border: 0;" />
-        <button onclick="closeCommandCenter()" class="font-mono text-[10px] px-2 py-1 rounded bg-white/10 text-zinc-400 hover:text-white">ESC</button>
-      </div>
-      <div id="command-results" class="max-h-80 overflow-y-auto p-2 space-y-1"></div>
-    </div>
-  </div>
-
-  <!-- TOAST FEEDBACK PILL -->
-  <div id="vault-toast" class="fixed z-50 pointer-events-none" style="top: 64px; right: 20px; opacity: 0; transform: translateY(8px); transition: all 0.3s ease;">
-    <div class="px-4 py-2.5 rounded-2xl border border-white/15 shadow-xl flex items-center gap-2.5 text-xs text-white" style="background: #1C1829;">
-      <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
-      <span id="vault-toast-msg">Ready</span>
-    </div>
-  </div>
-
-  <!-- LAION CLAP MODAL -->
-  <div id="clap-modal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-black/75">
-    <div class="vault-card-3d w-full max-w-lg rounded-3xl p-6 border border-white/15 shadow-2xl space-y-5 workspace-view">
-      <div class="flex items-start justify-between gap-3">
-        <div>
-          <div class="flex items-center gap-2">
-            <span class="font-mono text-[10px] px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-white/10">LAION CLAP · Local Inference</span>
-            <span class="font-mono text-[10px] text-zinc-400">28 Broad Genres</span>
-          </div>
-          <h3 id="clap-track-title" class="font-display font-bold text-lg text-white mt-1.5">Track</h3>
-          <p id="clap-track-artist" class="text-xs text-zinc-400">Artist · 3 local audio excerpts analyzed</p>
+  <!-- Cinema Glass Player & Edge-to-Edge Fullscreen Modal -->
+  <div id="cinema-player-modal" class="cinema-player-backdrop hidden" role="dialog" aria-modal="true" aria-label="Cinema Player">
+    <div id="cinema-player-stage" class="cinema-player-stage">
+      <div class="cinema-player-header">
+        <div style="display:flex;align-items:center;gap:12px;">
+          <span class="workspace-badge text-violet">Cinema Theater</span>
+          <strong id="cp-movie-title" style="font-size:15px;">Movie Title</strong>
+          <span id="cp-movie-meta" class="text-muted mono" style="font-size:12px;">2025 · 2h 14m</span>
         </div>
-        <button onclick="closeClapModal()" class="font-mono text-xs px-2.5 py-1 rounded-lg bg-white/10 text-zinc-300 hover:text-white">✕</button>
+        <div style="display:flex;align-items:center;gap:8px;">
+          <button id="cp-btn-fullscreen-top" class="btn-glass btn-violet-3d" type="button">Full Screen (F)</button>
+          <button id="cp-btn-close" class="icon-btn" type="button" title="Close Player">✕</button>
+        </div>
       </div>
-      <div id="clap-scores-list" class="space-y-2.5"></div>
-      <p class="text-[11px] text-zinc-400 leading-relaxed">
-        Applying a suggested genre writes only to MeloReel's local SQLite catalogue—your source audio file remains completely untouched.
-      </p>
+
+      <div id="cp-video-viewport" class="cinema-video-viewport">
+        <div class="cinema-projection-glow"></div>
+        <div class="cinema-screen-art">
+          <div id="cp-playback-badge" class="hero-eyebrow text-violet" style="margin:0 auto 12px auto;">Now Screening</div>
+          <h2 id="cp-screen-title" style="font-size:32px;font-weight:800;letter-spacing:-0.03em;margin-bottom:8px;">Arrival at Solaris IX</h2>
+          <p id="cp-screen-synopsis" class="text-muted" style="font-size:14px;line-height:1.6;"></p>
+        </div>
+
+        <div id="cp-subtitle-overlay" class="cinema-subtitle-overlay pos-bottom">
+          “The resonant frequency is coming from beneath the crystalline sea.”
+        </div>
+
+        <!-- On-Demand Floating CC Subtitle Popover (Hidden from bottom bar) -->
+        <div id="cp-cc-popover" class="cinema-cc-popover hidden">
+          <div class="section-header" style="margin-bottom:4px;">
+            <strong style="font-size:13.5px;">Subtitles &amp; Appearance</strong>
+            <button id="cp-cc-close" class="icon-btn" type="button" style="width:26px;height:26px;">✕</button>
+          </div>
+          <label class="glass-row" style="cursor:default;padding:7px 10px;">
+            <span style="font-size:12.5px;">Track</span>
+            <select id="cp-sub-track" class="glass-select" style="padding:5px 8px;font-size:12px;">
+              <option value="en">English (SRT)</option>
+              <option value="off">Subtitles Off</option>
+              <option value="cc">Director Commentary</option>
+            </select>
+          </label>
+          <label class="glass-row" style="cursor:default;padding:7px 10px;">
+            <span style="font-size:12.5px;">Position</span>
+            <select id="cp-sub-pos" class="glass-select" style="padding:5px 8px;font-size:12px;">
+              <option value="bottom">Bottom</option>
+              <option value="center">Middle</option>
+              <option value="top">Top</option>
+            </select>
+          </label>
+          <label class="glass-row" style="cursor:default;padding:7px 10px;">
+            <span style="font-size:12.5px;">Size (px)</span>
+            <input id="cp-sub-size" class="glass-input mono" type="number" min="14" max="48" value="22" style="width:74px;padding:4px 8px;" />
+          </label>
+          <label class="glass-row" style="cursor:default;padding:7px 10px;">
+            <span style="font-size:12.5px;">Backdrop</span>
+            <input id="cp-sub-opacity" class="glass-slider" type="range" min="0" max="100" value="70" style="max-width:120px;" />
+          </label>
+        </div>
+
+        <!-- On-Demand Floating Quality & Resolution Popover -->
+        <div id="cp-quality-popover" class="cinema-quality-popover hidden">
+          <div class="section-header" style="margin-bottom:4px;">
+            <strong style="font-size:13.5px;">Playback Resolution &amp; Fit</strong>
+            <button id="cp-quality-close" class="icon-btn" type="button" style="width:26px;height:26px;">✕</button>
+          </div>
+          <label class="glass-row" style="cursor:default;padding:7px 10px;">
+            <span style="font-size:12.5px;">Resolution</span>
+            <select id="cp-quality-res" class="glass-select" style="padding:5px 8px;font-size:12px;">
+              <option value="Auto">Auto (Native)</option>
+              <option value="2160p">4K (2160p)</option>
+              <option value="1080p" selected>1080p HD</option>
+              <option value="720p">720p</option>
+              <option value="480p">480p</option>
+            </select>
+          </label>
+          <label class="glass-row" style="cursor:default;padding:7px 10px;">
+            <span style="font-size:12.5px;">Viewport Fit</span>
+            <select id="cp-quality-fit" class="glass-select" style="padding:5px 8px;font-size:12px;">
+              <option value="fit">Fit (Aspect)</option>
+              <option value="fill">Fill / Crop</option>
+              <option value="native">1:1 Native</option>
+            </select>
+          </label>
+          <div class="text-muted" style="font-size:11px;line-height:1.4;">
+            Switches multi-track / multi-file encodes or scales local playback.
+          </div>
+        </div>
+
+        <!-- Minimal Auto-Hiding Translucent HUD (Zero subtitle settings at bottom) -->
+        <div id="cp-hud-bar" class="cinema-hud-bar">
+          <div class="seek-row">
+            <span id="cp-elapsed" class="mono">42:10</span>
+            <input id="cp-seek" class="glass-slider" type="range" min="0" max="1000" value="380" />
+            <span id="cp-duration" class="mono">2:14:00</span>
+          </div>
+          <div class="cinema-hud-row">
+            <div style="display:flex;align-items:center;gap:8px;">
+              <button id="cp-btn-play" class="play-orb" style="width:34px;height:34px;" type="button" title="Play / Pause">❚❚</button>
+              <select id="cp-speed" class="glass-select" style="padding:5px 9px;font-size:12px;">
+                <option value="0.75">0.75x</option>
+                <option value="1" selected>1.0x</option>
+                <option value="1.25">1.25x</option>
+                <option value="1.5">1.5x</option>
+              </select>
+            </div>
+            <div style="display:flex;align-items:center;gap:8px;">
+              <button id="cp-btn-quality" class="btn-glass" style="padding:6px 11px;font-size:12px;" type="button" title="Resolution &amp; Fit">1080p</button>
+              <button id="cp-btn-cc" class="btn-glass" style="padding:6px 11px;font-size:12px;" type="button" title="Toggle Subtitle Popover">CC</button>
+              <button id="cp-btn-fullscreen" class="btn-glass btn-violet-3d" style="padding:6px 12px;font-size:12px;" type="button">Full Screen</button>
+            </div>
+          </div>
+        </div>
+      </div>
     </div>
   </div>
+
+  <!-- Command Center Modal -->
+  <div id="command-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="Command Center">
+    <div class="command-card">
+      <div class="command-input-wrap">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="text-cyan"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+        <input id="command-input" class="command-input" type="text" placeholder="Jump to workspace, track, movie, or action..." />
+        <button id="btn-close-command" class="kbd-chip" type="button">Esc</button>
+      </div>
+      <div id="command-results" class="command-results"></div>
+    </div>
+  </div>
+
+  <!-- Toast -->
+  <div id="vault-toast" class="vault-toast hidden" role="status" aria-live="polite">
+    <span class="pulse-dot"></span>
+    <span id="vault-toast-msg"></span>
+  </div>
+
+  <script src="app.js"></script>
 </body>
 </html>

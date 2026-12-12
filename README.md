@@ -43,6 +43,7 @@ The library scanner registers folders, extracts embedded metadata, normalises ex
 - [x] Local poster discovery and content-addressed artwork caching
 - [x] Movie search, Continue Watching, watchlist and personal ratings
 - [x] Local video playback with seek, volume, fullscreen, resume and 0.5× to 2× speed presets
+- [x] Cinema video-track quality selection, Fit/Fill display modes and streamlined subtitle-style controls
 - [x] Embedded subtitle-track selection, external SRT overlay, synchronization, appearance and positioning controls
 - [x] Automatically saved external subtitle appearance preferences restored across player sessions
 - [x] Durable watch sessions, viewing progress and crash recovery
@@ -145,7 +146,7 @@ See [docs/LIBRARY_RELOCATION.md](docs/LIBRARY_RELOCATION.md) for the full workfl
 3. It reads title/year from filenames and optional local Kodi-style `.nfo` metadata (title, year, runtime, plot and genres).
 4. It looks for local poster sidecars such as `<movie filename>-poster.jpg`, `poster.jpg`, `folder.jpg` and `cover.jpg`, then caches valid artwork inside MeloReel.
 5. Select a movie and choose **Play movie**. Playback opens in a separate video window; the persistent music player remains available and pauses while movie audio is playing.
-6. Use the player controls to seek, change volume and playback speed, preserve audio pitch where the media backend supports it, enter fullscreen, switch between embedded audio tracks, select embedded subtitles or load an external `.srt` subtitle file. Adjust external subtitle timing with **Sync**, and change text and background colours, text size, background opacity and placement with **Appearance**, and adjust subtitle outline and shadow effects. Appearance choices are saved automatically and restored in later player sessions; **Reset style** clears the saved choices.
+6. Use the player controls to seek, change volume and playback speed, preserve audio pitch where the media backend supports it, and enter fullscreen. Select an available video track by resolution and choose **Fit** or **Fill / Crop**; available resolutions depend on the media backend and file. Switch between embedded audio tracks, select embedded subtitles or load an external `.srt` subtitle file. Adjust external subtitle timing with **Sync**, and use **Subtitles & Style** to change text and background colours, text size, background opacity and placement, plus outline and shadow effects. Appearance choices are saved automatically and restored in later player sessions; **Reset style** clears the saved choices.
 7. The movie's last position is saved automatically. Use **Continue Watching** to find unfinished movies, with elapsed time and percentage progress. The detail panel shows the saved resume point and remaining runtime when known. Manage your watchlist, watched state and personal 0–10 rating; **Watch history** shows prior sessions.
 8. Choose **Audit Library** to inspect indexed movie files, metadata and local poster references. Review findings in the dialog or export them as CSV. The audit is read-only, does not hash video content and never edits original files.
 

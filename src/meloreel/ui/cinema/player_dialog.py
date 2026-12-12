@@ -57,6 +57,7 @@ class MoviePlayerDialog(QDialog):
 
     playback_started = Signal()
     playback_stopped = Signal()
+    quality_changed = Signal(str)
 
     def __init__(
         self,
@@ -104,11 +105,15 @@ class MoviePlayerDialog(QDialog):
         self._load_matching_sidecar_subtitles()
 
     def _build_interface(self) -> None:
-        root = QVBoxLayout(self)
+        self._root_layout = QVBoxLayout(self)
+        root = self._root_layout
         root.setContentsMargins(14, 14, 14, 14)
         root.setSpacing(10)
 
-        header = QHBoxLayout()
+        self.header_widget = QWidget(self)
+        self.header_widget.setObjectName("cinemaPlayerHeader")
+        header = QHBoxLayout(self.header_widget)
+        header.setContentsMargins(0, 0, 0, 0)
         title = QLabel(self.movie.title)
         title.setObjectName("cinemaPlayerTitle")
         year = QLabel(str(self.movie.year) if self.movie.year else "Local movie")
@@ -119,7 +124,7 @@ class MoviePlayerDialog(QDialog):
         self.fullscreen_button = QPushButton("Full screen")
         self.fullscreen_button.clicked.connect(self._toggle_fullscreen)
         header.addWidget(self.fullscreen_button)
-        root.addLayout(header)
+        root.addWidget(self.header_widget)
 
         self.video_container = QWidget(self)
         self.video_container.setObjectName("cinemaVideoContainer")
@@ -200,6 +205,31 @@ class MoviePlayerDialog(QDialog):
         action_row.addWidget(self.play_pause_button)
         action_row.addWidget(self.stop_button)
         action_row.addStretch(1)
+        self.quality_combo = QComboBox()
+        self.quality_combo.setObjectName("cinemaQualityCombo")
+        self.quality_combo.setMinimumWidth(115)
+        for label, value in (
+            ("Auto (Native)", "auto"),
+            ("4K (2160p)", "2160p"),
+            ("1080p HD", "1080p"),
+            ("720p", "720p"),
+            ("480p", "480p"),
+        ):
+            self.quality_combo.addItem(label, value)
+        self.quality_combo.currentIndexChanged.connect(self._quality_selection_changed)
+
+        self.aspect_mode_combo = QComboBox()
+        self.aspect_mode_combo.setObjectName("cinemaAspectModeCombo")
+        self.aspect_mode_combo.setMinimumWidth(96)
+        self.aspect_mode_combo.addItem("Fit", Qt.AspectRatioMode.KeepAspectRatio)
+        self.aspect_mode_combo.addItem("Fill / Crop", Qt.AspectRatioMode.KeepAspectRatioByExpanding)
+        self.aspect_mode_combo.currentIndexChanged.connect(self._aspect_mode_changed)
+
+        action_row.addWidget(QLabel("Quality"))
+        action_row.addWidget(self.quality_combo)
+        action_row.addSpacing(8)
+        action_row.addWidget(self.aspect_mode_combo)
+        action_row.addSpacing(12)
         action_row.addWidget(QLabel("Speed"))
         action_row.addWidget(self.playback_rate_combo)
         action_row.addSpacing(12)
@@ -242,8 +272,20 @@ class MoviePlayerDialog(QDialog):
         self.subtitle_sync_reset_button.setEnabled(False)
         self.subtitle_sync_reset_button.clicked.connect(self._reset_subtitle_sync)
         track_row.addWidget(self.subtitle_sync_reset_button)
+        track_row.addStretch(1)
+        self.subtitle_settings_button = QPushButton("Subtitles & Style")
+        self.subtitle_settings_button.setObjectName("cinemaSubtitleSettingsToggle")
+        self.subtitle_settings_button.setCheckable(True)
+        self.subtitle_settings_button.setChecked(False)
+        self.subtitle_settings_button.toggled.connect(self._toggle_subtitle_settings_panel)
+        track_row.addWidget(self.subtitle_settings_button)
         controls.addLayout(track_row)
 
+        self.subtitle_settings_panel = QWidget(control_frame)
+        self.subtitle_settings_panel.setObjectName("cinemaSubtitleSettingsPanel")
+        subtitle_settings_layout = QVBoxLayout(self.subtitle_settings_panel)
+        subtitle_settings_layout.setContentsMargins(0, 6, 0, 0)
+        subtitle_settings_layout.setSpacing(6)
         appearance_row = QHBoxLayout()
         appearance_row.addWidget(QLabel("Appearance"))
         appearance_row.addSpacing(8)
@@ -353,7 +395,7 @@ class MoviePlayerDialog(QDialog):
         )
         appearance_row.addWidget(self.subtitle_appearance_reset_button)
         appearance_row.addStretch(1)
-        controls.addLayout(appearance_row)
+        subtitle_settings_layout.addLayout(appearance_row)
 
         effects_row = QHBoxLayout()
         effects_row.addWidget(QLabel("Text effects"))
@@ -424,7 +466,9 @@ class MoviePlayerDialog(QDialog):
         self.subtitle_shadow_strength_label.setMinimumWidth(38)
         effects_row.addWidget(self.subtitle_shadow_strength_label)
         effects_row.addStretch(1)
-        controls.addLayout(effects_row)
+        subtitle_settings_layout.addLayout(effects_row)
+        self.subtitle_settings_panel.hide()
+        controls.addWidget(self.subtitle_settings_panel)
         root.addWidget(control_frame)
 
         self.status_label = QLabel("Loading movie…")
@@ -979,13 +1023,60 @@ class MoviePlayerDialog(QDialog):
         self.status_label.setText(f"Playback error: {message}")
         logger.error("Unable to play movie %s: %s", self.movie.path, message)
 
+    def _quality_selection_changed(self) -> None:
+        quality = str(self.quality_combo.currentData() or "auto")
+        self.quality_changed.emit(quality)
+        video_tracks = list(self.controller.player.videoTracks())
+        if len(video_tracks) > 1 and quality != "auto":
+            target_height = int(quality.rstrip("p")) if quality.endswith("p") else 0
+            for idx, track in enumerate(video_tracks):
+                res = track.value(QMediaMetaData.Key.Resolution)
+                if res is not None and getattr(res, "height", lambda: 0)() == target_height:
+                    self.controller.player.setActiveVideoTrack(idx)
+                    self.status_label.setText(f"Switched video stream to {quality}.")
+                    return
+        self.status_label.setText(f"Quality preference set to {quality.upper()}.")
+
+    def _aspect_mode_changed(self) -> None:
+        mode = self.aspect_mode_combo.currentData()
+        if mode is not None:
+            self.video_widget.setAspectRatioMode(mode)
+
+    def _toggle_subtitle_settings_panel(self, visible: bool) -> None:
+        if self.isFullScreen():
+            self.subtitle_settings_panel.hide()
+            return
+        self.subtitle_settings_panel.setVisible(bool(visible))
+
     def _toggle_fullscreen(self) -> None:
         if self.isFullScreen():
             self.showNormal()
+            self._root_layout.setContentsMargins(14, 14, 14, 14)
+            self.header_widget.show()
+            self.status_label.show()
+            self.subtitle_settings_button.setEnabled(True)
+            self.subtitle_settings_panel.setVisible(self.subtitle_settings_button.isChecked())
             self.fullscreen_button.setText("Full screen")
         else:
+            self.subtitle_settings_panel.hide()
+            self.subtitle_settings_button.setChecked(False)
+            self.subtitle_settings_button.setEnabled(False)
+            self.header_widget.hide()
+            self.status_label.hide()
+            self._root_layout.setContentsMargins(0, 0, 0, 0)
             self.showFullScreen()
             self.fullscreen_button.setText("Exit full screen")
+
+    def keyPressEvent(self, event) -> None:  # noqa: N802 - Qt virtual method name
+        if event.key() == Qt.Key.Key_F:
+            self._toggle_fullscreen()
+            event.accept()
+            return
+        if event.key() == Qt.Key.Key_Escape and self.isFullScreen():
+            self._toggle_fullscreen()
+            event.accept()
+            return
+        super().keyPressEvent(event)
 
     def closeEvent(self, event) -> None:  # noqa: N802 - Qt virtual method name
         self._position_timer.stop()
